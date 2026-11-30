@@ -323,6 +323,22 @@ def _toplevels(root):
     return [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
 
 
+class TelaPequena(Exception):
+    """O dialogo bateu no teto de altura (janela principal - 40 px) e ganhou barra de rolagem: a tela deste ambiente
+    e pequena demais para este teste (o formulario 'Novo item' precisa de ~830 px). Nao e defeito do programa."""
+
+
+def limitado_pela_janela_principal(root, topo):
+    """True se o dialogo esta no teto de altura imposto pela janela principal e por isso rola (comportamento esperado)."""
+    def todos(w):
+        for ch in _filhos(w):
+            yield ch
+            yield from todos(ch)
+    barras = [w for w in todos(topo) if w.winfo_class() in ("Scrollbar", "TScrollbar") and w.winfo_ismapped()]
+    teto = root.winfo_height() - cs._px(40)
+    return bool(barras) and topo.winfo_height() >= teto - 2
+
+
 def cenario_dialogo(amb, abrir, nome, pre=None, depois=None):
     """Abre um dialogo (eles BLOQUEIAM em wait_window), aperta as opcoes de dentro do laco de eventos e fecha.
     'depois(topo)' pode devolver problemas extras medidos pelo cenario."""
@@ -462,7 +478,16 @@ def _(amb):
 
 @cenario("Novo item")
 def _(amb):
-    return cenario_dialogo(amb, lambda a: a.dialogo_registro(None), "Novo item")
+    limitado = {"v": False}
+
+    def marcar(topo):
+        limitado["v"] = limitado_pela_janela_principal(amb.root, topo)
+        return []
+    res = cenario_dialogo(amb, lambda a: a.dialogo_registro(None), "Novo item", depois=marcar)
+    if limitado["v"] and res and res[0]:
+        raise TelaPequena(f"Novo item: tela pequena demais (janela principal com {amb.root.winfo_height()} px; o "
+                          "formulario precisa de ~870 px). Rode numa tela de 1080 px de altura ou mais")
+    return res
 
 
 @cenario("Aparencia e cores")
@@ -477,6 +502,9 @@ def main():
             try:
                 amb.reiniciar()
                 problemas, usados = f(amb)
+            except TelaPequena as ex:
+                registrar(PULADOS, str(ex))
+                continue
             except Exception:
                 registrar(FALHAS, f"{nome}: excecao no teste\n{traceback.format_exc()}")
                 continue

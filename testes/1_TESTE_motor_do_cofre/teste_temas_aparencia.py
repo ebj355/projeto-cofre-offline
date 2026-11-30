@@ -1,5 +1,5 @@
 # ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
-"""Verifica as seis paletas fixas, o contraste e a persistência local da escolha."""
+"""Verifica as sete paletas fixas, o contraste e a persistência local da escolha."""
 import json
 import os
 import sys
@@ -13,9 +13,9 @@ import cofre_senhas as c
 
 
 class TestTemasAparencia(unittest.TestCase):
-    def test_seis_temas_e_contraste_de_textos(self):
-        self.assertEqual(len(c.PALETAS), 6)
-        self.assertEqual(c.TEMA_PADRAO, "Roxo (atual)")
+    def test_sete_temas_e_contraste_de_textos(self):
+        self.assertEqual(len(c.PALETAS), 7)
+        self.assertEqual(c.TEMA_PADRAO, "Ametista")
 
         for nome in c.PALETAS:
             with self.subTest(tema=nome):
@@ -40,11 +40,11 @@ class TestTemasAparencia(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta:
             caminho = os.path.join(pasta, "preferencias.json")
             with mock.patch.object(c, "_caminho_preferencias", return_value=caminho):
-                c._salvar_preferencia_tema("Rosa")
+                c._salvar_preferencia_tema("Rubi Escuro")
                 with open(caminho, encoding="utf-8") as arquivo:
                     dados = json.load(arquivo)
-                self.assertEqual(dados, {"tema": "Rosa"})
-                self.assertEqual(c._carregar_preferencia_tema(), "Rosa")
+                self.assertEqual(dados, {"tema": "Rubi Escuro"})
+                self.assertEqual(c._carregar_preferencia_tema(), "Rubi Escuro")
 
     def test_preferencia_personalizada_antiga_migra_para_paleta_base(self):
         with tempfile.TemporaryDirectory() as pasta:
@@ -52,7 +52,8 @@ class TestTemasAparencia(unittest.TestCase):
             with open(caminho, "w", encoding="utf-8") as arquivo:
                 json.dump({"tema": "Personalizada", "cor": "#e04a92", "base": "Rosa"}, arquivo)
             with mock.patch.object(c, "_caminho_preferencias", return_value=caminho):
-                self.assertEqual(c._carregar_preferencia_tema(), "Rosa")
+                # "Rosa" é o nome antigo: o programa converte para "Rubi Escuro"
+                self.assertEqual(c._carregar_preferencia_tema(), "Rubi Escuro")
 
     def test_preferencia_invalida_volta_ao_roxo(self):
         with tempfile.TemporaryDirectory() as pasta:

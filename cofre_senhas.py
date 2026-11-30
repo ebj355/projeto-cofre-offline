@@ -5595,6 +5595,15 @@ PALETAS = {
         "ok": "#34d399", "ok_fundo": "#102c24", "alerta": "#fbbf24", "alerta_fundo": "#30250e",
         "perigo": "#fb7185", "perigo_fundo": "#301819", "num": "#7dd3fc", "sim": "#f472b6",
     },
+    "Arca": {   # identidade da marca: azul-marinho com dourado
+        **CORES_BASE, "fundo": "#091426", "lateral": "#071020", "sup": "#0e1c35",
+        "sup2": "#132544", "sup3": "#1b3158", "sup4": "#213a64", "campo": "#071020",
+        "borda": "#1c2e4f", "borda2": "#2d4573", "texto": "#f6f3ea", "suave": "#c3cbdb",
+        "fraco": "#9aa8c4", "prim": "#E9AE39", "prim_hover": "#f2c25f", "prim_press": "#c9922a",
+        "prim_txt": "#f2c25f", "prim_fundo": "#2d2b1d", "prim_fg": "#102748",
+        "ok": "#34d399", "ok_fundo": "#0f2c26", "alerta": "#fbbf24", "alerta_fundo": "#33260c",
+        "perigo": "#f87171", "perigo_fundo": "#32161d", "num": "#7cb4ff", "sim": "#f0a8d0",
+    },
     "Rubi Escuro": {   # antigo "Rosa": bem mais escuro e fechado
         **CORES_BASE, "fundo": "#0d080b", "lateral": "#090507", "sup": "#160e13",
         "sup2": "#1f141b", "sup3": "#2a1c25", "sup4": "#382531", "campo": "#0a0608",
@@ -9481,6 +9490,7 @@ class App:
                         except CofreDestruido:
                             apagar_dados_locais()          # a preferência de cor também não pode sobrar
                             messagebox.showerror("Cofre destruído", "Limite de tentativas atingido. O cofre foi apagado.")
+                            self._oferecer_apagar_segredo_local()
                             self._recomecar_apos_destruicao()
                             return
                         except (OSError, ArquivoInvalido, ArquivoCorrompido):
@@ -9512,6 +9522,7 @@ class App:
                 apagar_dados_locais()                      # a preferência de cor também não pode sobrar
                 messagebox.showerror("Cofre destruído",
                                      "Limite de tentativas atingido. O cofre foi apagado.")
+                self._oferecer_apagar_segredo_local()
                 self._recomecar_apos_destruicao()
                 return
             except MemoryError:
@@ -10239,8 +10250,14 @@ class App:
             ttk.Label(linha_hash, text="Código do programa (.exe), calculado agora:", style="S2.TLabel",
                       wraplength=_px(600), justify="left").pack(anchor="w")
             grupos = [hash_exe[i:i + 8] for i in range(0, len(hash_exe), 8)]
-            ttk.Label(linha_hash, text="  ".join(grupos), style="S2.TLabel", font=(FONTES["CofreMonoG"].cget("family"),
-                      11)).pack(anchor="w", pady=(4, 0))
+            fonte_hash = (FONTES["CofreMonoG"].cget("family"), 11)
+            ttk.Label(linha_hash, text="Os 16 primeiros caracteres (confira estes com o papel):", style="Fraco.TLabel",
+                      wraplength=_px(600), justify="left").pack(anchor="w", pady=(6, 0))
+            ttk.Label(linha_hash, text="  ".join(grupos[:2]), style="S2.TLabel", foreground=C["prim_txt"],
+                      font=(fonte_hash[0], 14)).pack(anchor="w", pady=(2, 0))
+            ttk.Label(linha_hash, text="Código completo:", style="Fraco.TLabel").pack(anchor="w", pady=(8, 0))
+            ttk.Label(linha_hash, text="  ".join(grupos[:4]) + "\n" + "  ".join(grupos[4:]), style="S2.TLabel",
+                      font=fonte_hash, justify="left").pack(anchor="w", pady=(2, 0))
             ttk.Label(linha_hash, text="Confira os 16 primeiros caracteres com o que você anotou em PAPEL na instalação. "
                       "Isto é informativo (o cálculo é automático, mas a comparação é sua): um programa já trocado "
                       "poderia mentir sobre o próprio código.", style="Fraco.TLabel", wraplength=_px(600),
@@ -10279,13 +10296,15 @@ class App:
         ttk.Label(fr, text=caminho_exe, style="Fraco.TLabel", wraplength=_px(640)).pack(anchor="w")
         h = self._hash_proprio_programa()
         if h:
-            caixa = tk.Text(fr, height=2, width=46, font=(FONTES["CofreMonoG"].cget("family"), 14), relief="flat",
-                            bd=0, wrap="char", exportselection=True, cursor="arrow", padx=6, pady=6,
+            caixa = tk.Text(fr, height=2, width=40, font=(FONTES["CofreMonoG"].cget("family"), 14), relief="flat",
+                            bd=0, wrap="none", exportselection=True, cursor="arrow", padx=6, pady=6,
                             highlightthickness=0, bg=CORES["sup2"], fg=CORES["texto"],
                             insertbackground=CORES["sup2"], selectbackground=CORES["prim_fundo"])
             caixa.tag_configure("normal", justify="center", spacing1=2)
             grupos = [h[i:i + 8] for i in range(0, len(h), 8)]
-            caixa.insert("end", "  ".join(grupos), "normal")
+            caixa.tag_configure("destaque", foreground=CORES["prim_txt"])
+            caixa.insert("end", "  ".join(grupos[:2]), ("normal", "destaque"))     # os 16 primeiros caracteres
+            caixa.insert("end", "  " + "  ".join(grupos[2:4]) + "\n" + "  ".join(grupos[4:]), "normal")
             caixa.config(state="disabled")
             caixa.pack(fill="x", pady=(14, 0))
         else:
@@ -11097,6 +11116,25 @@ class App:
         self._limpar_clip(forcar=True)
 
     # ---------- telas ----------
+    def _oferecer_apagar_segredo_local(self):
+        """Depois da autodestruição, pergunta se apaga também o segredo local deste computador (pc_local.bin).
+        Padrão: NÃO apagar, porque outro cofre neste computador (ex.: num pendrive) pode depender dele; sem o segredo,
+        esse outro cofre passaria a pedir o código de recuperação aqui. Só pergunta se o arquivo existe."""
+        try:
+            if not os.path.isfile(_arquivo_segredo_local()):
+                return
+            if messagebox.askyesno(
+                    "Segredo deste computador",
+                    "Este computador guarda um segredo local, usado pelo recurso \"computador autorizado\". "
+                    "Ele ficou depois que o cofre foi apagado.\n\n"
+                    "Apague só se você NÃO usa outro cofre neste computador (por exemplo, num pendrive). "
+                    "Se usa, esse cofre passaria a pedir o código de recuperação aqui.\n\n"
+                    "Apagar também o segredo deste computador?",
+                    icon="warning", default="no"):
+                apagar_dados_locais(segredo=True)
+        except (OSError, tk.TclError) as ex:
+            diag_registrar(DIAG_INTERFACE, ex)
+
     def _recomecar_apos_destruicao(self):
         """O cofre foi APAGADO (limite de tentativas): faz a mesma faxina do bloqueio e só depois monta a tela inicial.
         Antes a tela inicial nova era montada DENTRO do botão "Desbloquear" da tela que ia ser destruída, com janelas,
@@ -12459,14 +12497,14 @@ class App:
         return t
 
     def dialogo_aparencia(self):
-        """Escolhe um dos seis temas prontos e salva a preferência global neste computador."""
+        """Escolhe um dos sete temas prontos e salva a preferência global neste computador."""
         d = self._nova_janela("Aparência e cores")
         self._modal(d)
         fr = ttk.Frame(d, padding=(_px(24), _px(18), _px(24), _px(18)))
         fr.pack(fill="both", expand=True)
         self._cabecalho_dialogo(fr, "config", "Aparência e cores",
                                 "A escolha vale para todos os cofres neste computador.")
-        ttk.Label(fr, text="Escolha um dos seis temas", style="Campo.TLabel").pack(anchor="w", pady=(8, 6))
+        ttk.Label(fr, text="Escolha um dos sete temas", style="Campo.TLabel").pack(anchor="w", pady=(8, 6))
         escolha = tk.StringVar(value=self.tema)
 
         for nome, paleta in PALETAS.items():
@@ -14659,6 +14697,15 @@ class App:
         """Logo após criar o cofre: autoriza ESTE computador, mostra o código de recuperação e pergunta
         se haverá mais computadores. Se algo falhar, o cofre continua válido (sem a exigência) e avisa."""
         if os.environ.get("COFRE_SEM_VERIFICACAO_INICIAL") == "1" or self.cofre is None or self.cofre.pc:
+            return
+        if not messagebox.askyesno(
+                "Computadores autorizados",
+                "Autorizar este computador agora?\n\n"
+                "SIM (recomendado): o cofre só abre neste computador (ou com o código de recuperação). "
+                "Quem roubar o pendrive e descobrir a senha não consegue abrir em outro PC.\n\n"
+                "NÃO: o cofre abre em qualquer computador, com a senha. Você pode ativar depois em "
+                "⋯ › Computadores autorizados.",
+                icon="question", default="yes", parent=self.root):
             return
         anterior = self.cofre.estado_pc()
         meta_antes = self.cofre.meta.get("pcs_multiplos")

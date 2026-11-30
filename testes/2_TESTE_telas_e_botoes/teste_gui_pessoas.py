@@ -36,7 +36,9 @@ pai = [r for r in app.cofre.registros if r.get("pessoa") == "Pai"]
 ok(len(pai) == 3 and all(not r["grupo"] for r in pai), "grupo 'pai' virou a pessoa 'Pai' (3 contas, sem grupo)")
 ok(ids(app.lateral_pessoas) == ["p:*", "p:", "p:Pai", "__nova_pessoa__"], f"pessoas: {ids(app.lateral_pessoas)}")
 ok(app.filtro_pessoa.get() == "Pai" and app._conta_lista.cget("text") == "3", "mostra só as contas do Pai")
-ok(app._titulo_lista.cget("text") == "Pai  ·  Todas as contas", "título: " + app._titulo_lista.cget("text"))
+# o programa corta o título com "…" conforme a largura da janela (no servidor de testes a janela é estreita);
+# por isso o teste confere o título COMPLETO, guardado em _titulo_cheio, e não o texto já cortado
+ok(app._titulo_cheio == "Pai  ·  Todas as contas", "título: " + app._titulo_cheio)
 ok("g:Bancos" not in ids(app.lateral), "grupos do Pai não mostram os grupos do Eu")
 _foto(os.path.join(W, "pai.png"))
 # escolher Eu

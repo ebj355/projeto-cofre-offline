@@ -9,9 +9,29 @@ import os
 import sys
 import threading
 import time
+import traceback
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
+def _quebrou(tipo, valor, tb):
+    """Se o proprio teste quebrar (antes de conseguir montar o relatorio), escreve a causa na tela com [FALHOU],
+    para o resumo do GitHub mostrar o motivo em vez de so 'codigo 1'."""
+    print(f"[FALHOU] o teste quebrou antes de terminar: {tipo.__name__}: {valor}", flush=True)
+    traceback.print_exception(tipo, valor, tb, file=sys.stdout)
+    sys.stdout.flush()
+    sys.exit(1)
+
+
+sys.excepthook = _quebrou
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _apoio_gui_novos as A          # noqa: E402
+try:
+    import _apoio_gui_novos as A      # noqa: E402
+except ImportError as _ex:
+    print(f"[FALHOU] nao consegui carregar _apoio_gui_novos.py (precisa estar na mesma pasta deste teste): {_ex}",
+          flush=True)
+    sys.exit(1)
 
 TMP = A.preparar("cofre_vazamento_bloqueio_", limite_segundos=900)
 cs = A.importar_cofre()
@@ -24,6 +44,7 @@ AQUECER = 5                            # primeiros ciclos criam caches legitimos
 ITENS = [dict(servico="Banco", login="ana", senha="Abc-123-xyz-987-Q", grupo="Bancos", pessoa=""),
          dict(servico="Rede", login="ana", senha="Rede-Senha-2026!", grupo="Redes", pessoa="")]
 rel = A.Relatorio("Vazamento ao bloquear e desbloquear (ciclos repetidos)")
+MOTIVO = [""]                          # por que o ultimo ciclo falhou (aparece no relatorio)
 
 
 def alcas():
@@ -57,10 +78,13 @@ def ciclo(app, root):
     app.bloquear()
     A.bombear(root, 0.3)
     if app.cofre is not None:
+        MOTIVO[0] = "depois de bloquear, o cofre continuou aberto na memoria"
         return False
     campo = next((w for w in A.todos(app.frame) if w.winfo_class() == "TEntry" and str(w.cget("show"))), None)
     botao = A.achar_botao(app.frame, "Desbloquear")
     if campo is None or botao is None:
+        MOTIVO[0] = (f"tela de desbloqueio nao apareceu (campo de senha {'achado' if campo is not None else 'NAO achado'}, "
+                     f"botao Desbloquear {'achado' if botao is not None else 'NAO achado'})")
         return False
     campo.insert(0, A.SENHA)
     botao.invoke()
@@ -69,6 +93,8 @@ def ciclo(app, root):
         A.bombear(root, 0.1)
     A.bombear(root, 0.2)
     del antigo
+    if app.cofre is None:
+        MOTIVO[0] = "o cofre nao reabriu em 40 segundos depois de digitar a senha"
     return app.cofre is not None
 
 
@@ -83,7 +109,7 @@ for i in range(1, CICLOS + 1):
         break
     if i == AQUECER:
         base = medir(app, root)
-rel.verifica(falhou_em is None, f"todos os {CICLOS} ciclos voltam a abrir o cofre", f"falhou no ciclo {falhou_em}")
+rel.verifica(falhou_em is None, f"todos os {CICLOS} ciclos voltam a abrir o cofre", f"falhou no ciclo {falhou_em}: {MOTIVO[0]}")
 if base is not None and falhou_em is None:
     fim_m = medir(app, root)
     rel.info(f"depois do aquecimento: {base}")

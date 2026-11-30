@@ -60,7 +60,7 @@
 |---|---|
 | **Dados** | Cifra em cascata: ChaCha20-Poly1305 dentro de AES-256-GCM, com chave interna aleatória de 256 bits. |
 | **Senha mestra** | Mínimo de 14 caracteres, passa pelo Argon2id (até 1 GiB de memória por tentativa). Senhas fracas são recusadas. |
-| **Fatores extras** | Chave de acesso de 160 bits (modo E/OU/S), chave física FIDO2 (opcional) e computador autorizado: ao criar o cofre, o computador atual já é autorizado e você escolhe se haverá outros (até 8). |
+| **Fatores extras** | Chave de acesso de 160 bits (modo E/OU/S), chave física FIDO2 (opcional) e computador autorizado: ao criar o cofre, o programa pergunta se autoriza o computador atual (padrão: sim) e, se aceitar, você escolhe se haverá outros (até 8). |
 | **Tentativas** | Autodestruição após 1 a 10 erros de senha (padrão 3), com contador gravado **antes** de testar a senha. |
 | **Tela e teclado** | Janela invisível a prints e gravações, teclado virtual embaralhado, cópia protegida que se apaga em 15 s. |
 | **Arquivo** | Gravação atômica conferida por SHA-256, 5 cópias automáticas, checksum, manifesto interno e modo consulta. |
@@ -206,7 +206,7 @@ Em PCs com pouca RAM livre, o programa sugere *Alta* na criação e, antes de qu
 | Pessoa | de quem é a conta: Eu, Pai, Mãe… |
 
 - **Novo item em tela única:** campos organizados em cartões, senha com **Gerar…**, notas sempre visíveis e códigos/PIN/senha extra/chave/conta/agência opcionais. As dicas cinzas nos campos vazios são apenas visuais: nunca entram no valor salvo. O botão **Copiar** só existe ao editar um item existente. `Enter` salva.
-- **Aparência:** seis temas prontos — Ametista (padrão), Obsidiana, Névoa, Matrix, Safira e Rubi Escuro (antigos Roxo, Claro, Terminal, Azul e Rosa; a escolha já salva é convertida sozinha) — disponíveis em `⋯ → Aparência e cores`. A escolha vale para todos os cofres daquele usuário neste computador. Só o nome do tema é salvo separadamente em `%LOCALAPPDATA%\CofreSenhas\preferencias.json`; esse arquivo não contém senhas nem dados do cofre. Não há personalização livre de cores.
+- **Aparência:** sete temas prontos — Ametista (padrão), Obsidiana, Névoa, Matrix, Safira, Arca (azul-marinho e dourado, da marca) e Rubi Escuro (antigos Roxo, Claro, Terminal, Azul e Rosa; a escolha já salva é convertida sozinha) — disponíveis em `⋯ → Aparência e cores`. A escolha vale para todos os cofres daquele usuário neste computador. Só o nome do tema é salvo separadamente em `%LOCALAPPDATA%\CofreSenhas\preferencias.json`; esse arquivo não contém senhas nem dados do cofre. Não há personalização livre de cores.
 - **Identificação de serviços:** nomes e URLs conhecidos recebem monogramas locais discretos (por exemplo, NU, IG, GD e GH), sem baixar ou copiar logos oficiais e sem conexão de rede. Quando o serviço não é reconhecido, o grupo selecionado pode indicar a categoria; sem correspondência, é usado o avatar genérico.
 - **Avisos e exposição:** alertas mantêm ícone e texto além da cor. O cofre mostra sua tela de desbloqueio ao bloquear e limpa a área de transferência após 15 segundos, ao bloquear ou ao sair.
 - **Pessoas:** um mesmo cofre guarda as senhas de várias pessoas (você, familiares), todas abertas pela mesma senha mestra. Os nomes das pessoas também ficam criptografados. Pessoas e grupos mudam por **transação**: se a gravação falhar, tudo volta ao que era.

@@ -126,7 +126,14 @@ d_item = tops(root)[-1]
 barras = [w for w in todos(d_item) if w.winfo_class() in ("Scrollbar", "TScrollbar") and w.winfo_ismapped()]
 areas = [w for w in todos(d_item) if w.winfo_class() == "Canvas" and w.cget("yscrollcommand")]
 rolaveis = [w for w in areas if w.yview()[1] < 0.999]
-ok(not barras and not rolaveis, "diálogo 'Novo item' não rola quando o conteúdo cabe")
+# Se a janela principal é baixa (tela pequena), o diálogo bate no teto (janela principal - 40 px) e ROLA de propósito:
+# isso não é defeito. Só vale cobrar "sem rolagem" quando o teto deixa o conteúdo caber.
+no_teto = d_item.winfo_height() >= root.winfo_height() - c._px(40) - 2
+if (barras or rolaveis) and no_teto:
+    print("  [PULADO] diálogo 'Novo item' rola de propósito: tela pequena (janela principal com %d px; o "
+          "formulário precisa de ~870 px)" % root.winfo_height())
+else:
+    ok(not barras and not rolaveis, "diálogo 'Novo item' não rola quando o conteúdo cabe")
 ok(d_item.winfo_height() <= d_item.winfo_screenheight(), "diálogo cabe na altura disponível da tela")
 fechar_janela(d_item); root.update()
 

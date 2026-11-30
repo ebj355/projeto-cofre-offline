@@ -8,9 +8,29 @@ e sem janelas soltas. Fica na pasta 2 (telas e botoes)."""
 import os
 import sys
 import time
+import traceback
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
+def _quebrou(tipo, valor, tb):
+    """Se o proprio teste quebrar (antes de conseguir montar o relatorio), escreve a causa na tela com [FALHOU],
+    para o resumo do GitHub mostrar o motivo em vez de so 'codigo 1'."""
+    print(f"[FALHOU] o teste quebrou antes de terminar: {tipo.__name__}: {valor}", flush=True)
+    traceback.print_exception(tipo, valor, tb, file=sys.stdout)
+    sys.stdout.flush()
+    sys.exit(1)
+
+
+sys.excepthook = _quebrou
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _apoio_gui_novos as A          # noqa: E402
+try:
+    import _apoio_gui_novos as A      # noqa: E402
+except ImportError as _ex:
+    print(f"[FALHOU] nao consegui carregar _apoio_gui_novos.py (precisa estar na mesma pasta deste teste): {_ex}",
+          flush=True)
+    sys.exit(1)
 
 TMP = A.preparar("cofre_tela_apos_destruir_", limite_segundos=600)
 cs = A.importar_cofre()
@@ -77,6 +97,10 @@ while os.path.exists(caminho) and tentativas < 15:
     campo = next((w for w in A.todos(app.frame) if w.winfo_class() == "TEntry" and str(w.cget("show"))), None)
     botao = A.achar_botao(app.frame, "Desbloquear")
     if campo is None or botao is None:
+        rel.info(f"a tela de desbloqueio sumiu antes da hora (tentativa {tentativas}): "
+                 f"campo de senha {'achado' if campo is not None else 'NAO achado'}, "
+                 f"botao Desbloquear {'achado' if botao is not None else 'NAO achado'}; "
+                 f"textos na tela: {sorted(set(A.todos_os_textos(app.frame)))[:8]}")
         break
     campo.delete(0, "end")
     campo.insert(0, "senha-errada-" + str(tentativas))

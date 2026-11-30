@@ -36,6 +36,9 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 ESCALAS = (1.0, 1.25, 1.5, 2.0)
 TAMANHOS = ((1366, 768), (1024, 700), (1920, 1080))
 SENHA = "SenhaDeTeste-visual-14c"
+# O Windows so oferece um zoom (125%, 150%, 200%) que deixe a tela com pelo menos 1024 px de largura "efetiva".
+# Uma janela de 1024 px num zoom de 200% equivale a 512 px: combinacao que nao existe na vida real.
+LARGURA_EFETIVA_MINIMA = 1024
 TIPOS_TEXTO = ("Label", "Button", "Checkbutton", "Radiobutton", "Menubutton",
                "TLabel", "TButton", "TCheckbutton", "TRadiobutton", "TMenubutton")
 
@@ -283,6 +286,10 @@ def filho(escala):
 
     def varrer_tamanhos(rotulo):
         for (w, h) in TAMANHOS:
+            if w / escala < LARGURA_EFETIVA_MINIMA - 1:
+                relat("PULADO", f"[{int(escala*100)}%] {rotulo} {w}x{h}: combinacao que o Windows nao oferece "
+                                f"(largura efetiva {int(w / escala)}px, minimo {LARGURA_EFETIVA_MINIMA}px)")
+                continue
             if w > root.winfo_screenwidth() or h > root.winfo_screenheight():
                 relat("PULADO", f"[{int(escala*100)}%] {rotulo} {w}x{h}: maior que a tela "
                                 f"({root.winfo_screenwidth()}x{root.winfo_screenheight()})")
@@ -343,12 +350,16 @@ def filho(escala):
         varrer_tamanhos("tela principal")
         root.geometry("1366x768+0+0")
         root.update()
-        modal = app._modal
-        app._modal = lambda janela: None
-        try:
-            abrir_e_varrer("janela Novo item")
-        finally:
-            app._modal = modal
+        if 1366 / escala < LARGURA_EFETIVA_MINIMA - 1:
+            relat("PULADO", f"[{int(escala*100)}%] janela Novo item: a janela de 1366 px nao existe neste zoom "
+                            f"(largura efetiva {int(1366 / escala)}px, minimo {LARGURA_EFETIVA_MINIMA}px)")
+        else:
+            modal = app._modal
+            app._modal = lambda janela: None
+            try:
+                abrir_e_varrer("janela Novo item")
+            finally:
+                app._modal = modal
     except Exception as e:
         import traceback
         relat("FALHOU", f"[{int(escala*100)}%] o teste nao conseguiu montar uma tela: {type(e).__name__}: {e}")

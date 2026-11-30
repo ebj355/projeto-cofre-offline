@@ -47,7 +47,13 @@ for _ in range(6):
     chips[0].invoke(); assentar(0.3)
 assentar()
 h1 = d.winfo_height()
-ok(h1 > h0, "adicionar campos extras aumenta a janela (%d -> %d)" % (h0, h1))
+# Tela pequena: o diálogo já abre no teto (janela principal - 40 px) e rola de propósito; então não tem como crescer.
+no_teto = h0 >= root.winfo_height() - c._px(40) - 2
+if no_teto:
+    print("  [PULADO] crescer ao adicionar campos: tela pequena (janela principal com %d px; precisa de ~870 px)"
+          % root.winfo_height())
+else:
+    ok(h1 > h0, "adicionar campos extras aumenta a janela (%d -> %d)" % (h0, h1))
 rem = botoes(d, "✕ Remover")
 ok(len(rem) >= 5, "botões Remover visíveis: %d" % len(rem))
 
@@ -61,7 +67,10 @@ h2, w2 = d.winfo_height(), d.winfo_width()
 ok(abs(h2 - h0) <= 4, "removeu tudo: altura voltou ao original (%d -> %d -> %d)" % (h0, h1, h2))
 ok(abs(w2 - w0) <= 4, "largura também (%d -> %d)" % (w0, w2))
 barras = [w for w in filhos(d) if isinstance(w, ttk.Scrollbar) and w.winfo_ismapped()]
-ok(not barras, "barra de rolagem sumiu")
+if no_teto:
+    print("  [PULADO] barra de rolagem some: no teto da tela pequena ela fica de propósito")
+else:
+    ok(not barras, "barra de rolagem sumiu")
 ok(len(botoes(d, "＋ ")) >= 5, "os botões de adicionar voltaram")
 
 # --- adicionar de novo depois de encolher: continua funcionando
