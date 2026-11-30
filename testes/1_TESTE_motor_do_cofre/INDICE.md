@@ -25,6 +25,7 @@ _Gerado por `testes/6_TESTE_ferramentas_dos_testes/gerar_indices.py` (não edite
 | `teste_importacao.py` | Importação de planilhas Excel/CSV (cabeçalhos bagunçados, Chrome, acentos, PIN com zero) e apagamento seguro. Uso:  python testes/teste_importacao.py |
 | `teste_io_diag.py` | Gravação em pendrive e diagnóstico: gravação atômica com releitura (SHA-256), pendrive removido/protegido/cheio/em uso, cópias rotativas (.bak1 a .bak5), manifesto interno e o registro de diagnóstico cifrado (sem texto, sem caminho, |
 | `teste_limites.py` | Valores-limite, memória e vazamento: senhas extremas, itens extremos, zerar_objeto sem corromper vizinhos. |
+| `teste_marcas_grupos.py` | Marcas e grupos: toda marca sugerida tem grupo, nenhuma é repetida (Twitter = X), o nome sugerido volta para a mesma marca, e textos comuns não viram marca por engano (um 'x' no meio de 'Alexa'). |
 | `teste_memoria.py` | Varredura de memória com 'palavras-isca': depois de fechar o cofre e varrer a memória livre, as iscas de itens (senha e PIN) não podem sobrar no processo além do piso do próprio teste (argv do sistema). Linux/CPython. |
 | `teste_modo_consulta.py` | MODO CONSULTA: pendrive protegido contra gravação. Simula a proteção bloqueando TODA escrita (open para gravar, replace, rename, remove) dentro da pasta do cofre. Confere: a abertura normal falha com mensagem clara SEM gastar tentativa; o modo |
 | `teste_modo_senha.py` | Núcleo: modo 'só senha mestra' (MODO_S) e aviso inicial que aparece uma única vez. |

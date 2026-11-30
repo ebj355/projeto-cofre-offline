@@ -166,7 +166,7 @@ MARCAS_EXTRA = {
     "cnpj": ("#1351B4", "CNPJ"), "mei": ("#1351B4", "MEI"), "simplesnacional": ("#1351B4", "SN"),
     "nfe": ("#1351B4", "NFe"), "nfce": ("#1351B4", "NFCe"), "esocial": ("#1351B4", "eS"),
     "caixatem": ("#005CA9", "CT"), "bolsafamilia": ("#005CA9", "BF"), "cadunico": ("#1351B4", "CU"),
-    "meuinss": ("#1351B4", "MI"), "valor": ("#1351B4", "Va"),
+    "meuinss": ("#1351B4", "MI"),
 }
 MARCAS = {**MARCAS_EXTRA, **MARCAS}
 
@@ -180,9 +180,9 @@ ALIASES = {
     "paramount": "paramountplus", "star": "starplus", "apple tv": "appletv", "gdrive": "googledrive",
     "drive": "googledrive", "gcloud": "googlecloud", "ms": "microsoft", "office": "office365",
     "m365": "office365", "gpt": "chatgpt", "epic": "epicgames", "psn": "playstation",
-    "ps": "playstation", "riot": "riotgames", "lol": "riotgames", "receita": "receitafederal",
+    "ps": "playstation", "riot": "riotgames", "receita": "receitafederal",
     "ir": "receitafederal", "carteira": "carteiradetrabalho", "ctps": "carteiradetrabalho",
-    "ifoods": "ifood", "ubere": "ubereats", "noventaenove": "99", "banese": "banrisul",
+    "ifoods": "ifood", "ubere": "ubereats", "noventaenove": "99",
 }
 
 ALIASES_EXTRA = {
@@ -197,6 +197,76 @@ ALIASES_EXTRA = {
     "e-social": "esocial", "pjeweb": "pje", "tjrj": "tribunal", "tjmg": "tribunal", "trf": "tribunal",
 }
 ALIASES = {**ALIASES_EXTRA, **ALIASES}
+
+# Entradas que eram SEPARADAS para o MESMO serviço (ex.: "twitter" e "x"): viram um item único. O nome antigo continua
+# funcionando como apelido (digitar "Twitter" acha o "X"), mas não aparece mais como sugestão repetida.
+UNIFICAR = {
+    "twitter": "x", "amazonbr": "amazon", "bancointer": "inter", "bancoc6": "c6bank",
+    "bancovotorantim": "bancobv", "nubankcartao": "nubank", "epicgamesstore": "epicgames",
+    "xboxlive": "xbox", "psplus": "playstation", "nintendoswitch": "nintendo", "eaplay": "ea",
+    "globoplayplus": "globoplay", "skyplus": "sky", "pagseguro": "pagbank", "mercadocredito": "mercadopago",
+    "cnhdigital": "cnh", "carteiradigitaldetransito": "cnh", "detranmg": "detran", "detransp": "detran",
+    "detranrj": "detran", "cartoriodigital": "cartorio", "meuinss": "inss",
+}
+for _duplicada, _unica in UNIFICAR.items():
+    MARCAS.pop(_duplicada, None)
+    ALIASES[_duplicada] = _unica
+ALIASES.update({"xtwitter": "x", "xcom": "x", "twitterx": "x"})
+
+# GRUPO de cada marca: UMA fonte só (antes havia outra lista de palavras no cofre_senhas.py e as duas divergiam:
+# 177 de 438 marcas sugeridas ficavam sem grupo). O teste teste_marcas_grupos.py garante que TODA marca tem grupo.
+GRUPOS = {
+    "Banco": (
+        "nubank itau bradesco bancodobrasil caixa santander inter c6bank btgpactual safra sicredi sicoob banrisul "
+        "bancooriginal neon next willbank pagbank picpay mercadopago paypal pix wise revolut bancopan banco24horas "
+        "ame recargapay 99pay stone cielo ton sumup infinitepay xp rico clear nuinvest genialinvestimentos binance "
+        "mercadobitcoin coinbase bitso metamask tradingview crefisa bmg agibank daycoval bancomercantil bancopine "
+        "bancobv bancomaster bancopaulista bancobradescard bancofibra bancoabc bancomodal banese banestes "
+        "bancodonordeste bancodaamazonia brb bancoarbi facta omni solfacil creditas geru simplic serasaemprestimos "
+        "consignado visa mastercard elo americanexpress hipercard alelo sodexo ticket vr ben flash pluxee applepay "
+        "googlepay samsungpay portoseguro azulseguros tokiomarine allianz liberty mapfre bradescoseguros "
+        "itauseguros youse"),
+    "Redes sociais": (
+        "instagram facebook whatsapp telegram x tiktok linkedin pinterest snapchat reddit discord twitch threads "
+        "kwai bluesky tumblr signal skype messenger wechat line viber kick vk quora medium tinder bumble badoo "
+        "onlyfans patreon kofi imo zalo clubhouse linktree behance dribbble deviantart flickr goodreads letterboxd"),
+    "E-mail": (
+        "google gmail googledrive outlook hotmail microsoft office365 onedrive yahoo icloud apple protonmail "
+        "dropbox mega mediafire"),
+    "Trabalho": (
+        "github gitlab bitbucket stackoverflow npm docker vercel netlify heroku chatgpt openai claude anthropic "
+        "gemini perplexity midjourney huggingface notion slack zoom canva adobe figma trello asana evernote "
+        "googlemeet calendly wordpress wix shopify godaddy hostinger registrobr hostgator locaweb umbler kinghost "
+        "teams azure aws cloudflare digitalocean googlecloud"),
+    "Streaming": (
+        "netflix primevideo disneyplus max hbomax globoplay paramountplus appletv crunchyroll starplus telecine "
+        "premiere mubi plutotv tubi clarotv directv sky looke univer vimeo dazn espn youtube spotify deezer "
+        "applemusic youtubemusic amazonmusic tidal soundcloud audible napster sportv combate bandplay recordplus "
+        "sbtvideos nowonline oitv vivotv meliplus nick discoveryplus amcplus peacock hulu viki kocowa bandcamp "
+        "twitchprime kindle kobo skeelo scribd imdb rottentomatoes"),
+    "Jogos": (
+        "steam epicgames playstation xbox nintendo riotgames battlenet ea ubisoft roblox minecraft garena gog "
+        "origin rockstar bethesda blizzard valorant freefire pubg fortnite genshin mobilelegends clashroyale "
+        "clashofclans supercell wargaming gamersclub faceit hltv cs2 dota2 leagueoflegends betano bet365 "
+        "betnacional blaze pixbet sportingbet estrelabet superbet novibet loterias megasena lotofacil"),
+    "Compras": (
+        "amazon mercadolivre shopee aliexpress magalu americanas casasbahia shein kabum olx temu ifood rappi "
+        "ubereats ze americanasmarket carrefour pontofrio fastshop netshoes centauro renner zara tiktokshop "
+        "shopeeseller olxpay correios totalexpress jadlog loggi melhorenvio mercadoenvios rastreamento azulcargo "
+        "gollog"),
+    "Governo": (
+        "govbr inss receitafederal detran sus cnh fgts carteiradetrabalho cartorio serasa spc sefaz dpvat ipva "
+        "iptu prefeitura tribunal tjsp pje esaj certidao registrocivil receitaws cpf cnpj mei simplesnacional "
+        "nfe nfce esocial caixatem bolsafamilia cadunico"),
+    "Viagens e transporte": (
+        "uber 99 airbnb booking decolar latam gol azul tripadvisor semparar conectcar waze tembici yellow bird "
+        "maxima estapar zonaazul"),
+    "Contas e serviços": "vivo claro tim oi net sabesp enel cpfl light equatorial copel cemig",
+    "Saúde e bem-estar": (
+        "gympass totalpass smartfit unimed amil sulamerica hapvida notredame prevent qualicorp"),
+    "Educação": "duolingo udemy coursera alura hotmart kiwify eduzz moodle",
+}
+GRUPO_DA_MARCA = {chave: grupo for grupo, chaves in GRUPOS.items() for chave in chaves.split()}
 
 NOMES = {
     "bancodobrasil": "Banco do Brasil", "mercadopago": "Mercado Pago", "primevideo": "Prime Video",
@@ -214,9 +284,56 @@ NOMES = {
     "receitafederal": "Receita Federal", "carteiradetrabalho": "Carteira de Trabalho",
     "totalpass": "TotalPass", "smartfit": "Smart Fit",
 }
+NOMES.update({
+    "x": "X (Twitter)", "whatsapp": "WhatsApp", "youtube": "YouTube", "tiktok": "TikTok", "linkedin": "LinkedIn",
+    "paypal": "PayPal", "picpay": "PicPay", "pagbank": "PagBank", "itau": "Itaú", "inter": "Banco Inter",
+    "bancobv": "Banco BV", "playstation": "PlayStation", "ea": "EA", "gog": "GOG", "pubg": "PUBG",
+    "cs2": "Counter-Strike 2", "dota2": "Dota 2", "leagueoflegends": "League of Legends", "freefire": "Free Fire",
+    "clashroyale": "Clash Royale", "clashofclans": "Clash of Clans", "mobilelegends": "Mobile Legends",
+    "gamersclub": "Gamers Club", "faceit": "FACEIT", "hltv": "HLTV", "battlenet": "Battle.net",
+    "github": "GitHub", "gitlab": "GitLab", "chatgpt": "ChatGPT", "openai": "OpenAI", "huggingface": "Hugging Face",
+    "googlemeet": "Google Meet", "wordpress": "WordPress", "godaddy": "GoDaddy", "hostgator": "HostGator",
+    "registrobr": "Registro.br", "kinghost": "KingHost", "icloud": "iCloud", "onedrive": "OneDrive",
+    "mediafire": "MediaFire", "teams": "Microsoft Teams", "aws": "AWS", "mega": "MEGA",
+    "aliexpress": "AliExpress", "casasbahia": "Casas Bahia", "pontofrio": "Ponto Frio", "fastshop": "Fast Shop",
+    "kabum": "KaBuM!", "ze": "Zé Delivery", "olx": "OLX", "shopeeseller": "Shopee Seller",
+    "tiktokshop": "TikTok Shop", "olxpay": "OLX Pay", "totalexpress": "Total Express",
+    "melhorenvio": "Melhor Envio", "mercadoenvios": "Mercado Envios", "azulcargo": "Azul Cargo",
+    "zonaazul": "Zona Azul", "latam": "LATAM", "gol": "GOL", "booking": "Booking.com", "inss": "INSS",
+    "fgts": "FGTS", "sus": "SUS", "cnh": "CNH", "spc": "SPC", "sefaz": "Sefaz", "dpvat": "DPVAT", "ipva": "IPVA",
+    "iptu": "IPTU", "tjsp": "TJSP", "pje": "PJe", "esaj": "e-SAJ", "cpf": "CPF", "cnpj": "CNPJ", "mei": "MEI",
+    "simplesnacional": "Simples Nacional", "nfe": "NF-e", "nfce": "NFC-e", "esocial": "eSocial",
+    "caixatem": "Caixa Tem", "bolsafamilia": "Bolsa Família", "cadunico": "CadÚnico",
+    "registrocivil": "Registro Civil", "receitaws": "ReceitaWS", "cartorio": "Cartório", "certidao": "Certidão",
+    "serasaemprestimos": "Serasa Empréstimos", "tim": "TIM", "cpfl": "CPFL", "sulamerica": "SulAmérica",
+    "notredame": "NotreDame Intermédica", "bancodonordeste": "Banco do Nordeste",
+    "bancodaamazonia": "Banco da Amazônia", "bancomercantil": "Banco Mercantil", "bancopine": "Banco Pine",
+    "bancomaster": "Banco Master", "bancopaulista": "Banco Paulista", "bancobradescard": "Bradescard",
+    "bancofibra": "Banco Fibra", "bancoabc": "Banco ABC", "bancomodal": "Banco Modal", "bancoarbi": "Banco Arbi",
+    "brb": "BRB", "bmg": "Banco BMG", "solfacil": "Solfácil", "vr": "VR", "applepay": "Apple Pay",
+    "googlepay": "Google Pay", "samsungpay": "Samsung Pay", "americanexpress": "American Express",
+    "portoseguro": "Porto Seguro", "azulseguros": "Azul Seguros", "tokiomarine": "Tokio Marine",
+    "liberty": "Liberty Seguros", "bradescoseguros": "Bradesco Seguros", "itauseguros": "Itaú Seguros",
+    "prevent": "Prevent Senior", "loterias": "Loterias Caixa", "megasena": "Mega-Sena", "lotofacil": "Lotofácil",
+    "bet365": "bet365", "estrelabet": "Estrela Bet", "onlyfans": "OnlyFans", "kofi": "Ko-fi", "imo": "imo",
+    "deviantart": "DeviantArt", "imdb": "IMDb", "rottentomatoes": "Rotten Tomatoes", "sportv": "SporTV",
+    "bandplay": "Band Play", "recordplus": "Record Plus", "sbtvideos": "SBT Vídeos", "nowonline": "NOW",
+    "oitv": "Oi TV", "vivotv": "Vivo TV", "meliplus": "Meli Plus", "discoveryplus": "Discovery+", "amcplus": "AMC+",
+    "twitchprime": "Twitch Prime", "clarotv": "Claro TV", "directv": "DirecTV", "amazonmusic": "Amazon Music",
+    "applemusic": "Apple Music", "plutotv": "Pluto TV", "dazn": "DAZN", "espn": "ESPN", "mubi": "MUBI",
+    "soundcloud": "SoundCloud", "tidal": "TIDAL", "wechat": "WeChat", "vk": "VK", "metamask": "MetaMask",
+    "tradingview": "TradingView", "infinitepay": "InfinitePay", "recargapay": "RecargaPay", "sumup": "SumUp",
+    "99pay": "99Pay", "willbank": "Will Bank", "nuinvest": "NuInvest", "xp": "XP", "rockstar": "Rockstar Games",
+    "genshin": "Genshin Impact", "bitbucket": "Bitbucket", "stackoverflow": "Stack Overflow", "npm": "npm",
+    "oi": "Oi", "net": "Net", "light": "Light", "amazon": "Amazon", "nubank": "Nubank",
+})
 
+# todo nome de exibição também é um apelido: o que a sugestão escreve no campo sempre volta para a mesma marca
 _ALIAS_NORMALIZADOS = {normalizar(alias): chave for alias, chave in ALIASES.items()
                        if normalizar(alias) and chave in MARCAS}
+for _chave, _nome in NOMES.items():
+    if _chave in MARCAS and normalizar(_nome):
+        _ALIAS_NORMALIZADOS.setdefault(normalizar(_nome), _chave)
 
 
 def _nome_exibicao(chave):
@@ -225,22 +342,60 @@ def _nome_exibicao(chave):
     return chave[:1].upper() + chave[1:]
 
 
-def achar_marca(texto):
-    """Resolve uma marca por alias/nome exato e, para nomes longos, por inclusão."""
-    nome = normalizar(texto)
-    if not nome:
-        return None
+def _chave_exata(nome):
+    """Marca cujo apelido ou nome é exatamente este texto (já normalizado)."""
     chave = _ALIAS_NORMALIZADOS.get(nome)
     if chave:
         return chave
-    if nome in MARCAS:
-        return nome
+    return nome if nome in MARCAS else None
+
+
+def achar_marca(texto):
+    """Resolve uma marca: apelido/nome exato; senão, nome que COMEÇA ou TERMINA com uma marca de 4+ letras
+    ('Netflix Brasil', 'Meu Itaú'); senão, o começo digitado de uma marca ('spot' -> Spotify). Trecho curto no
+    meio do texto não vale (antes, qualquer nome com um 'x' virava o ícone do X)."""
+    nome = normalizar(texto)
+    if not nome:
+        return None
+    chave = _chave_exata(nome)
+    if chave:
+        return chave
     if len(nome) < 3:
         return None
+    contida = None
     for marca in MARCAS:
-        if marca in nome or nome in marca:
-            return marca
-    return None
+        if len(marca) >= 4 and (nome.startswith(marca) or nome.endswith(marca)):
+            if contida is None or len(marca) > len(contida):
+                contida = marca
+    if contida:
+        return contida
+    comeco = None
+    for marca in MARCAS:
+        if marca.startswith(nome) and (comeco is None or len(marca) < len(comeco)):
+            comeco = marca
+    return comeco
+
+
+def grupo_da_marca(texto):
+    """Grupo recomendado para o nome digitado ('PlayStation' -> 'Jogos'), ou None se não reconhece. Só vale
+    reconhecimento EXATO (nome inteiro, ou uma palavra / duas palavras seguidas do texto); nunca por trecho."""
+    nome = normalizar(texto)
+    if not nome:
+        return None
+    chave = _chave_exata(nome)
+    if chave is None:
+        palavras = [p for p in (normalizar(x) for x in re.split(r"[\W_]+", str(texto or ""))) if p]
+        for a, b in zip(palavras, palavras[1:]):
+            chave = _chave_exata(a + b)
+            if chave:
+                break
+        if chave is None:
+            for p in palavras:
+                if len(p) >= 2:
+                    chave = _chave_exata(p)
+                    if chave:
+                        break
+    return GRUPO_DA_MARCA.get(chave) if chave else None
 
 
 def sugerir(texto, limite=6):
@@ -256,6 +411,9 @@ def sugerir(texto, limite=6):
             vistas.add(chave)
             encontradas.append((chave, _nome_exibicao(chave)))
 
+    exata = _chave_exata(busca)
+    if exata:                                   # o que foi digitado por inteiro vem primeiro (x -> X, não XP)
+        incluir(exata)
     for chave in MARCAS:
         if chave.startswith(busca):
             incluir(chave)

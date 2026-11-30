@@ -33,6 +33,10 @@ if not defined COFRE_TEST_MINIMIZADO (
   exit /b
 )
 cd /d "%~dp0"
+set "PYTHONDONTWRITEBYTECODE=1"
+rem Guarda quais CofreSenhas.exe JA estavam abertos (o seu uso normal): no fim, so os que os testes abriram sao fechados.
+set "PIDS_ANTES=%TEMP%\cofre_pids_antes_%RANDOM%.txt"
+powershell -NoProfile -Command "(Get-Process CofreSenhas -ErrorAction SilentlyContinue).Id -join ','" > "%PIDS_ANTES%" 2>nul
 set "PASTA_LOGS_COMPILACAO=%~dp0..\..\logs_de_compilacao"
 set "PASTA_ERROS_COMPILACAO=%PASTA_LOGS_COMPILACAO%\erros de compilação"
 if exist "%PASTA_ERROS_COMPILACAO%" rmdir /s /q "%PASTA_ERROS_COMPILACAO%" >nul 2>nul
@@ -209,6 +213,10 @@ if not exist "%PASTA_COMPLETO%\RESULTADO COMPLETO.txt" (
 exit /b 0
 
 :fim
+rem Fecha o que os testes deixaram aberto (so os CofreSenhas.exe que NAO estavam abertos antes) e apaga as sobras.
+powershell -NoProfile -Command "$a=@((Get-Content -LiteralPath '%PIDS_ANTES%' -ErrorAction SilentlyContinue) -split ',' | Where-Object {$_}); Get-Process CofreSenhas -ErrorAction SilentlyContinue | Where-Object { $a -notcontains [string]$_.Id } | Stop-Process -Force -ErrorAction SilentlyContinue" >nul 2>nul
+del /q "%PIDS_ANTES%" >nul 2>nul
+call :limpar_sobras "%~dp0..\..\"
 if exist "%COFRE_TEST_CACHE_DIR%" (
   rmdir /s /q "%COFRE_TEST_CACHE_DIR%" >nul 2>nul
   if exist "%COFRE_TEST_CACHE_DIR%" (
@@ -246,4 +254,11 @@ if /I "%~1"=="POS-COMPILACAO" (
   exit /b 0
 )
 if not defined DRIVE set "DRIVE=%~1"
+exit /b 0
+
+:limpar_sobras
+rem Apaga as sobras que o Python/pytest deixam na pasta do projeto: __pycache__ e .pytest_cache (em qualquer nivel).
+rem Uso: call :limpar_sobras "RAIZ\DO\PROJETO\"
+for /d /r "%~1" %%D in (__pycache__) do @if exist "%%D" rd /s /q "%%D" >nul 2>nul
+for /d /r "%~1" %%D in (.pytest_cache) do @if exist "%%D" rd /s /q "%%D" >nul 2>nul
 exit /b 0

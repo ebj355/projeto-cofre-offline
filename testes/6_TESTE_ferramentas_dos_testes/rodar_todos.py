@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 AQUI = os.path.dirname(os.path.abspath(__file__))        # testes/6_TESTE_ferramentas_dos_testes
@@ -32,6 +33,9 @@ from _cache_testes import preparar_cache_temporario
 for fluxo in (sys.stdout, sys.stderr):
     if hasattr(fluxo, "reconfigure"):
         fluxo.reconfigure(errors="replace")
+
+PARADO_PADRAO_S = 600                 # sem escrever NADA por tanto tempo = travado (falha, em vez de esperar o limite total)
+PARADO_S = {}                         # exceções por teste, ex.: {"nucleo/teste_x.py": 1200} para quem fica quieto de verdade
 
 ruim = re.compile(r"\[FALHOU\]|\bFALHOU\b|\[X\]|\bFAIL\b|FALHAS( v\d+)?: \[[^\]]|\bKeyboardInterrupt\b")
 bom = re.compile(r"TODOS( OS TESTES)? (PASSARAM|OK)|FALHAS( v\d+)?: \[\]|\[OK\]|FIM-OK")
@@ -51,7 +55,7 @@ def roda(nome, cmd, cwd, limite):
     t0 = time.time()
     try:
         # UTF-8 nos filhos e na leitura: o console do Windows usa cp850/cp1252 e quebraria os acentos e símbolos
-        amb = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
+        amb = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
         caminhos_python = [RAIZ_PROJETO, amb.get("PYTHONPATH", "")]
         if (os.name == "nt" and nome.startswith("gui/")
                 and os.environ.get("COFRE_GUI_TESTS_FOREGROUND") != "1"):
@@ -67,20 +71,38 @@ def roda(nome, cmd, cwd, limite):
             extra = {"preexec_fn": lambda: os.nice(10)}
         proc = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                                 errors="replace", env=amb, **extra)
-        try:
-            while True:                                  # sinal de vida a cada 30 s: um teste longo não parece travado
-                try:
-                    out, _ = proc.communicate(timeout=30)
-                    break
-                except subprocess.TimeoutExpired:
-                    dec = time.time() - t0
-                    if dec > limite:
-                        proc.kill()
-                        out, _ = proc.communicate()
-                        raise subprocess.TimeoutExpired(cmd, limite, output=out)
-                    print("          ... %s continua rodando (%d s)" % (nome, dec), flush=True)
-        except subprocess.TimeoutExpired:
-            raise
+        # A saida e lida por uma thread: assim da para ver se o teste ficou PARADO (sem escrever nada por PARADO_S
+        # segundos) e encerra-lo com erro, em vez de esperar o limite total (ate 25 min) de um teste travado.
+        partes, ultimo = [], [time.time()]
+
+        def ler():
+            for linha in proc.stdout:
+                partes.append(linha)
+                ultimo[0] = time.time()
+        leitor = threading.Thread(target=ler, daemon=True)
+        leitor.start()
+        parado_s = PARADO_S.get(nome, PARADO_PADRAO_S)
+        parado = False
+        while leitor.is_alive():
+            leitor.join(timeout=30)                      # sinal de vida a cada 30 s: um teste longo não parece travado
+            if not leitor.is_alive():
+                break
+            dec = time.time() - t0
+            if dec > limite:
+                proc.kill()
+                leitor.join(10)
+                raise subprocess.TimeoutExpired(cmd, limite, output="".join(partes))
+            if time.time() - ultimo[0] > parado_s:
+                parado = True
+                proc.kill()
+                leitor.join(10)
+                break
+            print("          ... %s continua rodando (%d s)" % (nome, dec), flush=True)
+        proc.wait()
+        out = "".join(partes)
+        if parado:
+            out += "\nFALHOU: teste PARADO: nenhuma saida por %d s (travado?); encerrado pelo executor.\n" % parado_s
+        proc.returncode = -998 if parado else proc.returncode
         r = subprocess.CompletedProcess(cmd, proc.returncode, out, "")
         time.sleep(0.5)                                  # respiro entre testes: o Windows devolve memória/janelas
         saida, codigo = (r.stdout or "") + (r.stderr or ""), r.returncode
@@ -90,7 +112,9 @@ def roda(nome, cmd, cwd, limite):
     ruins = [l.strip() for l in linhas if ruim.search(l)]
     bons = any(bom.search(l) for l in linhas)
     tracebacks = sum(1 for l in linhas if l.startswith("Traceback"))
-    if codigo == -999:
+    if codigo == -998:
+        estado = "FALHOU (parado sem resposta)"
+    elif codigo == -999:
         estado = "FALHOU (tempo esgotado)"
     elif ruins:
         estado = "FALHOU"
@@ -133,8 +157,17 @@ def main():
         if xv is None:
             print("AVISO: sem tela e sem xvfb-run: testes de interface pulados.")
         else:
+            # teste_gui_integridade_ao_entrar.py mora de proposito em 8_TESTE_extras_atalho_proprio/ (TC24) e ja
+            # roda por la, sozinho, direto pelo "RODAR ESTA PASTA - testes extras.bat" (o "2 - TESTAR TUDO" chama
+            # as duas pastas na mesma rodada). Uma copia dele tambem ficou solta aqui na pasta 2: sem esta exclusao,
+            # o "Testar Tudo" rodava o MESMO teste duas vezes (uma por pasta), podendo divergir se as duas copias
+            # nao estiverem identicas. Apague a copia desta pasta quando puder; esta linha evita o problema mesmo
+            # enquanto ela ainda existir aqui.
+            PULAR_DA_BATERIA_GUI = {"teste_gui_integridade_ao_entrar.py"}
             for f in sorted(glob.glob(os.path.join(RAIZ_TESTES, "2_TESTE_telas_e_botoes", "teste_*.py"))):
-                tarefas.append(("gui/" + os.path.basename(f), xv + [pg] + ([] if (a.sem_dev or os.name == "nt" or "soak" in os.path.basename(f)) else ["-X", "dev"]) + [f], os.path.dirname(f), 900 if "soak" in os.path.basename(f) else (1500 if "temas_trocas" in os.path.basename(f) else 400)))   # Windows/dev e soak: sem modo dev (lento/incompatível) e com mais tempo; temas_trocas faz centenas de trocas de tema (mais de 7 min no Windows): 1500 s
+                if os.path.basename(f) in PULAR_DA_BATERIA_GUI:
+                    continue
+                tarefas.append(("gui/" + os.path.basename(f), xv + [pg] + ([] if (a.sem_dev or os.name == "nt" or "soak" in os.path.basename(f)) else ["-X", "dev"]) + [f], os.path.dirname(f), 900 if ("soak" in os.path.basename(f) or "vazamento_ao_bloquear" in os.path.basename(f)) else (1500 if "temas_trocas" in os.path.basename(f) else 400)))   # Windows/dev e soak: sem modo dev (lento/incompatível) e com mais tempo; temas_trocas faz centenas de trocas de tema (mais de 7 min no Windows): 1500 s; vazamento_ao_bloquear repete o desbloqueio varias vezes: 900 s
     tarefas = [t for t in tarefas if a.filtro in t[0]]
     falhas = pulados = 0
     for nome, cmd, cwd, lim in tarefas:

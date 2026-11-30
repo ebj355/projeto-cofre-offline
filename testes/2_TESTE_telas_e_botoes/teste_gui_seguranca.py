@@ -61,10 +61,10 @@ ok(esperar(lambda: any("Não foi possível" in str(w.cget("text")) for w in filh
 d.destroy(); root.update()
 
 # --- bloqueio automático configurável
-ok(app._inatividade_ms() == 180000, "padrão: 3 min")
+ok(app._inatividade_ms() == 60000, "padrão: 1 min")
 app.configurar_bloqueio(); root.update(); d = topos()[-1]
 cb = next(w for w in filhos(d) if isinstance(w, ttk.Combobox))
-ok("10" in cb.cget("values") and cb.get() == "3", "lista de tempos e valor atual (%s)" % cb.get())
+ok("10" in cb.cget("values") and cb.get() == "1", "lista de tempos e valor atual (%s)" % cb.get())
 cb.set("10")
 bt = next(w for w in filhos(d) if w.winfo_class() == "TButton" and str(w.cget("text")) == "Salvar")
 bt.invoke(); root.update()

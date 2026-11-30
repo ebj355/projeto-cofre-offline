@@ -89,6 +89,234 @@ _NOME_PRODUTO = "Arca — Cofre de Segurança"
 _NOME_EMPRESA = "Arca Sistemas"
 
 
+# ----------------------------------------------------------------------------
+# Conferência dos arquivos extraídos (só no .exe compilado, ao abrir, ANTES de carregar as bibliotecas)
+# ----------------------------------------------------------------------------
+# O .exe (--onefile, sem compressão) guarda dentro de si, byte a byte, todos os arquivos que se descompactam na pasta
+# CofreSenhas_em_uso_... Assim que o programa ganha controle, cada arquivo de CÓDIGO dessa pasta (.dll, .pyd, .exe,
+# .tcl...) é comparado com o que está dentro do próprio .exe. Arquivo trocado, alterado ou colocado ali depois da
+# extração (por exemplo uma DLL plantada) = programa fecha antes de abrir qualquer tela. Não há número gravado: o
+# .exe é a referência (e o .exe é conferido por você, com o código anotado em papel).
+# LIMITES (não esconder): (1) quem troca o .exe inteiro, ou o instante exato da extração, não é pego aqui -- um
+# programa trocado simplesmente pularia esta conferência; (2) a conferência exige que o conteúdo do arquivo exista
+# INTEIRO dentro do .exe, mas não que ele seja exatamente uma entrada do .exe: um arquivo encurtado (prefixo ou
+# pedaço de um original) passa. Só com bytes que o próprio .exe já contém, o atacante não consegue montar código novo.
+# Arquivos vazios são ignorados.
+_EXT_CODIGO_EXTRAIDO = (".dll", ".pyd", ".exe", ".tcl", ".tm", ".py", ".pyc", ".so", ".sys", ".ocx", ".cpl",
+                        ".bat", ".cmd", ".ps1", ".vbs", ".js")
+_AGULHA_EXTRAIDO = 4096                  # começo do arquivo usado para localizá-lo dentro do .exe
+_BLOCO_EXTRAIDO = 1 << 20
+_MIN_BYTES_EXTRAIDO = 32                 # abaixo disto "achar no .exe" pode ser acaso: só vale como reprovação, não como prova
+_PREFIXO_PASTA_ONEFILE = "CofreSenhas_em_uso_"
+ESTADO_ARQUIVOS_EXTRAIDOS = {"estado": "nao_aplicavel", "motivo": "", "conferidos": 0, "suspeitos": [], "segundos": 0.0}
+# estados: nao_aplicavel (fora do .exe), ok, nao_conferido (não deu para conferir; o programa abre mesmo assim e avisa),
+# adulterado (o programa fecha)
+
+
+def _arquivos_de_codigo(pasta):
+    """Caminhos de todos os arquivos de código dentro da pasta (inclui subpastas), em ordem estável."""
+    achados = []
+    for raiz, dirs, nomes in os.walk(pasta):
+        dirs.sort()
+        for nome in sorted(nomes):
+            if nome.lower().endswith(_EXT_CODIGO_EXTRAIDO):
+                achados.append(os.path.join(raiz, nome))
+    return achados
+
+
+def _achar_arquivo_no_exe(mm, caminho, tamanho, dica):
+    """Posição em que o conteúdo INTEIRO do arquivo aparece dentro do .exe (mapeado em mm), ou None. Procura a partir
+    de 'dica' (onde terminou o arquivo anterior: a ordem costuma coincidir) e depois do começo. Compara byte a byte."""
+    with open(caminho, "rb") as f:
+        cab = f.read(min(tamanho, _AGULHA_EXTRAIDO))
+        if len(cab) < min(tamanho, _AGULHA_EXTRAIDO):
+            return None
+
+        def confere(pos):
+            """True se, a partir de pos, o .exe tem exatamente o conteúdo do arquivo."""
+            if pos + tamanho > len(mm):
+                return False
+            f.seek(len(cab))
+            desl = len(cab)
+            while desl < tamanho:
+                bloco = f.read(min(_BLOCO_EXTRAIDO, tamanho - desl))
+                if not bloco or mm[pos + desl:pos + desl + len(bloco)] != bloco:
+                    return False
+                desl += len(bloco)
+            return f.read(1) == b""             # o arquivo não pode ser maior do que o tamanho medido
+
+        for ini, fim in ((dica, len(mm)), (0, min(len(mm), dica + len(cab)))):
+            pos = mm.find(cab, ini, fim)
+            while pos != -1:
+                if confere(pos):
+                    return pos
+                pos = mm.find(cab, pos + 1, fim)
+    return None
+
+
+def _conferir_pasta_contra_exe(pasta, exe):
+    """Compara os arquivos de código de 'pasta' com o conteúdo do 'exe'. Só lê. Devolve um dict no formato de
+    ESTADO_ARQUIVOS_EXTRAIDOS. Se NENHUM arquivo for achado dentro do .exe, o formato não é o esperado (ex.: compactado):
+    então não dá para conferir e o resultado é 'nao_conferido', nunca um falso alarme de adulteração."""
+    import mmap
+    inicio = time.monotonic()
+    res = {"estado": "ok", "motivo": "", "conferidos": 0, "suspeitos": [], "segundos": 0.0}
+    lista = _arquivos_de_codigo(pasta)
+    if not lista:
+        res.update(estado="nao_conferido", motivo="a pasta do programa não tem arquivos de código para conferir")
+        return res
+    achados = 0
+    with open(exe, "rb") as fe:
+        if os.fstat(fe.fileno()).st_size == 0:
+            res.update(estado="nao_conferido", motivo="o .exe está vazio")
+            return res
+        mm = mmap.mmap(fe.fileno(), 0, access=mmap.ACCESS_READ)
+        try:
+            dica = 0
+            for caminho in lista:
+                rel = os.path.relpath(caminho, pasta)
+                if os.path.islink(caminho):
+                    res["suspeitos"].append((rel, "é um atalho/link, não um arquivo do programa"))
+                    continue
+                tamanho = os.path.getsize(caminho)
+                if tamanho == 0:
+                    continue
+                res["conferidos"] += 1
+                pos = _achar_arquivo_no_exe(mm, caminho, tamanho, dica) if tamanho <= len(mm) else None
+                if pos is None:
+                    res["suspeitos"].append((rel, "não é igual ao que está dentro do .exe (alterado, trocado ou estranho)"))
+                elif tamanho >= _MIN_BYTES_EXTRAIDO:     # só arquivo grande prova que o .exe guarda tudo em texto claro
+                    achados += 1
+                    dica = pos + tamanho
+        finally:
+            mm.close()
+    res["segundos"] = round(time.monotonic() - inicio, 2)
+    if achados == 0:
+        res.update(estado="nao_conferido", suspeitos=[],
+                   motivo="não encontrei os arquivos dentro do .exe (formato diferente do esperado)")
+    elif res["suspeitos"]:
+        res.update(estado="adulterado", motivo=f"{len(res['suspeitos'])} arquivo(s) diferem do .exe")
+    return res
+
+
+def _pasta_onefile_extraida():
+    """Pasta onde ESTA execução se descompactou, ou None se não houver certeza (nunca adivinha: uma pasta velha de
+    outra versão geraria falso alarme)."""
+    def boa(d):
+        return bool(d) and os.path.isdir(d) and os.path.basename(os.path.normpath(d)).startswith(_PREFIXO_PASTA_ONEFILE)
+    d = os.environ.get("NUITKA_ONEFILE_TEMP_DIR")
+    if boa(d):
+        return os.path.abspath(d)
+    try:
+        d = os.path.dirname(os.path.abspath(__file__))
+    except NameError:
+        d = None
+    if boa(d):
+        return d
+    pids = {str(os.getpid()), str(os.getppid()), os.environ.get("NUITKA_ONEFILE_PARENT", "")} - {""}
+    exe_base = os.path.dirname(os.path.abspath(sys.argv[0]))
+    nome_exe = os.path.splitext(os.path.basename(sys.argv[0]))[0]
+    cands = []
+    for pb in (exe_base, os.path.join(exe_base, nome_exe)):
+        for d in glob.glob(os.path.join(pb, _PREFIXO_PASTA_ONEFILE + "*")):
+            partes = os.path.basename(d).split("_")          # CofreSenhas_em_uso_<PID>_<HORA>
+            if boa(d) and len(partes) >= 5 and partes[3] in pids:
+                cands.append(os.path.abspath(d))
+    return cands[0] if len(cands) == 1 else None
+
+
+def _exe_original(pasta):
+    """Caminho do .exe que o usuário abriu (o que guarda os arquivos), ou None se não for um arquivo fora de 'pasta'."""
+    orig = getattr(globals().get("__compiled__"), "original_argv0", None)
+    for cand in (orig, sys.argv[0]):
+        if not cand:
+            continue
+        c = os.path.abspath(cand)
+        if not os.path.isfile(c):
+            continue
+        try:
+            if os.path.commonpath([c, pasta]) == pasta:      # está DENTRO da pasta extraída: não é o invólucro
+                continue
+        except ValueError:                                    # discos diferentes: está fora
+            pass
+        return c
+    return None
+
+
+_TRAVAS_EXTRAIDOS = []                # alças abertas de propósito, até o programa fechar (ver _travar_arquivos_extraidos)
+
+
+def _travar_arquivos_extraidos(pasta):
+    """Mantém abertos, até o programa fechar, todos os arquivos de código extraídos e a própria pasta, SEM permitir
+    que outro programa os apague, renomeie ou escreva neles (compartilhamento só de leitura). Sem isto o Windows só
+    trava a escrita das DLLs que já foram carregadas; uma DLL carregada ainda pode ser renomeada e substituída por
+    outra com o mesmo nome, e arquivos ainda não carregados (.pyd, scripts .tcl) ficam livres para troca. Quem
+    precisa LER os arquivos (o próprio Windows, ao carregar uma DLL, ou o Python) continua lendo normalmente.
+    Devolve quantos arquivos foram travados; qualquer falha só reduz esse número (nunca derruba o programa)."""
+    if not EH_WINDOWS:
+        return 0
+    try:
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                  wintypes.DWORD, wintypes.HANDLE]
+        k.CreateFileW.restype = wintypes.HANDLE
+    except (OSError, AttributeError):
+        return 0
+    invalido = ctypes.c_void_p(-1).value
+    travados = 0
+    # (caminho, acesso, compartilhamento, flags): arquivo = ler, só leitura dos outros; pasta = abrir como diretório,
+    # leitura+escrita dos outros (criar arquivo dentro continua possível) mas nunca apagar/renomear a pasta
+    alvos = [(pasta, 0x80, 0x3, 0x02000000)]
+    alvos += [(c, 0x80000000, 0x1, 0x80) for c in _arquivos_de_codigo(pasta) if not os.path.islink(c)]
+    for caminho, acesso, compart, flags in alvos:
+        try:
+            h = k.CreateFileW(caminho, acesso, compart, None, 3, flags, None)     # 3 = OPEN_EXISTING
+        except (OSError, ctypes.ArgumentError):
+            continue
+        if h and ctypes.c_void_p(h).value != invalido:
+            _TRAVAS_EXTRAIDOS.append(h)
+            travados += 1
+    return travados
+
+
+def conferir_arquivos_extraidos():
+    """Roda a conferência (só no .exe compilado do Windows), guarda o resultado em ESTADO_ARQUIVOS_EXTRAIDOS e, se
+    achar adulteração, avisa e fecha o programa ANTES de carregar qualquer biblioteca. Falha em conferir (pasta ou .exe
+    não localizados, erro de leitura) nunca impede o uso: fica registrado como 'nao_conferido' e a tela de integridade
+    avisa."""
+    if not (EH_WINDOWS and "__compiled__" in globals()):
+        return
+    pasta = None
+    try:
+        pasta = _pasta_onefile_extraida()
+        exe = _exe_original(pasta) if pasta else None
+        if not pasta:
+            est = {"estado": "nao_conferido", "motivo": "não localizei a pasta onde o programa se descompactou"}
+        elif not exe:
+            est = {"estado": "nao_conferido", "motivo": "não localizei o .exe original para comparar"}
+        else:
+            est = _conferir_pasta_contra_exe(pasta, exe)
+    except (OSError, ValueError, MemoryError) as ex:
+        est = {"estado": "nao_conferido", "motivo": f"erro ao conferir ({type(ex).__name__})"}
+    ESTADO_ARQUIVOS_EXTRAIDOS.update(est)
+    if est["estado"] != "adulterado" and pasta:
+        try:
+            ESTADO_ARQUIVOS_EXTRAIDOS["travados"] = _travar_arquivos_extraidos(pasta)
+        except (OSError, ValueError, ctypes.ArgumentError):
+            ESTADO_ARQUIVOS_EXTRAIDOS["travados"] = 0
+    if est["estado"] == "adulterado":
+        nomes = "\n".join("  • " + r + " — " + m for r, m in est["suspeitos"][:5])
+        mais = len(est["suspeitos"]) - 5
+        _aviso_fatal(_NOME_APP, "Arquivos do programa foram alterados ou acrescentados depois de abrir:\n\n" + nomes
+                     + (f"\n  ... e mais {mais}" if mais > 0 else "")
+                     + "\n\nO cofre NÃO foi aberto nem alterado. Não digite sua senha mestra neste computador até "
+                       "descobrir o motivo: confira o código do programa com o papel e reinstale de um lugar de confiança.")
+        sys.exit(7)
+
+
+conferir_arquivos_extraidos()
+
+
 try:
     from argon2.low_level import hash_secret_raw, Type
     from argon2.exceptions import HashingError
@@ -119,6 +347,7 @@ if not os.environ.get("PYTHONPYCACHEPREFIX"):
 try:
     from icones_marcas import AutocompletarMarcas, icone as icone_marca
     from icones_marcas import normalizar as normalizar_marca
+    from icones_marcas import grupo_da_marca
 except ImportError as e:
     _aviso_fatal(_NOME_APP, "Falta Pillow para desenhar os ícones locais das marcas.\n\n"
                  "Abra o PowerShell e rode:\n    python -m pip install pillow\n\n"
@@ -507,6 +736,18 @@ def acesso_remoto_aberto(nomes=None):
     """Lista os programas de acesso remoto abertos (AnyDesk, TeamViewer etc.)."""
     nomes = processos_abertos() if nomes is None else nomes
     return sorted(n for n in nomes if n in ACESSO_REMOTO)
+
+
+ROTULO_RDP = "área de trabalho remota (RDP)"
+REMOTOS_ACEITOS = set()               # o que já estava ativo (e o usuário aceitou) ao abrir; só o que SURGIR depois bloqueia
+
+
+def acesso_remoto_atual(nomes=None):
+    """Nomes dos acessos remotos ativos agora: programas (AnyDesk, TeamViewer...) e sessão de Área de Trabalho Remota."""
+    achados = list(acesso_remoto_aberto(nomes))
+    if sessao_remota():
+        achados.append(ROTULO_RDP)
+    return achados
 
 
 def pasta_base():
@@ -1510,7 +1751,7 @@ def diag_relatorio(regs):
 MAX_SENHA = 1024                      # maior senha mestra aceita (caracteres): acima disso só serve para esgotar CPU/memória
 MAX_AVALIAR = 256                     # a estimativa de força olha no máximo estes caracteres (evita custo enorme em textos gigantes)
 GC_PERIODICO_S = 120                  # coleta de lixo do Python a cada tanto tempo com o cofre aberto (junto da varredura de RAM)
-BLOQUEIO_SEM_FOCO_S = 60            # fora do programa por tanto tempo (s): bloqueia e apaga as chaves da RAM
+BLOQUEIO_SEM_FOCO_S = 20            # fora do programa por tanto tempo (s): bloqueia e apaga as chaves da RAM
 GERACOES_COPIA = 5                 # .bak1 (mais nova) até .bak5 (mais antiga)
 
 
@@ -3653,6 +3894,22 @@ class Cofre:
         except (ChaveMalFormada, InvalidTag, ValueError, TypeError):
             return False
 
+    def confere_fido(self, fido):
+        """Pede o toque na chave FIDO ('fido' é uma função (credenciais, sal) -> (credencial, saída)) e confere que é uma
+        chave DESTE cofre, comparando o segredo devolvido com o fator FIDO da sessão (tempo constante). Sem FIDO ativo,
+        devolve False. Não gasta tentativa e não altera nada."""
+        if not self.fido or self._F is None:
+            return False
+        cred, saida = fido([c["cred"] for c in self.fido["chaves"]], self.fido["salt"])
+        for ch in self.fido["chaves"]:
+            if ch["cred"] == cred:
+                try:
+                    f = _desembrulhar(_kek_fido(saida), ch["nonce"], ch["wrap"])
+                except InvalidTag:
+                    return False
+                return secrets.compare_digest(bytes(f), bytes(self._F))
+        return False
+
     def confere_senha(self, senha):
         """Confere a senha digitada com a da sessão em tempo constante (sem curto-circuito)."""
         if not isinstance(senha, str) or len(senha) > MAX_SENHA:
@@ -5265,30 +5522,30 @@ def fido_cadastrar_e_testar(hwnd, salt, nome=_NOME_APP):
 # As regras de montagem dos elementos seguem o tema Sun Valley (rdbende, licença MIT).
 CORES = {
     # superfícies (do fundo para a frente)
-    "fundo": "#0e1016",       # janela
-    "lateral": "#0b0d12",     # barra lateral
-    "sup": "#151821",         # painéis e cartões
-    "sup2": "#1b1f2a",        # botões em repouso
-    "sup3": "#242a37",        # passar o mouse
-    "sup4": "#2d3443",        # pressionado
-    "campo": "#0f1218",       # campos de texto (afundados)
-    "borda": "#232835",
-    "borda2": "#323949",
+    "fundo": "#0a0c10",       # ligeiramente mais profundo/profissional
+    "lateral": "#080a0e",
+    "sup": "#12141a",
+    "sup2": "#171a22",        # botões em repouso
+    "sup3": "#202530",        # passar o mouse
+    "sup4": "#282e3d",        # pressionado
+    "campo": "#0a0c10",       # campos de texto (afundados)
+    "borda": "#1f242e",
+    "borda2": "#2e3443",
     # texto
-    "texto": "#e8eaf0",
-    "suave": "#9aa2b4",
-    "fraco": "#8891a8",      # contraste >= 4,5:1 sobre fundo, painéis, campos e destaques (WCAG AA)
-    # acento
-    "prim": "#5a51ea",         # texto branco: 5,5:1 (WCAG AA)
-    "prim_hover": "#6c63ff",
-    "prim_press": "#4b43d1",
-    "prim_txt": "#a8a3ff",
-    "prim_fundo": "#211f42",  # seleção / destaque suave
+    "texto": "#f4f5f8",
+    "suave": "#a6adbd",
+    "fraco": "#80889c",      # contraste >= 4,5:1 sobre fundo, painéis, campos e destaques (WCAG AA)
+    # acento (azul mais sóbrio e profissional)
+    "prim": "#4f46e5",         # texto branco: 5,5:1 (WCAG AA)
+    "prim_hover": "#6366f1",
+    "prim_press": "#4338ca",
+    "prim_txt": "#a5b4fc",
+    "prim_fundo": "#1e1b4b",  # seleção / destaque suave
     "prim_fg": "#ffffff",
     # estados
-    "ok": "#3dd68c", "ok_fundo": "#13291f",
-    "alerta": "#f5b544", "alerta_fundo": "#2e2414",
-    "perigo": "#f26b6b", "perigo_fundo": "#2e1619",
+    "ok": "#34d399", "ok_fundo": "#064e3b",
+    "alerta": "#f59e0b", "alerta_fundo": "#6b2f0a",
+    "perigo": "#ef4444", "perigo_fundo": "#7f1d1d",
     "num": "#7cb4ff", "sim": "#f472b6",
 }
 # nomes antigos usados pelo resto do programa
@@ -5301,7 +5558,7 @@ CORES.update({
 
 CORES_BASE = dict(CORES)
 PALETAS = {
-    "Roxo (atual)": CORES_BASE.copy(),
+    "Ametista": CORES_BASE.copy(),   # antigo "Roxo (atual)"
     "Obsidiana": {
         **CORES_BASE, "fundo": "#111315", "lateral": "#0d0f11", "sup": "#181a1e",
         "sup2": "#1f2228", "sup3": "#252932", "sup4": "#30353d", "campo": "#121417",
@@ -5311,16 +5568,16 @@ PALETAS = {
         "ok": "#34d399", "ok_fundo": "#102c24", "alerta": "#f59e0b", "alerta_fundo": "#30230e",
         "perigo": "#f05252", "perigo_fundo": "#301819", "num": "#7dd3fc", "sim": "#f472b6",
     },
-    "Claro": {
-        **CORES_BASE, "fundo": "#f4f5f7", "lateral": "#eceef2", "sup": "#ffffff",
-        "sup2": "#f1f3f5", "sup3": "#e8ebf0", "sup4": "#dfe3e9", "campo": "#f9fafb",
-        "borda": "#e2e5ea", "borda2": "#d1d5db", "texto": "#111827", "suave": "#4b5563",
-        "fraco": "#626875", "prim": "#1d4ed8", "prim_hover": "#2563eb", "prim_press": "#1e40af",
-        "prim_txt": "#2563eb", "prim_fundo": "#dbeafe", "prim_fg": "#ffffff",
-        "ok": "#15803d", "ok_fundo": "#dcfce7", "alerta": "#b45309", "alerta_fundo": "#fef3c7",
-        "perigo": "#b91c1c", "perigo_fundo": "#fee2e2", "num": "#1d4ed8", "sim": "#be185d",
+    "Névoa": {   # antigo "Claro": cinza suave com detalhes claros, sem estourar a vista
+        **CORES_BASE, "fundo": "#dfe3ea", "lateral": "#d3d8e2", "sup": "#e8ecf2",
+        "sup2": "#eef1f6", "sup3": "#cfd5e0", "sup4": "#bcc4d2", "campo": "#f5f7fa",
+        "borda": "#b8c0cf", "borda2": "#a5aec0", "texto": "#141824", "suave": "#3b4458",
+        "fraco": "#515b71", "prim": "#4338ca", "prim_hover": "#3730a3", "prim_press": "#312e81",
+        "prim_txt": "#4338ca", "prim_fundo": "#d2d6f5", "prim_fg": "#ffffff",
+        "ok": "#146c33", "ok_fundo": "#cde9d6", "alerta": "#9a4608", "alerta_fundo": "#f5e3c6",
+        "perigo": "#b91c1c", "perigo_fundo": "#f5d2d2", "num": "#4338ca", "sim": "#be185d",
     },
-    "Terminal": {
+    "Matrix": {   # antigo "Terminal"
         **CORES_BASE, "fundo": "#090a0b", "lateral": "#08090b", "sup": "#0e1013",
         "sup2": "#14171c", "sup3": "#171b22", "sup4": "#22262e", "campo": "#08090b",
         "borda": "#1c2026", "borda2": "#282d37", "texto": "#e5e7eb", "suave": "#94a3b8",
@@ -5329,7 +5586,7 @@ PALETAS = {
         "ok": "#34d399", "ok_fundo": "#102c24", "alerta": "#fbbf24", "alerta_fundo": "#30250e",
         "perigo": "#f87171", "perigo_fundo": "#301819", "num": "#38bdf8", "sim": "#f472b6",
     },
-    "Azul (Novo Item)": {
+    "Safira": {   # antigo "Azul (Novo Item)"
         **CORES_BASE, "fundo": "#0b101d", "lateral": "#090e1a", "sup": "#111827",
         "sup2": "#182235", "sup3": "#202d43", "sup4": "#2b3a54", "campo": "#090e1a",
         "borda": "#202b3d", "borda2": "#334155", "texto": "#f8fafc", "suave": "#cbd5e1",
@@ -5338,17 +5595,25 @@ PALETAS = {
         "ok": "#34d399", "ok_fundo": "#102c24", "alerta": "#fbbf24", "alerta_fundo": "#30250e",
         "perigo": "#fb7185", "perigo_fundo": "#301819", "num": "#7dd3fc", "sim": "#f472b6",
     },
-    "Rosa": {
-        **CORES_BASE, "fundo": "#160e14", "lateral": "#100a0f", "sup": "#21151e",
-        "sup2": "#2c1c28", "sup3": "#392533", "sup4": "#48303f", "campo": "#180f16",
-        "borda": "#382631", "borda2": "#503743", "texto": "#f8f1f5", "suave": "#d2bcc8",
-        "fraco": "#b18b9f", "prim": "#b45382", "prim_hover": "#c86c9a", "prim_press": "#934267",
-        "prim_txt": "#e7a9c5", "prim_fundo": "#3a2030", "prim_fg": "#ffffff",
-        "ok": "#34d399", "ok_fundo": "#102c24", "alerta": "#fbbf24", "alerta_fundo": "#30250e",
-        "perigo": "#fb7185", "perigo_fundo": "#301819", "num": "#7dd3fc", "sim": "#f0a8d0",
+    "Rubi Escuro": {   # antigo "Rosa": bem mais escuro e fechado
+        **CORES_BASE, "fundo": "#0d080b", "lateral": "#090507", "sup": "#160e13",
+        "sup2": "#1f141b", "sup3": "#2a1c25", "sup4": "#382531", "campo": "#0a0608",
+        "borda": "#2f1f29", "borda2": "#3d2a36", "texto": "#f2e6ec", "suave": "#b59aa7",
+        "fraco": "#a38797", "prim": "#9d3464", "prim_hover": "#b53f75", "prim_press": "#7c2850",
+        "prim_txt": "#e7a9c5", "prim_fundo": "#29131e", "prim_fg": "#ffffff",
+        "ok": "#4ade80", "ok_fundo": "#11291d", "alerta": "#fbbf24", "alerta_fundo": "#2e200d",
+        "perigo": "#fb7185", "perigo_fundo": "#331119", "num": "#7dd3fc", "sim": "#f0a8d0",
     },
 }
-TEMA_PADRAO = "Roxo (atual)"
+TEMA_PADRAO = "Ametista"
+# Nomes antigos dos temas: preferências já salvas (e testes antigos) continuam valendo, convertidas para o nome novo.
+_NOMES_ANTIGOS_TEMA = {"Roxo (atual)": "Ametista", "Claro": "Névoa", "Terminal": "Matrix",
+                       "Azul (Novo Item)": "Safira", "Rosa": "Rubi Escuro"}
+
+
+def _nome_do_tema(nome):
+    """Converte um nome antigo de tema para o atual; qualquer outro valor volta como veio."""
+    return _NOMES_ANTIGOS_TEMA.get(nome, nome) if isinstance(nome, str) else nome
 TEMA_ATUAL = TEMA_PADRAO
 
 
@@ -5382,11 +5647,16 @@ def _texto_contraste(fundo):
 
 def _cores_da_paleta(nome):
     """Devolve uma paleta independente, incluindo aliases antigos usados pela interface."""
+    nome = _nome_do_tema(nome)
     cores = PALETAS.get(nome)
     if cores is None:
         raise ValueError(f"Tema desconhecido: {nome}")
     cores = dict(cores)
-    cores["prim_fg"] = _texto_contraste(cores["prim"])
+    # respeita o texto do botão escolhido na paleta quando ele já tem bom contraste; senão calcula
+    escolhido = cores.get("prim_fg")
+    if not escolhido or _contraste_wcag(escolhido, cores["prim"]) < 4.5:
+        escolhido = _texto_contraste(cores["prim"])
+    cores["prim_fg"] = escolhido
     cores.update({
         "prim_esc": cores["prim_press"], "prim_claro": cores["prim_fundo"], "sel": cores["prim_fundo"],
         "lateral_sel": cores["prim_fundo"], "lateral_txt": cores["texto"], "lateral_titulo": cores["fraco"],
@@ -5402,6 +5672,7 @@ _IMAGENS_APOSENTADAS = []              # imagens da paleta anterior, mantidas vi
 def _definir_tema(nome):
     """Aplica os valores globais de cor e limpa imagens cacheadas com a paleta anterior."""
     global TEMA_ATUAL, _IMAGENS_APOSENTADAS
+    nome = _nome_do_tema(nome)
     novas = _cores_da_paleta(nome)
     # As telas antigas ainda estão visíveis até a nova ficar pronta e seus botões usam estas imagens: se o cache
     # fosse esvaziado agora, o Python apagaria as imagens do Tk e qualquer redesenho da tela antiga daria
@@ -5427,6 +5698,7 @@ def _carregar_preferencia_tema():
         nome = dados.get("tema", TEMA_PADRAO)
         if nome == "Personalizada":
             nome = dados.get("base", TEMA_PADRAO)
+        nome = _nome_do_tema(nome)
         if not isinstance(nome, str) or nome not in PALETAS:
             raise ValueError("Tema salvo não é reconhecido.")
         return nome
@@ -5437,6 +5709,7 @@ def _carregar_preferencia_tema():
 
 def _salvar_preferencia_tema(nome):
     """Salva a aparência global de forma atômica, sem registrar dados do cofre."""
+    nome = _nome_do_tema(nome)
     if not isinstance(nome, str) or nome not in PALETAS:
         raise ValueError(f"Tema desconhecido: {nome}")
     caminho = _caminho_preferencias()
@@ -5700,7 +5973,7 @@ def _pecas():
         marcado = estado.startswith("sel") or estado.startswith("tri")
         dis = estado.endswith("dis")
         if marcado:
-            cor = {"hover": C["prim_hover"], "press": C["prim_press"], "dis": "#2c2a52"}.get(
+            cor = {"hover": C["prim_hover"], "press": C["prim_press"], "dis": C["prim_fundo"]}.get(
                 estado.split("_")[-1], C["prim"])
             t.ret(1, 1, 19, 19, 5, cor)
             marca = "#8a87b8" if dis else "#ffffff"
@@ -5724,7 +5997,7 @@ def _pecas():
         """Desenha o botão de opção (radiobutton) no estado dado."""
         t = T(20, 20)
         if estado.startswith("sel"):
-            cor = {"hover": C["prim_hover"], "press": C["prim_press"], "dis": "#2c2a52"}.get(
+            cor = {"hover": C["prim_hover"], "press": C["prim_press"], "dis": C["prim_fundo"]}.get(
                 estado.split("_")[-1], C["prim"])
             t.circ(10, 10, 9, cor)
             t.circ(10, 10, {"hover": 4.4, "press": 3.4}.get(estado.split("_")[-1], 3.8),
@@ -5742,7 +6015,7 @@ def _pecas():
         """Desenha o interruptor ligado/desligado."""
         t = T(40, 20)
         if liga:
-            cor = {"hover": C["prim_hover"], "press": C["prim_press"], "dis": "#2c2a52"}.get(estado, C["prim"])
+            cor = {"hover": C["prim_hover"], "press": C["prim_press"], "dis": C["prim_fundo"]}.get(estado, C["prim"])
             t.ret(1, 1, 39, 19, 9, cor)
             t.circ(29, 10, 5.4 if estado == "hover" else 5, "#8a87b8" if estado == "dis" else "#ffffff")
         else:
@@ -5762,7 +6035,7 @@ def _pecas():
         """Desenha o cursor do controle deslizante."""
         t = T(20, 20)
         t.circ(10, 10.6, 9, "#000000", 0.35)
-        t.circ(10, 10, 9, "#2a3040")
+        t.circ(10, 10, 9, C["sup3"])
         t.anel(10, 10, 9, "#3d4558", 1.0)
         r = {"hover": 5.6, "press": 4.2, "dis": 4.6}.get(estado, 4.8)
         t.circ(10, 10, r, "#4b5263" if estado == "dis" else (C["prim_hover"] if estado == "hover" else C["prim"]))
@@ -6466,14 +6739,26 @@ def desenhar_avatar(cor, tam=36, raio=None):
 
 
 def brilho_radial(canvas, cx, cy, raio, cor_centro, cor_fundo, passos=48):
-    """Halo suave desenhado com anéis concêntricos (fundo artístico das telas de entrada)."""
+    """Halo suave desenhado com anéis concêntricos (fundo artístico das telas de entrada).
+    Se o halo já existe com as mesmas cores, só MOVE os anéis (coords) em vez de apagar e recriar os 48: refazer tudo
+    a cada pixel do redimensionamento fazia a tela piscar e deixar rastro."""
+    chave = (cor_centro, cor_fundo, passos)
+    itens = canvas.find_withtag("brilho")
+    reaproveita = len(itens) == passos and getattr(canvas, "_brilho_chave", None) == chave
+    if not reaproveita:
+        canvas.delete("brilho")
     a, b = _hex(cor_fundo), _hex(cor_centro)
-    for i in range(passos, 0, -1):
+    for n, i in enumerate(range(passos, 0, -1)):
         f = i / passos
+        r = raio * f
+        caixa = (cx - r, cy - r * 0.62, cx + r, cy + r * 0.62)
+        if reaproveita:
+            canvas.coords(itens[n], *caixa)
+            continue
         k = (1 - f) ** 2
         cor = "#{:02x}{:02x}{:02x}".format(*(int(a[j] + (b[j] - a[j]) * k) for j in range(3)))
-        r = raio * f
-        canvas.create_oval(cx - r, cy - r * 0.62, cx + r, cy + r * 0.62, fill=cor, outline=cor, tags="brilho")
+        canvas.create_oval(*caixa, fill=cor, outline=cor, tags="brilho")
+    canvas._brilho_chave = chave
 
 def imagem_nove_fatias(master, peca, borda, w, h):
     """Monta uma imagem w×h a partir de uma peça pequena (cantos fixos, bordas e miolo repetidos)."""
@@ -6814,7 +7099,8 @@ _MONOGRAMAS_CATEGORIAS = {
     "mensagens": "RS", "comunicacao": "RS", "email": "EM", "e mail": "EM", "conta": "EM",
     "identidade": "EM", "nuvem": "NV", "produtividade": "NV", "streaming": "ST", "loja": "LO",
     "compras": "LO", "assinaturas": "LO", "trabalho": "TI", "desenvolvimento": "TI", "codigo": "TI",
-    "jogos": "JG", "lazer": "JG",
+    "jogos": "JG", "lazer": "JG", "viagens": "VG", "transporte": "VG", "servicos": "CS", "saude": "SD",
+    "educacao": "ED", "cursos": "ED",
 }
 
 
@@ -6857,6 +7143,9 @@ _GRUPO_DA_PALAVRA = {p_: g_ for g_, ps_ in _PALAVRAS_GRUPO.items() for p_ in ps_
 def grupo_recomendado(servico):
     """Tipo de grupo que combina com o nome da conta digitada ('Bradesco' -> 'Banco', 'Instagram' -> 'Redes
     sociais'...), ou None se nao reconhecer. E so uma RECOMENDACAO: nada e escolhido sem o usuario aceitar."""
+    grupo_marca = grupo_da_marca(servico)      # fonte única: as marcas do icones_marcas.py (PlayStation, X, Xbox Live...)
+    if grupo_marca:
+        return grupo_marca
     nome = _normalizar_nome_visual(servico)
     if len(nome) < 2:
         return None
@@ -7230,11 +7519,17 @@ class ListaContas(tk.Frame if tk else object):
         self._btn_anterior = ttk.Button(self._nav, text="‹ Anterior", style="Acao.TButton",
                                         command=lambda: self._mudar_pagina(-1))
         self._btn_anterior.pack(side="left")
-        self._rotulo_pagina = ttk.Label(self._nav, style="Fraco.TLabel")
-        self._rotulo_pagina.pack(side="left", expand=True)
+        # Os dois botões são empacotados ANTES do centro: assim nunca perdem espaço (a "Próxima ›" chegou a ser cortada).
         self._btn_proxima = ttk.Button(self._nav, text="Próxima ›", style="Acao.TButton",
                                        command=lambda: self._mudar_pagina(1))
         self._btn_proxima.pack(side="right")
+        # centro: "1 de 5" em cima e "60 contas" menor, embaixo
+        self._centro_nav = ttk.Frame(self._nav)
+        self._centro_nav.pack(side="left", fill="x", expand=True, padx=_px(6))
+        self._rotulo_pagina = ttk.Label(self._centro_nav, style="Fraco.TLabel", anchor="center")
+        self._rotulo_pagina.pack(fill="x")
+        self._rotulo_total = ttk.Label(self._centro_nav, style="Fraco.TLabel", anchor="center", font="CofrePequeno")
+        self._rotulo_total.pack(fill="x")
         self._nav.pack(side="bottom", fill="x", padx=12, pady=(4, 8))
         self.canvas = tk.Canvas(self, bg=C["fundo"], highlightthickness=0, bd=0, takefocus=1)
         self.canvas.pack(side="left", fill="both", expand=True)
@@ -7287,7 +7582,8 @@ class ListaContas(tk.Frame if tk else object):
             self._nav.pack_forget()
             return
         self._nav.pack(side="bottom", fill="x", padx=12, pady=(4, 8))
-        self._rotulo_pagina.config(text=f"{self._pagina + 1} de {total}  ·  {len(self._linhas)} contas")
+        self._rotulo_pagina.config(text=f"{self._pagina + 1} de {total}")
+        self._rotulo_total.config(text=f"{len(self._linhas)} conta" + ("" if len(self._linhas) == 1 else "s"))
         self._btn_anterior.config(state="normal" if self._pagina > 0 else "disabled")
         self._btn_proxima.config(state="normal" if self._pagina < total - 1 else "disabled")
 
@@ -8039,7 +8335,7 @@ class TourGuiado:
 
 class App:
     """Janela principal: telas de criar/desbloquear/principal, bloqueio automático, área de transferência protegida e os diálogos (itens, pessoas, importação, FIDO, histórico)."""
-    INATIVIDADE_MS = 3 * 60 * 1000       # padrão: bloqueia após 3 min sem uso (o usuário pode mudar: 1 a 30 min)
+    INATIVIDADE_MS = 1 * 60 * 1000       # padrão: bloqueia após 1 min sem uso (o usuário pode mudar: 1 a 30 min)
     INATIVIDADE_OPCOES = (1, 2, 3, 5, 10, 15, 30)
     LIMPAR_CLIPBOARD_MS = 15 * 1000      # limpa a área de transferência após 15 s
 
@@ -8082,7 +8378,8 @@ class App:
                     area_larg, area_alt = area.right - area.left, area.bottom - area.top
             except (AttributeError, OSError, ctypes.ArgumentError, TypeError):
                 pass
-        larg = min(_px(1500), max(_px(640), area_larg - _px(64)))
+        # nunca maior que a área útil da tela (o piso de 640 escalado passava da tela em escalas altas)
+        larg = min(_px(1500), max(_px(640), area_larg - _px(64)), max(1, area_larg - _px(16)))
         alt = min(_px(960), max(1, area_alt - _px(132)))
         x = area_x + max(0, (area_larg - larg - _px(16)) // 2)
         y = area_y + max(0, (area_alt - alt - _px(48)) // 2)
@@ -8167,7 +8464,8 @@ class App:
         tela.create_text(0, 0, text="Criptografado e só neste computador",
                          fill=C["fraco"], font="CofrePequeno", tags="rodape")
         PAD = _px(24)
-        estado = {"wh": None, "maxw": 0, "maxh": 0, "topo": None, "janela": None, "travado": False, "agendado": False}
+        estado = {"wh": None, "maxw": 0, "maxh": 0, "topo": None, "janela": None, "travado": False, "agendado": False,
+                  "extra": 0}
 
         def redesenhar(event=None):
             """Recentraliza o conteúdo quando a janela muda de tamanho."""
@@ -8186,7 +8484,9 @@ class App:
                 # lados, por ser centralizado, e tudo se deslocava na primeira troca de opção).
                 if estado["topo"] is None or estado["janela"] != (w, h) or not estado["travado"]:
                     estado["janela"] = (w, h)
-                    estado["topo"] = max(18, (h - 44 - ch) / 2)
+                    # 'extra' = altura que o cartão ainda vai ganhar quando a pessoa abrir um painel (ex.: "Avançado"):
+                    # o topo já é calculado contando com ela, então abrir o painel não faz nada acima dele se mexer.
+                    estado["topo"] = max(18, (h - 44 - ch - estado["extra"]) / 2)
                 if not estado["agendado"]:
                     # Na abertura o conteúdo ainda termina de ser medido (quebras de linha, ícones): por ~0,4 s o
                     # cartão se centraliza livremente; depois disso o topo fica TRAVADO (só a janela mudar o recalcula).
@@ -8194,7 +8494,6 @@ class App:
                     tela.after(400, lambda: estado.__setitem__("travado", True))
                 topo_cartao = min(estado["topo"], max(18, h - 44 - ch))      # só sobe se faltar espaço embaixo
                 cy = topo_cartao + ch / 2
-                tela.delete("brilho")
                 brilho_radial(tela, w / 2, cy - ch * 0.42, max(w, h) * 0.85, C["prim_fundo"], C["fundo"])
                 if estado["wh"] != (cw, ch):
                     estado["wh"] = (cw, ch)
@@ -8213,6 +8512,17 @@ class App:
             except tk.TclError:
                 pass
 
+        # Quem mexe no conteúdo por ação do usuário (ex.: abrir "Avançado") chama isto ANTES: o topo do cartão passa a
+        # ficar fixo na hora, sem depender de já terem passado os 0,4 s da abertura (senão o cartão recentraliza e tudo
+        # que está acima do clique sobe alguns pixels, conforme a velocidade do computador).
+        tela._travar_topo = lambda: estado.__setitem__("travado", True)
+
+        def definir_reserva(px):
+            """Reserva 'px' de altura (só na conta do topo, sem desenhar espaço vazio) para um painel que abre depois."""
+            estado["extra"] = max(0, int(px))
+            estado["topo"] = None                      # recalcula o topo contando com a reserva
+            redesenhar()
+        tela._definir_reserva = definir_reserva
         tela.bind("<Configure>", redesenhar, add="+")
         conteudo.bind("<Configure>", lambda e: redesenhar(), add="+")
         return conteudo
@@ -9171,7 +9481,7 @@ class App:
                         except CofreDestruido:
                             apagar_dados_locais()          # a preferência de cor também não pode sobrar
                             messagebox.showerror("Cofre destruído", "Limite de tentativas atingido. O cofre foi apagado.")
-                            self.mostrar_inicio()
+                            self._recomecar_apos_destruicao()
                             return
                         except (OSError, ArquivoInvalido, ArquivoCorrompido):
                             restam_f = None
@@ -9202,7 +9512,7 @@ class App:
                 apagar_dados_locais()                      # a preferência de cor também não pode sobrar
                 messagebox.showerror("Cofre destruído",
                                      "Limite de tentativas atingido. O cofre foi apagado.")
-                self.mostrar_inicio()
+                self._recomecar_apos_destruicao()
                 return
             except MemoryError:
                 self._ocupado(False)
@@ -9330,19 +9640,25 @@ class App:
             """Rótulo do botão: 'Avançado' (com ⚠ se houver aviso) e a seta do estado."""
             return ("Avançado" + ("  ⚠ avisos" if ha_aviso else "") + ("  ▴" if estado_av["aberto"] else "  ▾"))
 
+        def montar_avancado():
+            """Cria o conteúdo do painel avançado (uma vez só); ele só aparece quando a pessoa abre."""
+            if estado_av["montado"]:
+                return
+            estado_av["montado"] = True
+            ttk.Separator(avancado).pack(fill="x", pady=(0, 10))
+            self._rotulo_protecao(avancado)
+            lin_t = self._linha_icone(avancado, "teclado", C["fraco"],
+                                      "Teclado da tela disponível ao lado do campo.", "C.", _px(360))
+            lin_t.pack(anchor="w", fill="x")
+            self._ajuda(lin_t, "Teclado da tela", "Use o teclado da tela (botão ao lado do campo) para "
+                        "digitar a senha com o mouse. Programas que gravam o teclado não capturam o que "
+                        "você clica.", C["fundo"]).pack(side="right", anchor="n")
+
         def alternar_avancado():
             """Abre ou fecha o painel avançado (estado da proteção, avisos e dicas)."""
+            getattr(self.frame, "_travar_topo", lambda: None)()      # o que já está na tela não sobe nem anda
             if not estado_av["aberto"]:
-                if not estado_av["montado"]:
-                    estado_av["montado"] = True
-                    ttk.Separator(avancado).pack(fill="x", pady=(0, 10))
-                    self._rotulo_protecao(avancado)
-                    lin_t = self._linha_icone(avancado, "teclado", C["fraco"],
-                                              "Teclado da tela disponível ao lado do campo.", "C.", _px(360))
-                    lin_t.pack(anchor="w", fill="x")
-                    self._ajuda(lin_t, "Teclado da tela", "Use o teclado da tela (botão ao lado do campo) para "
-                                "digitar a senha com o mouse. Programas que gravam o teclado não capturam o que "
-                                "você clica.", C["fundo"]).pack(side="right", anchor="n")
+                montar_avancado()
                 avancado.pack(fill="x", pady=(8, 0))
                 estado_av["aberto"] = True
             else:
@@ -9351,6 +9667,12 @@ class App:
             bt_av.config(text=texto_botao_av())
         bt_av.config(text=texto_botao_av(), command=alternar_avancado)
         bt_av.pack(pady=(14, 0))
+        try:
+            montar_avancado()                  # montado já, só para medir: o cartão reserva o espaço do painel fechado
+            avancado.update_idletasks()
+            getattr(self.frame, "_definir_reserva", lambda px: None)(avancado.winfo_reqheight() + 8)
+        except tk.TclError:
+            pass
         e_senha.focus_set()
 
 
@@ -9375,6 +9697,11 @@ class App:
                 self._espias_res = ferramentas_espias()
             except Exception as ex:
                 self._espias_erro = ex
+                continue
+            try:
+                self._remotos_res = acesso_remoto_atual()      # falha aqui não derruba o cofre: a vigia de espiões já passou
+            except (OSError, AttributeError, ValueError, TypeError):
+                self._remotos_res = None
 
     def _parar_monitor_espias(self):
         """Acorda e encerra o trabalhador de verificação antes de fechar a janela."""
@@ -9410,11 +9737,13 @@ class App:
             if self.cofre is not None and (agora_parede - getattr(self, "_ultimo_tique", agora_parede) > 20 or sessao_bloqueada()):
                 # pulo no relógio = o PC dormiu/hibernou; ou a sessão do Windows foi bloqueada
                 self.bloquear()
-            elif self.cofre is not None:
+            else:
+                # Vigia o depurador O TEMPO TODO, com o cofre aberto OU na tela de senha (antes só vigiava depois de aberto).
                 suspeita = ambiente_suspeito()
                 if suspeita:
                     self._invasao_em_andamento(suspeita)
                     return
+            if self.cofre is not None:
                 # a cada ~2 s (a lista de processos é lida em outra thread, sem travar a tela, por isso dá para
                 # verificar a cada volta e não só de 4 em 4 segundos: fecha mais rápido a janela entre alguém abrir
                 # um depurador/forense e o cofre perceber e se bloquear)
@@ -9439,6 +9768,17 @@ class App:
                             f"    {', '.join(espias)}\n\n"
                             "O cofre foi BLOQUEADO e as chaves apagadas da memória.\n"
                             "Feche esse programa para desbloquear de novo.")
+                remotos = getattr(self, "_remotos_res", None)      # acesso remoto que SURGIU depois de abrir o cofre
+                self._remotos_res = None
+                novos = [r for r in (remotos or []) if r not in REMOTOS_ACEITOS]
+                if novos and self.cofre is not None:
+                    self.bloquear()
+                    messagebox.showwarning(
+                        "Acesso remoto detectado",
+                        "Surgiu acesso remoto a este computador depois de você abrir o cofre:\n\n"
+                        f"    {', '.join(novos)}\n\n"
+                        "Por segurança o cofre foi BLOQUEADO e as chaves apagadas da memória.\n"
+                        "Se foi você, feche o acesso remoto e abra o cofre de novo.")
         finally:
             self._ultimo_tique = time.time()
             try:
@@ -9582,6 +9922,10 @@ class App:
         merecer essa camada extra por padrão, sem depender do usuário ter ligado o ajuste geral."""
         if not r:
             return True
+        if self._exige_fido_para_ver() and time.time() >= getattr(self, "_fido_liberado_ate", 0.0):
+            if not self._confirmar_fido("Chave FIDO necessária"):
+                return False
+            self._fido_liberado_ate = time.time() + 30       # um toque vale por 30 s (como a senha mestra)
         bancario = self._item_tem_dados_bancarios(r)
         if not self._protecao_global() and not bancario:
             return True
@@ -9592,6 +9936,31 @@ class App:
             self._liberado_em[r.get("id")] = time.time()
             return True
         return False
+
+    def _exige_fido_para_ver(self):
+        """True se o usuário ligou "exigir a chave FIDO para ver ou copiar" E o cofre tem FIDO ativo."""
+        try:
+            return bool(self.cofre is not None and self.cofre.fido and self.cofre.meta.get("revelar_com_fido"))
+        except AttributeError:
+            return False
+
+    def _confirmar_fido(self, titulo):
+        """Pede o toque na chave FIDO do cofre (e o PIN dela, se o Windows pedir). Devolve True só se for uma chave
+        cadastrada neste cofre. Cancelar ou errar não gasta tentativa e não altera nada."""
+        cof = self.cofre
+        if cof is None or not cof.fido:
+            return False
+        hwnd = _hwnd(self.root)
+        try:
+            ok = self._com_espera(lambda: cof.confere_fido(lambda c, s: fido_obter(hwnd, c, s)),
+                                  "Toque na sua chave FIDO quando ela piscar…")
+        except FidoErro as ex:
+            messagebox.showerror(titulo, f"{ex}\n\nNada foi alterado.")
+            return False
+        if not ok:
+            messagebox.showerror(titulo, "Essa chave não é uma das cadastradas neste cofre.")
+            return False
+        return True
 
     def configurar_protecao_extra(self):
         """Janela para ligar/desligar a proteção extra (pedir a senha mestra de novo para ver ou copiar) para TODO o
@@ -9608,14 +9977,25 @@ class App:
                         variable=var, style="Switch.TCheckbutton").pack(anchor="w", pady=(4, 0))
         ttk.Label(fr, text="Dados bancários (número da conta / agência) sempre pedem, mesmo com isto desligado.",
                   style="Fraco.TLabel").pack(anchor="w", pady=(6, 0))
+        tem_fido = bool(self.cofre.fido)
+        var_fido = tk.BooleanVar(value=bool(self.cofre.meta.get("revelar_com_fido")) and tem_fido)
+        ttk.Checkbutton(fr, text="Exigir também o toque na chave FIDO para ver ou copiar (recomendado)",
+                        variable=var_fido, style="Switch.TCheckbutton",
+                        state="normal" if tem_fido else "disabled").pack(anchor="w", pady=(14, 0))
+        ttk.Label(fr, text=("O toque vale por 30 segundos. Sem a chave física, ninguém lê as senhas, mesmo com o cofre "
+                            "aberto." if tem_fido else
+                            "Disponível depois de cadastrar uma chave FIDO (menu Chave FIDO)."),
+                  style="Fraco.TLabel", wraplength=_px(420), justify="left").pack(anchor="w", pady=(4, 0))
 
         def salvar():
             """Grava a escolha dentro do cofre (numa transação)."""
             ligar = var.get()
+            ligar_fido = var_fido.get() and tem_fido
 
             def mudar():
                 """Guarda o ajuste global no cofre (dentro da transação)."""
                 self.cofre.meta["protecao_global"] = ligar
+                self.cofre.meta["revelar_com_fido"] = ligar_fido
             if self._transacao(mudar):
                 d.destroy()
         ttk.Button(fr, text="Salvar", command=salvar, style="Primario.TButton").pack(anchor="e", pady=(16, 0))
@@ -9832,10 +10212,39 @@ class App:
                     linhas.append(("!", C["alerta"], "Nenhuma cópia automática legível ainda. Faça um backup cifrado externo em Backup do cofre."))
             else:
                 nivel, resumo = "ok", "Cofre íntegro. Arquivo principal e cópias automáticas conferem."
+        est_ext = ESTADO_ARQUIVOS_EXTRAIDOS            # conferência feita ao abrir (só no .exe compilado)
+        if est_ext["estado"] == "ok":
+            linhas.append(("✔", C["ok"], f"Arquivos do programa: conferem com o .exe ({est_ext['conferidos']} arquivos, "
+                                         "conferidos ao abrir)"))
+        elif est_ext["estado"] == "nao_conferido":
+            linhas.append(("!", C["alerta"], "Arquivos do programa: não foi possível conferir ao abrir — "
+                           + est_ext["motivo"]))
+            if nivel == "ok":
+                nivel, resumo = "atencao", "Cofre íntegro, mas com ressalvas (veja abaixo)."
+        est_pasta = ESTADO_PASTA_ONEFILE
+        if est_pasta["estado"] == "ok":
+            linhas.append(("✔", C["ok"], "Pasta temporária do programa: oculta e liberada só para a sua conta"))
+        elif est_pasta["estado"] == "falhou":
+            linhas.append(("!", C["alerta"], "Pasta temporária do programa: proteção incompleta — " + est_pasta["motivo"]))
+            if nivel == "ok":
+                nivel, resumo = "atencao", "Cofre íntegro, mas com ressalvas (veja abaixo)."
         cor = {"ok": C["ok"], "atencao": C["alerta"], "problema": C["perigo"]}[nivel]
         self._cabecalho_dialogo(fr, "escudo", "Verificar integridade do cofre",
                                 "Estado do arquivo do cofre antes de você usá-lo. Esta conferência só lê; não altera nada.")
         ttk.Label(fr, text=resumo, foreground=cor, wraplength=_px(640), justify="left").pack(anchor="w", pady=(4, 12))
+        hash_exe = self._hash_proprio_programa()
+        if hash_exe:
+            linha_hash = ttk.Frame(fr, style="Card2.TFrame", padding=(14, 10))
+            linha_hash.pack(fill="x", pady=(0, 12))
+            ttk.Label(linha_hash, text="Código do programa (.exe), calculado agora:", style="S2.TLabel",
+                      wraplength=_px(600), justify="left").pack(anchor="w")
+            grupos = [hash_exe[i:i + 8] for i in range(0, len(hash_exe), 8)]
+            ttk.Label(linha_hash, text="  ".join(grupos), style="S2.TLabel", font=(FONTES["CofreMonoG"].cget("family"),
+                      11)).pack(anchor="w", pady=(4, 0))
+            ttk.Label(linha_hash, text="Confira os 16 primeiros caracteres com o que você anotou em PAPEL na instalação. "
+                      "Isto é informativo (o cálculo é automático, mas a comparação é sua): um programa já trocado "
+                      "poderia mentir sobre o próprio código.", style="Fraco.TLabel", wraplength=_px(600),
+                      justify="left").pack(anchor="w", pady=(6, 0))
         caixa = ttk.Frame(fr, style="Card2.TFrame", padding=(14, 12))
         caixa.pack(fill="x")
         for simbolo, cor_l, texto in linhas:
@@ -10178,7 +10587,8 @@ class App:
         largura_barra = max(1, barra.winfo_reqwidth())
         reserva = tk.Frame(area, width=largura_barra, bg=CORES["fundo"], bd=0, highlightthickness=0)
         reserva.pack(side="right", fill="y")
-        estado = {"pos": False, "pendente": None, "aplicado": None, "rolagem": False, "lmax": 0, "amax": 0}
+        estado = {"pos": False, "pendente": None, "aplicado": None, "rolagem": False, "lmax": 0, "amax": 0,
+                  "soltar": False}
 
         def ajustar_largura(event):
             canvas.itemconfigure(janela, width=event.width)
@@ -10195,6 +10605,7 @@ class App:
                 if rodape is not None:
                     w = max(w, rodape.winfo_reqwidth())
                 teto_l, teto_a = max(_px(640), sw - _px(48)), max(_px(420), sh - _px(64))
+                teto_l, teto_a = min(teto_l, max(1, sw - _px(16))), min(teto_a, max(1, sh - _px(16)))     # nunca passa da tela
                 if getattr(d, "_limitar_a_janela_principal", False):
                     # o diálogo nunca passa do tamanho da tela principal do cofre (sobra rolagem, não janela gigante)
                     try:
@@ -10209,6 +10620,8 @@ class App:
                 altura = min(max(h + reserva_rodape, piso), teto_a)
                 # O dialogo so CRESCE (nunca encolhe) enquanto aberto: abrir/fechar "detalhes" ou trocar de opcao
                 # nao faz a janela ficar mudando de tamanho e de posicao.
+                if estado["soltar"]:       # pedido explícito (d._encolher): esquece o maior tamanho já usado
+                    estado["lmax"], estado["amax"] = 0, 0
                 largura = max(largura, estado["lmax"])
                 altura = max(altura, estado["amax"])
                 estado["lmax"], estado["amax"] = largura, altura
@@ -10216,7 +10629,8 @@ class App:
                 corpo_altura = max(1, altura - reserva_rodape)
                 # A barra de rolagem, uma vez que apareceu, FICA (mesmo que depois o conteúdo caiba). O lugar dela já
                 # está reservado (faixa vazia), então nem a primeira aparição altera a largura do conteúdo.
-                rolagem = h > corpo_altura or estado["rolagem"]
+                rolagem = h > corpo_altura or (estado["rolagem"] and not estado["soltar"])
+                estado["soltar"] = False
                 if rolagem != estado["rolagem"]:
                     if rolagem:
                         reserva.pack_forget()
@@ -10275,6 +10689,12 @@ class App:
             aplicar()
             d.update_idletasks()
         d._preparar_corpo = preparar
+
+        def encolher():
+            """Na próxima medição o diálogo pode voltar a um tamanho MENOR (e a barra de rolagem some se não for
+            mais necessária). Usado quando o conteúdo diminui de propósito, ex.: remover uma credencial extra."""
+            estado["soltar"] = True
+        d._encolher = encolher
         return fr
 
     def _centralizar(self, d):
@@ -10306,6 +10726,26 @@ class App:
             w, h = d.winfo_width(), d.winfo_height()
             x, y = d.winfo_x(), d.winfo_y()
             sw, sh = d.winfo_screenwidth(), d.winfo_screenheight()
+
+            # Limitar altura do diálogo à janela principal (se configurado) ou à tela
+            if getattr(d, "_limitar_a_janela_principal", False):
+                try:
+                    max_h = self.root.winfo_height() - _px(40)
+                    if h > max_h:
+                        h = max_h
+                        d.geometry(f"{w}x{h}")
+                        d.update_idletasks()
+                except tk.TclError:
+                    pass
+            else:
+                max_h = sh - _px(48)
+                if h > max_h:
+                    h = max_h
+                    d.geometry(f"{w}x{h}")
+                    d.update_idletasks()
+
+            # Recalcular w, h após possível redimensionamento
+            w, h = d.winfo_width(), d.winfo_height()
             nx = max(0, min(x, sw - w))
             ny = max(0, min(y, sh - h - _px(48)))
             if (nx, ny) != (x, y):
@@ -10334,7 +10774,7 @@ class App:
         Selecionar continua livre (arrastar, duplo/triplo clique, Ctrl+A), para poder apagar."""
         for seq in ("<Control-c>", "<Control-C>", "<Control-x>", "<Control-X>",
                     "<Control-Insert>", "<Shift-Delete>", "<<Copy>>", "<<Cut>>"):
-            widget.bind(seq, lambda e: "break")
+            widget.bind(seq, lambda e=None: "break")
 
         def selecionar_tudo(e):
             """Seleciona todo o texto do campo (Ctrl+A)."""
@@ -10657,6 +11097,39 @@ class App:
         self._limpar_clip(forcar=True)
 
     # ---------- telas ----------
+    def _recomecar_apos_destruicao(self):
+        """O cofre foi APAGADO (limite de tentativas): faz a mesma faxina do bloqueio e só depois monta a tela inicial.
+        Antes a tela inicial nova era montada DENTRO do botão "Desbloquear" da tela que ia ser destruída, com janelas,
+        timers e estado do desbloqueio ainda vivos: a tela nova nascia quebrada. Agora a montagem espera o botão
+        terminar (after_idle) e parte de um estado limpo, como no bloqueio normal."""
+        try:
+            self._ocupado(False)
+            self._mostrar_conteudo()
+            self._liberado_em = {}
+            self._fechar_aviso_bloqueio()
+            if self._timer_bloqueio:
+                self.root.after_cancel(self._timer_bloqueio)
+                self._timer_bloqueio = None
+            self.cofre = None
+            for w in self.root.winfo_children():
+                if isinstance(w, tk.Toplevel):
+                    w.destroy()
+            self._limpar_residuos()
+        except (tk.TclError, AttributeError, ValueError) as ex:
+            diag_registrar(DIAG_INTERFACE, ex)
+        try:
+            self.root.after_idle(self._mostrar_inicio_limpo)
+        except tk.TclError:
+            self._mostrar_inicio_limpo()
+
+    def _mostrar_inicio_limpo(self):
+        """Monta a tela inicial (criar cofre) e a desenha na hora."""
+        self.mostrar_inicio()
+        try:
+            self.root.update_idletasks()
+        except tk.TclError:
+            pass
+
     def mostrar_inicio(self):
         """Mostra a tela inicial: criar o cofre ou desbloquear o existente."""
         if os.path.exists(self.caminho):
@@ -10834,6 +11307,8 @@ class App:
         self._conta_lista = tk.Label(topo_lista, text="", bg=C["fundo"], fg=C["fraco"], font="CofreTexto")
         self._conta_lista.pack(side="left", padx=(10, 0), pady=(3, 0))
         self._dica(self._btn_ordem, "Troca a ordem da lista: A → Z (alfabética) ou Z → A.")
+        self._titulo_cheio = "Todas as contas"
+        topo_lista.bind("<Configure>", lambda e: self._ajustar_titulo_lista(), add="+")
         self.tree = ListaContas(meio)
         self.tree.pack(fill="both", expand=True, padx=(6, 0))
         self.tree.ao_soltar = self._soltar_conta
@@ -11129,15 +11604,32 @@ class App:
                       }.get(filtro, filtro)
             if varias and fp != "*":
                 titulo = f"{self._nome_pessoa(fp)}  ·  {titulo}"
-            if len(titulo) > 28:
-                titulo = titulo[:27].rstrip() + "…"
-            self._titulo_lista.config(text=titulo)
+            self._titulo_cheio = titulo                     # o corte com "…" é feito pela largura real (abaixo)
             self._conta_lista.config(text=f"{len(visiveis)}")
+            self._ajustar_titulo_lista(forcar=True)
             self._montar_detalhe()
         if not getattr(self, "_msg_abertura", "") or so_status:
             self.status.config(text=f"{len(visiveis)} de {len(regs)} conta(s)"
                                     + (f"   •   {len(alerta)} " + ("precisa" if len(alerta) == 1 else "precisam") + " de atenção"
                                        if alerta else ""))
+
+    def _ajustar_titulo_lista(self, forcar=False):
+        """Corta o título da lista com '…' para caber na largura que o cabeçalho tem agora, SEM espremer o contador nem o
+        botão de ordem (o corte por nº de caracteres não conhecia a largura da coluna: em janela estreita, ou com fonte
+        e escala maiores, o título e o contador ficavam cortados)."""
+        try:
+            topo = self._titulo_lista.master
+            if forcar:
+                topo.update_idletasks()
+            largura = topo.winfo_width()
+            if largura <= 1:
+                return
+            livre = (largura - self._btn_ordem.winfo_reqwidth() - self._conta_lista.winfo_reqwidth() - 10 - _px(10))
+            texto = _cortar(getattr(self, "_titulo_cheio", ""), tkfont.nametofont("CofreSub"), max(_px(40), livre))
+            if texto != str(self._titulo_lista.cget("text")):
+                self._titulo_lista.config(text=texto)
+        except (tk.TclError, AttributeError):
+            pass
 
     def _agendar_busca(self):
         """Debounce da busca (150 ms) e sem recriar as barras laterais a cada letra."""
@@ -11481,6 +11973,10 @@ class App:
         "Jogos": {"jogos", "games", "game"},
         "Compras": {"compras", "lojas", "loja", "shopping"},
         "Governo": {"governo", "gov", "documentos"},
+        "Viagens e transporte": {"viagensetransporte", "viagens", "viagem", "transporte", "turismo"},
+        "Contas e serviços": {"contaseservicos", "servicos", "contas", "telefonia", "utilidades"},
+        "Saúde e bem-estar": {"saudeebemestar", "saude", "bemestar", "planodesaude"},
+        "Educação": {"educacao", "cursos", "estudos", "estudo"},
     }
 
     def _nome_grupo_recomendado(self, servico):
@@ -12513,7 +13009,12 @@ class App:
             blocos[chave].pack_forget()
             if chave in ativos:
                 ativos.remove(chave)
+            if not ativos:
+                # CAUSA do "espaço que não volta": o Tk NÃO recalcula o tamanho de um quadro que ficou sem nenhum
+                # filho, então a área dos extras continuava com a altura do último campo removido.
+                area_extras.configure(height=1)
             reorganizar_botoes()
+            getattr(d, "_encolher", lambda: None)()     # sem isso a janela ficava do tamanho máximo já atingido
             self._recalcular_dialogo(d)
 
         for k_ in ORDEM_EXTRA:                  # edição: só aparecem as credenciais que o item já tem
@@ -14516,6 +15017,10 @@ class App:
             self._limpar_clip()
         self._limpar_residuos()
         self.tela_desbloqueio()
+        try:
+            self.root.update_idletasks()    # desenha a tela de desbloqueio ANTES da varredura de memória (que pode
+        except tk.TclError:                 # demorar): sem isto a tela ficava com restos da anterior / pela metade
+            pass
         varrer_memoria_livre()              # sobrescreve restos de textos descartados (melhor esforço)
 
     def _ao_perigo(self):
@@ -14593,6 +15098,83 @@ for _nome in ("configurar_bloqueio", "configurar_protecao_extra", "_adicionar_pe
     setattr(App, _nome, _so_com_escrita(getattr(App, _nome)))
 
 
+_SDDL_PASTA_DONO = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;OW)"   # só o SISTEMA e o dono (a conta que abriu o cofre), com herança
+
+
+def _restringir_pasta_ao_dono(pasta):
+    """Troca as permissões da pasta (e do que já está dentro dela) para só o SISTEMA e o dono, sem herdar nada de fora:
+    "Todos" e "Usuários" deixam de poder escrever. Devolve True só se o Windows aceitou."""
+    if not EH_WINDOWS:
+        return False
+    try:
+        a = ctypes.WinDLL("advapi32", use_last_error=True)
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        a.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
+            wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
+        a.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = wintypes.BOOL
+        a.GetSecurityDescriptorDacl.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL),
+                                                ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.BOOL)]
+        a.GetSecurityDescriptorDacl.restype = wintypes.BOOL
+        a.SetNamedSecurityInfoW.argtypes = [wintypes.LPWSTR, ctypes.c_int, wintypes.DWORD, ctypes.c_void_p,
+                                            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+        a.SetNamedSecurityInfoW.restype = wintypes.DWORD
+        k.LocalFree.argtypes = [ctypes.c_void_p]
+        k.LocalFree.restype = ctypes.c_void_p
+        sd = ctypes.c_void_p()
+        if not a.ConvertStringSecurityDescriptorToSecurityDescriptorW(_SDDL_PASTA_DONO, 1, ctypes.byref(sd), None):
+            return False
+        try:
+            presente, padrao, dacl = wintypes.BOOL(), wintypes.BOOL(), ctypes.c_void_p()
+            if not a.GetSecurityDescriptorDacl(sd, ctypes.byref(presente), ctypes.byref(dacl), ctypes.byref(padrao)):
+                return False
+            if not presente.value or not dacl.value:
+                return False
+            # 4 = DACL; 0x80000000 = protegida (não herda do pai); 1 = objeto de arquivo
+            return a.SetNamedSecurityInfoW(str(pasta), 1, 4 | 0x80000000, None, None, dacl, None) == 0
+        finally:
+            k.LocalFree(sd)
+    except (OSError, AttributeError, ctypes.ArgumentError, ValueError):
+        return False
+
+
+ESTADO_PASTA_ONEFILE = {"estado": "nao_aplicavel", "motivo": ""}
+# estados: nao_aplicavel (fora do .exe) | ok (oculta, de sistema e restrita à conta atual, conferido) | falhou (motivo)
+
+
+def ocultar_pasta_onefile():
+    """Esconde e protege a pasta onde ESTA execução se descompactou (CofreSenhas_em_uso_...): marca como Oculta+Sistema,
+    LÊ de volta para conferir que o atributo pegou e restringe a permissão só à conta atual (sem herança: "Todos" e
+    "Usuários" deixam de poder escrever ali). A pasta é achada de forma EXATA (variável do Nuitka, ou o PID desta
+    execução), nunca "a mais recente". Se a pasta não for achada com certeza, não mexe em nada e registra o motivo.
+    O Nuitka cria e preenche a pasta ANTES do nosso código rodar: o instante da extração não dá para cobrir.
+    Nunca derruba o programa; o resultado fica em ESTADO_PASTA_ONEFILE e aparece na tela de integridade."""
+    if not (EH_WINDOWS and COMPILADO):
+        return
+    res = {"estado": "falhou", "motivo": ""}
+    try:
+        pasta = _pasta_onefile_extraida()
+        if not pasta:
+            res["motivo"] = "não localizei com certeza a pasta onde o programa se descompactou"
+            return
+        atual = _ler_atributos(pasta)
+        if atual is None:
+            res["motivo"] = "não consegui ler os atributos da pasta"
+            return
+        _gravar_atributos(pasta, atual | _ATTR_OCULTO | _ATTR_SISTEMA)
+        depois = _ler_atributos(pasta)
+        if depois is None or (depois & (_ATTR_OCULTO | _ATTR_SISTEMA)) != (_ATTR_OCULTO | _ATTR_SISTEMA):
+            res["motivo"] = "o Windows não aplicou o atributo oculto na pasta"
+            return
+        if not _restringir_pasta_ao_dono(pasta):
+            res["motivo"] = "pasta oculta, mas o Windows não aceitou restringir a permissão"
+            return
+        res = {"estado": "ok", "motivo": ""}
+    except (OSError, ValueError, AttributeError, ctypes.ArgumentError) as ex:
+        res["motivo"] = f"erro ao proteger a pasta ({type(ex).__name__})"
+    finally:
+        ESTADO_PASTA_ONEFILE.update(res)
+
+
 def main():
     """Ponto de entrada: confere o ambiente, endurece o processo e abre a janela do programa."""
     if tk is None:
@@ -14609,6 +15191,7 @@ def main():
     if ocultacao_ativa():
         revelar_apoio(caminho, exe_proprio)            # liberados para gravar; voltam a ficar escondidos ao sair
     blindar_processo()
+    ocultar_pasta_onefile()   # esconde a pasta do --onefile o quanto antes (ver docstring: não cobre o instante da extração)
     if EH_WINDOWS:
         try:                                          # nitidez em telas com 125%, 150%...
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
@@ -14667,6 +15250,7 @@ def main():
         root.destroy()
         sys.exit(4)
     remotos = acesso_remoto_aberto(nomes)
+    REMOTOS_ACEITOS.update(acesso_remoto_atual(nomes))      # já ativos ao abrir: só avisa uma vez (abaixo)
     if sessao_remota() or remotos:
         root.withdraw()
         quem = ("Este computador está sendo usado por ÁREA DE TRABALHO REMOTA."

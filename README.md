@@ -97,7 +97,7 @@ Em uma frase: **é um cofre que só abre com o que você sabe (senha), o que voc
 |---|---|---|
 | **1. O programa** | O cofre inteiro: criptografia, arquivo, interface, importação, FIDO2, proteções do Windows | `cofre_senhas.py` |
 | **2. O instalador** | Confere o código por hash, prepara ambiente isolado, compila o `.exe` nativo, testa a criptografia | `1 - INSTALAR O COFRE...bat` + `instalar_cofre.ps1` |
-| **3. Testes e executor** | Oito etapas: 1 a 6 obrigatórias, a 7 verifica o `.exe` já compilado e a 8 reúne os testes extras. A pasta 6 contém o executor, não uma bateria. | `testes/` + `2 - TESTAR TUDO...bat` |
+| **3. Testes e executor** | Dez etapas: 1 a 6 obrigatórias, a 7 verifica o `.exe` já compilado, a 8 reúne os testes extras, a 9 analisa o `.exe` por engenharia reversa estática com o REA e a 10 testa a blindagem contra depurador e lê o programa real com o Ghidra. A pasta 6 contém o executor, não uma bateria. | `testes/` + `2 - TESTAR TUDO...bat` |
 | **4. Ferramentas opcionais do Windows** | Scripts independentes que verificam e reforçam o seu PC (não o cofre) | `ferramentas_windows_opcionais/` |
 | **5. A documentação** | Este README é o guia único de entrada; manuais técnicos e plano de testes detalham assuntos específicos | `README.md`, `documentacao/`, `testes/*.md` |
 
@@ -133,9 +133,15 @@ rodar_todos_windows.bat
           │
           ▼
   8 testes extras (integridade ao entrar, visual brutal; cobertura opcional)
+          │
+          ▼
+  9 REA (análise estática do .exe compilado)
+          │
+          ▼
+  10 depuração (anti-depurador e leitura do .exe com o Ghidra)
 ```
 
-O executor `rodar_todos_windows.bat` fica em `testes\6_TESTE_ferramentas_dos_testes\`; os números acima indicam a ordem das etapas. O fluxo não compila o aplicativo: a etapa 7 verifica um executável já compilado e roda automaticamente, registrando `[PULADO]` quando não houver pré-requisitos. A etapa 8 roda por último, chamada pelo próprio `2 - TESTAR TUDO`.
+O executor `rodar_todos_windows.bat` fica em `testes\6_TESTE_ferramentas_dos_testes\`; os números acima indicam a ordem das etapas. O fluxo não compila o aplicativo: a etapa 7 verifica um executável já compilado e roda automaticamente, registrando `[PULADO]` quando não houver pré-requisitos. A etapa 8 roda depois das etapas 1 a 7, chamada pelo próprio `2 - TESTAR TUDO`, e a etapa 9 (REA) roda depois da 8, também chamada por ele: ela só lê o `.exe`, sem executá-lo, e fica depois das outras porque o programa se recusa a abrir quando há desmontador ou depurador aberto. A etapa 10 (depuração) roda por último, também chamada por ele: liga o `.exe` compilado, tenta anexar um depurador e lê o programa com o Ghidra, só em leitura. Ela não abre cofre, não digita senha e não extrai senha nem chave.
 
 ---
 
@@ -200,7 +206,7 @@ Em PCs com pouca RAM livre, o programa sugere *Alta* na criação e, antes de qu
 | Pessoa | de quem é a conta: Eu, Pai, Mãe… |
 
 - **Novo item em tela única:** campos organizados em cartões, senha com **Gerar…**, notas sempre visíveis e códigos/PIN/senha extra/chave/conta/agência opcionais. As dicas cinzas nos campos vazios são apenas visuais: nunca entram no valor salvo. O botão **Copiar** só existe ao editar um item existente. `Enter` salva.
-- **Aparência:** seis temas prontos — Roxo (padrão), Obsidiana, Claro, Terminal, Azul e Rosa — disponíveis em `⋯ → Aparência e cores`. A escolha vale para todos os cofres daquele usuário neste computador. Só o nome do tema é salvo separadamente em `%LOCALAPPDATA%\CofreSenhas\preferencias.json`; esse arquivo não contém senhas nem dados do cofre. Não há personalização livre de cores.
+- **Aparência:** seis temas prontos — Ametista (padrão), Obsidiana, Névoa, Matrix, Safira e Rubi Escuro (antigos Roxo, Claro, Terminal, Azul e Rosa; a escolha já salva é convertida sozinha) — disponíveis em `⋯ → Aparência e cores`. A escolha vale para todos os cofres daquele usuário neste computador. Só o nome do tema é salvo separadamente em `%LOCALAPPDATA%\CofreSenhas\preferencias.json`; esse arquivo não contém senhas nem dados do cofre. Não há personalização livre de cores.
 - **Identificação de serviços:** nomes e URLs conhecidos recebem monogramas locais discretos (por exemplo, NU, IG, GD e GH), sem baixar ou copiar logos oficiais e sem conexão de rede. Quando o serviço não é reconhecido, o grupo selecionado pode indicar a categoria; sem correspondência, é usado o avatar genérico.
 - **Avisos e exposição:** alertas mantêm ícone e texto além da cor. O cofre mostra sua tela de desbloqueio ao bloquear e limpa a área de transferência após 15 segundos, ao bloquear ou ao sair.
 - **Pessoas:** um mesmo cofre guarda as senhas de várias pessoas (você, familiares), todas abertas pela mesma senha mestra. Os nomes das pessoas também ficam criptografados. Pessoas e grupos mudam por **transação**: se a gravação falhar, tudo volta ao que era.
@@ -526,8 +532,8 @@ trava + conferir se o arquivo não mudou + renovar cópia quando necessário
 | **Teclado virtual embaralhado** | As teclas **mudam de lugar a cada clique**: keyloggers não capturam e a posição dos cliques não revela nada. |
 | **Bloqueio de cópia nos campos** | `Ctrl+C`, recortar, arrastar e botão direito desligados nos campos de senha. |
 | **Área de transferência protegida** | Fora do Win+V e da nuvem, ignorada por monitores e limpa em 15 s. |
-| **Bloqueio por inatividade** | 3 minutos por padrão (1 a 30 em `⋯ → Bloqueio automático`); ao bloquear, as chaves são apagadas da memória. |
-| **Bloqueio ao sair do programa** | Se outro programa ficar em primeiro plano por 60 s, o cofre bloqueia e apaga as chaves da memória. Ao perder o foco, o conteúdo é coberto na hora. |
+| **Bloqueio por inatividade** | 1 minuto por padrão (1 a 30 em `⋯ → Bloqueio automático`); ao bloquear, as chaves são apagadas da memória. |
+| **Bloqueio ao sair do programa** | Se outro programa ficar em primeiro plano por 20 s, o cofre bloqueia e apaga as chaves da memória. Ao perder o foco, o conteúdo é coberto na hora. |
 | **Bloqueio ao minimizar / Win+L / suspensão** | Minimizou, trancou. Win+L, troca de usuário, suspensão e hibernação fecham o cofre e descartam as chaves. |
 | **Senhas reveladas por pouco tempo** | "Mostrar" esconde de novo em 20 s; o olho 👁 em 30 s. |
 | **Memória trancada e anti-injeção** | Regras de acesso do processo (DACL) negam leitura/escrita/injeção por outros programas; bloqueia DLLs de ganchos globais, AppInit e LSPs. |
@@ -648,7 +654,7 @@ No fim, o instalador mostra o **SHA-256 do `.exe`** e uma tabela de tempo por et
 
 ### 10.5 Instalar sem internet (pacotes offline)
 
-Dê dois cliques em **`3 - BAIXAR PACOTES - so para instalar sem internet.bat`** enquanto houver internet. Além das bibliotecas, Nuitka e Zig do instalador, ele prepara em `pacotes\` o instalador oficial do Python 3.13, as ferramentas Python de teste, o módulo Pester e o instalador do Nmap. As dependências diretas estão em `requirements-test-direct.in`; os pacotes Python baixados seguem o lock com hashes `requirements-test-lock.txt`. Os arquivos baixados são listados em `pacotes\SHA256.txt`, e Python/Nmap/Pester também têm verificações de hash (Python ainda tem assinatura digital). Em um computador offline, copie o projeto **incluindo a pasta `pacotes\`**. O instalador usa o Python local empacotado se nenhum compatível estiver instalado; para rodar testes, instale o Python de `pacotes\` primeiro se necessário. Os binários de `pacotes\` são ignorados pelo Git por tamanho: uma clonagem sozinha não contém o wheelhouse.
+Dê dois cliques em **`3 - BAIXAR PACOTES - so para instalar sem internet.bat`** enquanto houver internet. Além das bibliotecas, Nuitka e Zig do instalador, ele prepara em `pacotes\` o instalador oficial do Python 3.13, as ferramentas Python de teste, o módulo Pester e o instalador do Nmap, além do Java 21 portátil e do Ghidra (bateria 10) e do Node.js portátil e do REA (bateria 9). As dependências diretas estão em `requirements-test-direct.in`; os pacotes Python baixados seguem o lock com hashes `requirements-test-lock.txt`. Os arquivos baixados são listados em `pacotes\SHA256.txt`, e Python/Nmap/Pester também têm verificações de hash (Python ainda tem assinatura digital). Em um computador offline, copie o projeto **incluindo a pasta `pacotes\`**. O instalador usa o Python local empacotado se nenhum compatível estiver instalado; para rodar testes, instale o Python de `pacotes\` primeiro se necessário. Os binários de `pacotes\` são ignorados pelo Git por tamanho: uma clonagem sozinha não contém o wheelhouse.
 
 ### 10.6 Aviso "Editor desconhecido" do Windows (SmartScreen)
 
@@ -755,7 +761,9 @@ Os números **1 a 6** abaixo são a ordem de execução do BAT, não o prefixo d
 |---|---|
 | `testes/1_TESTE_motor_do_cofre/` | O **motor**, sem janelas: criptografia e vetores de teste, formato, backup, migração de versões antigas, corrupção forçada, falha e queda de energia em cada `fsync`/`os.replace`, concorrência entre processos, permissões de gravação, esquema hostil de itens, importação e fuzzing de planilhas, qualidade da aleatoriedade, vazamento de memória, soak de 1.000 ciclos, cofre com 5.000 itens, ida e volta com texto aleatório e bits virados. Inclui `teste_propriedades_hypothesis.py` quando Hypothesis está disponível. |
 | `testes/2_TESTE_telas_e_botoes/` | A **interface**: abre janelas e clica de verdade. Criar, editar, copiar, pessoas, dados bancários, importação, FIDO, alerta de tentativas, bloqueio por inatividade, teclado virtual, captura de tela, acessibilidade por teclado, janelas que aparecem prontas, nada cortado em 3 tamanhos, fluidez, cliques aleatórios ("macaco"), resiliência e soak. |
-| `testes/8_TESTE_extras_atalho_proprio/` | Testes **extras com atalho próprio** (rodam sozinhos ou por último no Testar Tudo): a verificação de integridade que abre sozinha ao desbloquear (`teste_gui_integridade_ao_entrar.py`) o teste visual bruto de travadas, glitches de tela e erros ao escolher opções (`teste_gui_visual_brutal.py`) e a cobertura local do código (`14_COBERTURA_DO_CODIGO.py`, lenta e informativa; o Testar Tudo pergunta se deve incluí-la). Rode `RODAR ESTA PASTA - testes extras.bat`. O resultado vai para `resultado_testes_extras.txt`, na pasta `resultado` da própria bateria 8, com cópia final em `testes/resultados/resultados completos/`. |
+| `testes/8_TESTE_extras_atalho_proprio/` | Testes **extras com atalho próprio** (rodam sozinhos ou, no Testar Tudo, antes da 9 e da 10): a verificação de integridade que abre sozinha ao desbloquear (`teste_gui_integridade_ao_entrar.py`) o teste visual bruto de travadas, glitches de tela e erros ao escolher opções (`teste_gui_visual_brutal.py`) e a cobertura local do código (`14_COBERTURA_DO_CODIGO.py`, lenta e informativa; o Testar Tudo pergunta se deve incluí-la). Rode `RODAR ESTA PASTA - testes extras.bat`. O resultado vai para `resultado_testes_extras.txt`, na pasta `resultado` da própria bateria 8, com cópia final em `testes/resultados/resultados completos/`. |
+| `testes/9_TESTE_rea/` | **Engenharia reversa estática** do `CofreSenhas.exe` compilado, com o REA (`rea-agents`): lê os cabeçalhos e as tabelas do `.exe` sem executá-lo. Reprova se faltar ASLR ou DEP; avisa de CFG desligado, falta de assinatura Authenticode, registro de depuração, DLL de rede importada direto e ASLR de 64 bits desligado; confere o SHA-256 calculado pelo REA com o do script. Registra `[PULADO]` sem o `.exe`, sem Node.js/REA ou em `OFFLINE`/`COFRE_AUTO` sem o REA instalado. |
+| `testes/10_TESTE_depuracao/` | **Blindagem do `.exe` compilado** (depuração): liga o `CofreSenhas.exe`, tenta anexar um depurador (a blindagem deve reagir) e lê o programa real com o Ghidra, que usa o Java 21 portátil. É só leitura: não abre cofre, não digita senha e não extrai senha nem chave. Precisa do `.exe` compilado. Só grava em `pacotes\java` e `pacotes\ghidra`; se faltarem, o próprio teste pergunta se pode baixar (`COFRE_AUTO`: só avisa e pula; `OFFLINE`: nada é baixado). |
 | `testes/3_TESTE_ataques_simulados/` | **Ataques simulados** (pentest): injeção, SSRF, força bruta/spraying, DoS, forense de memória, bypass de contador/autodestruição, engenharia reversa, fuzzing adversarial/Unicode, SAST (`bandit`), dependências (`pip-audit`), canal lateral de tempo, exfiltração pela rede, link simbólico, superfície do instalador e resíduos em disco. Relatório em `testes/3_TESTE_ataques_simulados/relatorio_pentest.md`. |
 | `testes/4_TESTE_so_no_windows/` | O que só vale no **Windows real**: sintaxe e funções do instalador (Pester), atributos de arquivo, ACL, SMBIOS × PowerShell, DPAPI, computador autorizado de ponta a ponta, blindagens/DLLs, WebAuthn e Windows Sandbox limpo. |
 | `testes/5_TESTE_ferramentas_externas/` | Ferramentas independentes do executável compilado: Bandit, pip-audit, Nmap local, PSScriptAnalyzer, busca de segredos, qualidade extra, SBOM, Hypothesis e verificação de integridade do repositório. O pytest é opcional no menu e repete as baterias 1 e 2. |
@@ -779,7 +787,7 @@ O [`PLANO_DE_TESTES.md`](testes/PLANO_DE_TESTES.md) organiza os testes por risco
 
 ### 14.3 Como rodar
 
-**No Windows (mais fácil):** primeiro rode **`3 - BAIXAR PACOTES - so para instalar sem internet.bat`** com internet para preparar os wheels das ferramentas; depois dê dois cliques em **`2 - TESTAR TUDO - roda todos os testes.bat`**. No início ele pergunta se deve testar também o `CofreSenhas.exe` compilado (`S`/`N`; com `N`, a etapa 7 fica `[PULADO]`). Depois executa as etapas 1 a 8: núcleo (incluindo Hypothesis), instalador, Windows nativo, interface, pentest, ferramentas externas, verificações pós-compilação e testes extras (a 8 pergunta se inclui a cobertura do código, que é lenta). O pytest 03 fica fora porque repete as baterias 1 e 2. Compile o `CofreSenhas.exe` antes da etapa 7; sem executável ou processo aberto, o relatório registra `[PULADO]`. Para executar somente essa pasta, rode `testes\7_TESTE_de_compilacao\RODAR ESTA PASTA - testes de compilacao.bat`. Exemplo combinado: `2 - TESTAR TUDO - roda todos os testes.bat H OFFLINE POS-COMPILACAO` (o argumento POS-COMPILACAO é compatível, mas não é necessário). A etapa 6 consulta a base atual do `pip-audit` pela internet; `OFFLINE` pula essa consulta. Os resultados individuais ficam em `testes\resultados\`; os dois relatórios consolidados ficam em `testes\resultados\resultados completos\`: `RESULTADO COMPLETO.txt` reúne todos os arquivos individuais e `resultado_rodar_todos_windows.txt` reúne as etapas por bateria.
+**No Windows (mais fácil):** primeiro rode **`3 - BAIXAR PACOTES - so para instalar sem internet.bat`** com internet para preparar os wheels das ferramentas; depois dê dois cliques em **`2 - TESTAR TUDO - roda todos os testes.bat`**. No início ele pergunta se deve testar também o `CofreSenhas.exe` compilado (`S`/`N`; com `N`, a etapa 7 fica `[PULADO]`). Depois executa as etapas 1 a 10: núcleo (incluindo Hypothesis), instalador, Windows nativo, interface, pentest, ferramentas externas, verificações pós-compilação, testes extras (a 8 pergunta se inclui a cobertura do código, que é lenta) a análise estática do `.exe` com o REA (a 9) e a depuração do `.exe` com o Ghidra (a 10). O pytest 03 fica fora porque repete as baterias 1 e 2. Compile o `CofreSenhas.exe` antes da etapa 7; sem executável ou processo aberto, o relatório registra `[PULADO]`. Para executar somente essa pasta, rode `testes\7_TESTE_de_compilacao\RODAR ESTA PASTA - testes de compilacao.bat`. Exemplo combinado: `2 - TESTAR TUDO - roda todos os testes.bat H OFFLINE POS-COMPILACAO` (o argumento POS-COMPILACAO é compatível, mas não é necessário). A etapa 6 consulta a base atual do `pip-audit` pela internet; `OFFLINE` pula essa consulta. Os resultados individuais ficam em `testes\resultados\`; os dois relatórios consolidados ficam em `testes\resultados\resultados completos\`: `RESULTADO COMPLETO.txt` reúne todos os arquivos individuais e `resultado_rodar_todos_windows.txt` reúne as etapas por bateria. A etapa 9 usa o REA guardado em `pacotes\rea` e o Node.js portátil de `pacotes\node`: se ele já estiver lá (o `3 - BAIXAR PACOTES` também o prepara), ela só o usa; se faltar, com internet e com a sua autorização, ela pergunta se pode baixá-lo (`OFFLINE` nunca baixa) e depois funciona sem internet. Para rodar só ela, use `testes\9_TESTE_rea\RODAR ESTA PASTA - teste do REA.bat`; os resultados ficam em `testes\resultados\resultado_rea_exe.txt`, `testes\resultados\rea\` (saída bruta) e `testes\resultados\resultados completos\RESULTADO_REA_EXE_COMPLETO.txt`. A etapa 10 usa o Java e o Ghidra guardados em `pacotes\java` e `pacotes\ghidra`, com a mesma regra de download (só com a sua autorização; `OFFLINE` nunca baixa). Para rodar só ela, use `testes\10_TESTE_depuracao\RODAR ESTA PASTA - teste de depuracao.bat`; os resultados ficam em `testes\resultados\`.
 
 **Pela linha de comando:**
 
@@ -835,9 +843,9 @@ projeto-cofre-offline/
 │
 ├── README.md                                     # guia principal: uso, dependências, testes e mapa do projeto
 ├── 1 - INSTALAR O COFRE - compila e instala.bat  # instalador: dois cliques
-├── 2 - TESTAR TUDO - roda todos os testes.bat    # roda as etapas 1 a 7
+├── 2 - TESTAR TUDO - roda todos os testes.bat    # roda as etapas 1 a 10
 ├── 3 - BAIXAR PACOTES - so para instalar sem internet.bat # wheelhouse do cofre e das ferramentas de teste
-├── baixar_pacotes_offline.ps1 # prepara Python, dependencias de teste, Pester e Nmap
+├── baixar_pacotes_offline.ps1 # prepara Python, dependencias de teste, Pester, Nmap, Java, Ghidra, Node e REA
 ├── ENVIAR PRO GITHUB.bat  # atalho de conveniência: envia só uma lista fixa de arquivos (commit + pull --rebase + push)
 │
 ├── cofre_senhas.py        # núcleo criptográfico e interface principal
@@ -873,12 +881,14 @@ projeto-cofre-offline/
 │   ├── 6_TESTE_ferramentas_dos_testes/    # executores, relatórios, cobertura (não são testes)
 │   ├── 7_TESTE_de_compilacao/             # verificações opcionais do executável compilado
 │   ├── 8_TESTE_extras_atalho_proprio/     # integridade ao entrar, visual brutal, cobertura
+│   ├── 9_TESTE_rea/                       # REA: engenharia reversa estática do .exe compilado
+│   ├── 10_TESTE_depuracao/                # depuração: anti-depurador e leitura do .exe com o Ghidra (só leitura)
 │   ├── CACHE/                             # pasta antiga; não deve receber novos caches
 │   └── resultados/                  # (não versionada) tudo que os testes geram
 │
 ├── ferramentas_windows_opcionais/   # extras que cuidam do seu PC (não do cofre)
 │
-├── pacotes/               # wheelhouse local; binários ignorados pelo Git
+├── pacotes/               # wheelhouse local; binários ignorados pelo Git (pacotes/rea/, java/, ghidra/ e node/ guardam o REA, o Java, o Ghidra e o Node para uso offline e não vão no envio ao GitHub)
 ├── CACHE_PROJETO_NAO_MEXER/ # (não versionada) cache único e permanente; NÃO MEXER
 │   ├── pip/
 │   ├── zig/
@@ -967,7 +977,7 @@ Mesmo assim:
 | Chave FIDO: "sem PIN" | Crie o PIN da chave nas Configurações do Windows. |
 | Chave FIDO: "PIN bloqueado" | Só desbloqueia redefinindo a chave (o que **apaga** as credenciais dela). Use a segunda chave ou o **código de recuperação**; não insista no PIN. |
 | A importação recusou a planilha | Por padrão só vale o modelo gerado pelo próprio cofre (`⋯ → Baixar modelo de planilha`), preenchido e salvo como `.xlsx`. Planilha de outro cofre, CSV ou modelo alterado são recusados. |
-| O cofre bloqueou sozinho | Inatividade (padrão 3 min), minimizar, Win+L, suspensão, 60 s com outro programa em primeiro plano ou uma ferramenta espiã detectada. Nada é apagado; é só desbloquear de novo. |
+| O cofre bloqueou sozinho | Inatividade (padrão 1 min), minimizar, Win+L, suspensão, 20 s com outro programa em primeiro plano ou uma ferramenta espiã detectada. Nada é apagado; é só desbloquear de novo. |
 | A cópia (Ctrl+C) não funciona nos campos de senha | De propósito. Use o botão **Copiar**. Se o Windows não conseguir a cópia protegida, o programa recusa copiar. |
 | Um teste falhou | Abra `testes\resultados\log_depuracao.txt` (saída completa com tracebacks) e `resumo_testes.md`. Linhas `Traceback` em testes marcados `ok` são ruído do modo `-W error`, não falha. |
 
@@ -1116,3 +1126,15 @@ O cofre usa bibliotecas de terceiros (lista exata em `requirements.txt`: `crypto
 **Titular e manutenção:** **Arca Sistemas**
 
 **Reportar um problema de segurança:** prefira avisar a Arca Sistemas em particular pelo canal oficial antes de abrir uma issue pública com detalhes de uma vulnerabilidade.
+
+### 24.7 Novidades de segurança (2026-11-29)
+
+- **Conferência dos arquivos extraídos ao abrir:** o .exe compara cada arquivo de código da pasta `CofreSenhas_em_uso_...` com o que guarda dentro de si. Arquivo trocado, alterado ou plantado (por exemplo uma DLL) = aviso e o programa fecha (código 7) antes de qualquer tela. Se não for possível conferir, abre e avisa em "Verificar integridade". Limites: não pega o .exe trocado por inteiro (vale o código anotado em papel) nem o instante exato da extração; arquivo encurtado (pedaço do original) passa.
+- **Pasta temporária protegida:** achada de forma exata (nunca "a mais recente"), marcada Oculta+Sistema, conferida de volta e liberada só para o SISTEMA e a conta que abriu o cofre. O resultado aparece em "Verificar integridade".
+- **Vigia de depurador também na tela de senha** (a cada 2 s).
+- **Acesso remoto durante o uso:** se AnyDesk, TeamViewer, Área de Trabalho Remota etc. surgirem DEPOIS de abrir o cofre, ele bloqueia e apaga as chaves da memória. O que já estava ativo ao abrir (e você aceitou) não bloqueia.
+- **Arquivos extraídos travados:** depois da conferência, o programa mantém abertos os arquivos de código e a pasta, sem permitir apagar, renomear ou escrever neles (o Windows só travava a escrita das DLLs já carregadas).
+- **Prazos de bloqueio:** 1 min sem uso e 20 s fora do programa por padrão (antes 3 min e 60 s); o menu permite 1 a 30 min. Encurtar o padrão depende de atualizar os testes que fixam esses valores.
+- **FIDO opcional para ver senhas:** em "Proteção extra", com chave FIDO cadastrada, dá para exigir o toque na chave para ver ou copiar (vale 30 s). Recomendado.
+- **Lista de contas:** "‹ Anterior  1 de 5  Próxima ›" com "60 contas" menor, embaixo.
+- **Limite que não muda:** vírus com poder de administrador controla o Windows; o cofre só reduz o estrago (bloqueio, chaves apagadas, FIDO). Use conta comum, BitLocker e antivírus em dia.

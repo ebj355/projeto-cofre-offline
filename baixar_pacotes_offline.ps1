@@ -27,14 +27,14 @@ function Testar-Hash([string]$caminho, [string]$algoritmo, [string]$esperado) {
     return (Get-FileHash -LiteralPath $caminho -Algorithm $algoritmo).Hash -eq $esperado
 }
 
-function Baixar-Verificado([string]$url, [string]$caminho, [string]$algoritmo, [string]$esperado) {
+function Baixar-Verificado([string]$url, [string]$caminho, [string]$algoritmo, [string]$esperado, [int]$tempo = 600) {
     if (Testar-Hash $caminho $algoritmo $esperado) {
         Write-Host "Ja conferido: $(Split-Path $caminho -Leaf)"
         return
     }
     if (Test-Path -LiteralPath $caminho) { Remove-Item -LiteralPath $caminho -Force }
     Write-Host "Baixando $(Split-Path $caminho -Leaf)..."
-    Invoke-WebRequest -Uri $url -OutFile $caminho -UseBasicParsing -TimeoutSec 600
+    Invoke-WebRequest -Uri $url -OutFile $caminho -UseBasicParsing -TimeoutSec $tempo
     if (-not (Testar-Hash $caminho $algoritmo $esperado)) {
         Remove-Item -LiteralPath $caminho -Force -ErrorAction SilentlyContinue
         throw "Hash $algoritmo nao confere para $(Split-Path $caminho -Leaf)."
@@ -86,6 +86,43 @@ if (-not (Test-Path -LiteralPath $pesterManifest)) {
 }
 if (-not (Test-Path -LiteralPath $pesterManifest)) { throw 'O modulo Pester nao foi extraido corretamente.' }
 
+# Java 21 portatil e Ghidra para a bateria 10 (depuracao). Ficam como .zip conferido por SHA-256; o teste extrai sozinho.
+# Nada e instalado no Windows. Sao arquivos grandes (~200 MB e ~490 MB): pode levar varios minutos.
+$ProgressPreference = 'SilentlyContinue'
+$pacotesJava = Join-Path $pacotes 'java'
+New-Item -ItemType Directory -Path $pacotesJava -Force | Out-Null
+$javaZip = 'OpenJDK21U-jdk_x64_windows_hotspot_21.0.10_7.zip'
+Baixar-Verificado "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.10%2B7/$javaZip" (Join-Path $pacotesJava $javaZip) 'SHA256' '08CAE782814F027F8B159D6B68823F0F87422EB475C1A0EA1ABC7A4357AAF11F' 3600 # pragma: allowlist secret
+
+$pacotesGhidra = Join-Path $pacotes 'ghidra'
+New-Item -ItemType Directory -Path $pacotesGhidra -Force | Out-Null
+$ghidraZip = 'ghidra_12.0.2_PUBLIC_20260129.zip'
+Baixar-Verificado "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.0.2_build/$ghidraZip" (Join-Path $pacotesGhidra $ghidraZip) 'SHA256' 'CF6E9DE0B4D6E4AD2810BB4CD7FDA59DA726A98A454CD140694782AEAF2580E1' 3600 # pragma: allowlist secret
+
+# Node.js portatil e REA (bateria 9). O REA precisa de Node 22.19+ ou 24.11+; fica tudo dentro de pacotes\ (nada e instalado no Windows).
+$pacotesNode = Join-Path $pacotes 'node'
+New-Item -ItemType Directory -Path $pacotesNode -Force | Out-Null
+$nodeZip = 'node-v24.14.1-win-x64.zip'
+Baixar-Verificado "https://nodejs.org/dist/v24.14.1/$nodeZip" (Join-Path $pacotesNode $nodeZip) 'SHA256' '6E50CE5498C0CEBC20FD39AB3FF5DF836ED2F8A31AA093CECAD8497CFF126D70' # pragma: allowlist secret
+$nodeDir = Join-Path $pacotesNode 'node-v24.14.1-win-x64'
+if (-not (Test-Path -LiteralPath (Join-Path $nodeDir 'node.exe'))) {
+    Expand-Archive -LiteralPath (Join-Path $pacotesNode $nodeZip) -DestinationPath $pacotesNode -Force
+}
+if (-not (Test-Path -LiteralPath (Join-Path $nodeDir 'npm.cmd'))) { throw 'O Node.js portatil nao foi extraido corretamente.' }
+
+$pacotesRea = Join-Path $pacotes 'rea'
+New-Item -ItemType Directory -Path $pacotesRea -Force | Out-Null
+$pjRea = Join-Path $pacotesRea 'package.json'
+if (-not (Test-Path -LiteralPath $pjRea)) {
+    Set-Content -LiteralPath $pjRea -Value '{"name": "rea-local", "version": "1.0.0", "private": true}' -Encoding ASCII
+}
+if (-not (Test-Path -LiteralPath (Join-Path $pacotesRea 'node_modules\.bin\rea.cmd'))) {
+    Write-Host 'Baixando o REA (rea-agents 6.10.1) com o Node portatil...'
+    $env:PATH = "$nodeDir;$env:PATH"
+    & (Join-Path $nodeDir 'npm.cmd') install --prefix $pacotesRea rea-agents@6.10.1 --no-audit --no-fund
+    if ($LASTEXITCODE -ne 0) { throw 'Falha ao baixar o REA com o npm.' }
+}
+
 $scriptAnalyzer = Join-Path $raiz 'testes\5_TESTE_ferramentas_externas\baixar_psscriptanalyzer.ps1'
 if (-not (Test-Path -LiteralPath $scriptAnalyzer)) { throw 'O script para baixar PSScriptAnalyzer nao foi encontrado.' }
 & $scriptAnalyzer
@@ -93,11 +130,11 @@ if (-not (Test-Path -LiteralPath $scriptAnalyzer)) { throw 'O script para baixar
 # O manifesto permite conferir o conjunto que deve ser copiado para o computador offline.
 $manifesto = Join-Path $pacotes 'SHA256.txt'
 $linhas = @()
-foreach ($arquivo in (Get-ChildItem -LiteralPath $pacotes -File -Recurse | Where-Object { $_.FullName -ne $manifesto } | Sort-Object FullName)) {
+foreach ($arquivo in (Get-ChildItem -LiteralPath $pacotes -File -Recurse | Where-Object { $_.FullName -ne $manifesto -and $_.FullName -notmatch '\\(java\\jdk-[^\\]+|ghidra\\ghidra_[^\\]+|node\\node-v[^\\]+|rea\\node_modules)\\' } | Sort-Object FullName)) {
     $relativo = $arquivo.FullName.Substring($pacotes.Length + 1).Replace('\', '/')
     $hash = (Get-FileHash -LiteralPath $arquivo.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     $linhas += "$hash  $relativo"
 }
 Set-Content -LiteralPath $manifesto -Value $linhas -Encoding ASCII
-Write-Host "Pacotes offline prontos em $pacotes (Python x64, ferramentas Python, Pester, PSScriptAnalyzer e Nmap)."
+Write-Host "Pacotes offline prontos em $pacotes (Python x64, ferramentas Python, Pester, PSScriptAnalyzer, Nmap, Java 21, Ghidra, Node.js e REA)."
 Write-Host 'O pip-audit esta empacotado, mas precisa de internet ou de uma base local atualizada para consultar vulnerabilidades.'

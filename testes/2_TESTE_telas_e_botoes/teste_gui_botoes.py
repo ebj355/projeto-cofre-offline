@@ -33,6 +33,7 @@ v.salvar(); v.fechar()
 root = tk.Tk(); root.geometry("1366x768+0+0")
 root.report_callback_exception = lambda t, v_, tb: excecoes.append(repr(v_))
 app = c.App(root, P)
+app._app_sem_foco = lambda: False  # o foco do sistema não é medido aqui: sem isto, a janela de teste em segundo plano recebe a capa "conteúdo oculto" por conta própria
 app._pedir_senha = lambda *a, **k: None                # diálogos modais (esperam o usuário) são trocados por "cancelar"
 app._confirmar_senha_atual = lambda *a, **k: False
 root.update()

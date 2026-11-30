@@ -24,9 +24,9 @@
 #  Carregar este arquivo com ". .\instalar_cofre.ps1" só define as funções; não instala nada.
 # ----------------------------------------------------------------------------
 function Confirmar-PalavraApagar([string]$valor) {
-    # Vale SOMENTE a palavra APAGAR com maiusculas exatas (-ceq: "apagar" e "Apagar" NAO valem); espacos nas pontas sao ignorados.
+    # Vale a palavra APAGAR em maiusculas OU minusculas ("APAGAR", "apagar", "Apagar"); espacos nas pontas sao ignorados.
     # Qualquer outra palavra mantem o cofre.
-    return ([string]$valor).Trim() -ceq 'APAGAR'
+    return ([string]$valor).Trim() -eq 'APAGAR'
 }
 
 function Test-PrefixoSha256([string]$hashCompleto, [string]$digitado) {
@@ -344,9 +344,9 @@ function Instalar-Cofre([string]$LetraPedida = '') {
                 $usouPadrao = (-not $resp)
                 if ($usouPadrao) { $resp = $padraoPasta }
             }
-            if ($resp -match '^\\\\' -or -not [IO.Path]::IsPathRooted($resp) -or $resp -match '\.\.') { Info "Digite um caminho completo de um disco local, por exemplo: D:\CofreSenhas"; continue }
+            if (-not $usouPadrao) { if ($resp -match '^\\\\' -or -not [IO.Path]::IsPathRooted($resp) -or $resp -match '\.\.') { Info "Digite um caminho completo de um disco local, por exemplo: D:\CofreSenhas"; continue } } { Info "Digite um caminho completo de um disco local, por exemplo: D:\CofreSenhas"; continue }
             $resp = $resp.TrimEnd('\')
-            if ($resp.Length -gt 40) { Info "Caminho comprido demais ($($resp.Length) caracteres; máximo 40): a compilação usa muitos subníveis e o Windows limita o caminho. Use uma pasta mais curta."; continue }
+            if (-not $usouPadrao) { if ($resp.Length -gt 40) { Info "Caminho comprido demais ($($resp.Length) caracteres; máximo 40): a compilação usa muitos subníveis e o Windows limita o caminho. Use uma pasta mais curta."; continue } }
             $raizResp = [IO.Path]::GetPathRoot($resp)
             if ($resp.TrimEnd('\') -eq $raizResp.TrimEnd('\')) { Info "Escolha uma PASTA (por exemplo $($raizResp)CofreSenhas), não a raiz do disco."; continue }
             if (-not (Test-Path -LiteralPath $raizResp)) { Info "O disco $raizResp não está acessível."; continue }
@@ -600,7 +600,7 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
                     } catch {}
                     try { Remove-Item -LiteralPath $arq.FullName -Force -ErrorAction Stop } catch { $faltou += $arq.Name }
                 }
-                foreach ($nomePasta in @('.tmp_cofre', 'cofre.dat.danificado')) {
+                foreach ($nomePasta in @('.tmp_cofre', 'cofre.dat.danificado', 'logs')) {
                     $pastaApagar = Join-Path $destino $nomePasta
                     if (Test-Path -LiteralPath $pastaApagar) {
                         try { Remove-Item -LiteralPath $pastaApagar -Recurse -Force -ErrorAction Stop }
@@ -617,6 +617,12 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
                     Erro "O apagamento foi impedido; ainda restam arquivos do cofre. Feche o CofreSenhas e rode novamente."
                     return
                 }
+                # Marcador de NTFS (configuração guardada ao lado do cofre): "apagar tudo" leva junto.
+                $marcadorNtfsAntigo = Join-Path $destino 'exigir_ntfs.txt'
+                if (Test-Path -LiteralPath $marcadorNtfsAntigo) {
+                    try { Remove-Item -LiteralPath $marcadorNtfsAntigo -Force -ErrorAction Stop }
+                    catch { Info "aviso: não consegui apagar $marcadorNtfsAntigo (apague manualmente)." }
+                }
                 # O programa também guarda, FORA do pendrive, a preferência de cor e o segredo local deste computador.
                 # "Apagar tudo" tem de levar isso junto, senão o cofre novo herda configurações do antigo.
                 if ($env:LOCALAPPDATA) {
@@ -630,7 +636,7 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
                     }
                 }
                 Ok "cofre antigo APAGADO: você vai criar um cofre novo, do zero, quando abrir o programa"
-            } else { Info "Cancelado: o cofre foi MANTIDO." }
+            } else { Info ("Você digitou '{0}', e não a palavra APAGAR. NADA foi apagado: o cofre foi MANTIDO. Para apagar, rode de novo e digite APAGAR." -f ([string]$confZero).Trim()) }
         } else { Info "O cofre atual foi mantido; só o programa será atualizado." }
     }
 
@@ -926,28 +932,28 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
     $reqNuitka = Join-Path $req 'nuitka.txt'
     $reqZig = Join-Path $req 'zig.txt'
     @'
-cryptography==50.0.2 --hash=sha256:7afa5a6602a9f29af1f3a2965f831bae7c9d5d597b7cbb716d41ab3b7d89879c
-argon2-cffi==25.1.0 --hash=sha256:fdc8b074db390fccb6eb4a3604ae7231f219aa669a2652e0f20e16ba513d5741
-argon2-cffi-bindings==26.1.0 --hash=sha256:2c36ff87b5dfaa477d0bd51e9d7f6abdae7c8955d2983c97419085d842154b3e --hash=sha256:f9c4420a7a864fe1b86ce35befc95b8e39fb852493b81cf798671ddc265de638
-openpyxl==3.1.5 --hash=sha256:5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2
-defusedxml==0.7.1 --hash=sha256:a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61
-fido2==2.2.1 --hash=sha256:ed397da981b9ab133da6ead7309e41f924b566b749956129efe286fae097749f
-pillow==13.0.0 --hash=sha256:d7710eb676e9bb68965cb045be0d333b4c0d7f9dfbaa7fbf121385b1588683d3 --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b --hash=sha256:9dda0788a9932776a75d8bcc020076edc308ce2508b51f6739a45e3158b3fc42
-ordered-set==4.1.0 --hash=sha256:046e1132c71fcf3330438a539928932caf51ddbc582496833e23de611de14562
-zstandard==0.25.0 --hash=sha256:daab68faadb847063d0c56f361a289c4f268706b598afbf9ad113cbe5c38b6b2 --hash=sha256:ffef5a74088f1e09947aecf91011136665152e0b4b359c42be3373897fb39b01 --hash=sha256:1f830a0dac88719af0ae43b8b2d6aef487d437036468ef3c2ea59c51f9d55fd5 --hash=sha256:22a06c5df3751bb7dc67406f5374734ccee8ed37fc5981bf1ad7041831fa1137 --hash=sha256:181eb40e0b6a29b3cd2849f825e0fa34397f649170673d385f3598ae17cca2e9 --hash=sha256:85304a43f4d513f5464ceb938aa02c1e78c2943b29f44a750b48b25ac999a049
-cffi==2.1.1 --hash=sha256:42f6930c31dc7f50732c9ae793c2786c7b6b044195967bbdde40bb9be81c4cc0 --hash=sha256:f53e442b08449d42821fa4a4fba000095af9f62742a500f978a9f557ec44339a --hash=sha256:1aa5645c30469b09530c4ebca77ebf8f17618293c58f8549cb1a543a50236e7d --hash=sha256:c7659f22557c5a0bc4855cd635f55edec690cc008a40768527762cb9fb263455 --hash=sha256:7bde5e4cc5c10140859842b9d383af292b22639a4dffb725314baf45968cef80 --hash=sha256:63bbfd5ded17c4840ac07cd8f1c21ba9d9708141f840b324f422f41b207e3973
-et-xmlfile==2.0.0 --hash=sha256:7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa
-pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
+cryptography==50.0.2 --hash=sha256:7afa5a6602a9f29af1f3a2965f831bae7c9d5d597b7cbb716d41ab3b7d89879c # pragma: allowlist secret
+argon2-cffi==25.1.0 --hash=sha256:fdc8b074db390fccb6eb4a3604ae7231f219aa669a2652e0f20e16ba513d5741 # pragma: allowlist secret
+argon2-cffi-bindings==26.1.0 --hash=sha256:2c36ff87b5dfaa477d0bd51e9d7f6abdae7c8955d2983c97419085d842154b3e --hash=sha256:f9c4420a7a864fe1b86ce35befc95b8e39fb852493b81cf798671ddc265de638 # pragma: allowlist secret
+openpyxl==3.1.5 --hash=sha256:5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2 # pragma: allowlist secret
+defusedxml==0.7.1 --hash=sha256:a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61 # pragma: allowlist secret
+fido2==2.2.1 --hash=sha256:ed397da981b9ab133da6ead7309e41f924b566b749956129efe286fae097749f # pragma: allowlist secret
+pillow==13.0.0 --hash=sha256:d7710eb676e9bb68965cb045be0d333b4c0d7f9dfbaa7fbf121385b1588683d3 --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b --hash=sha256:9dda0788a9932776a75d8bcc020076edc308ce2508b51f6739a45e3158b3fc42 # pragma: allowlist secret
+ordered-set==4.1.0 --hash=sha256:046e1132c71fcf3330438a539928932caf51ddbc582496833e23de611de14562 # pragma: allowlist secret
+zstandard==0.25.0 --hash=sha256:daab68faadb847063d0c56f361a289c4f268706b598afbf9ad113cbe5c38b6b2 --hash=sha256:ffef5a74088f1e09947aecf91011136665152e0b4b359c42be3373897fb39b01 --hash=sha256:1f830a0dac88719af0ae43b8b2d6aef487d437036468ef3c2ea59c51f9d55fd5 --hash=sha256:22a06c5df3751bb7dc67406f5374734ccee8ed37fc5981bf1ad7041831fa1137 --hash=sha256:181eb40e0b6a29b3cd2849f825e0fa34397f649170673d385f3598ae17cca2e9 --hash=sha256:85304a43f4d513f5464ceb938aa02c1e78c2943b29f44a750b48b25ac999a049 # pragma: allowlist secret
+cffi==2.1.1 --hash=sha256:42f6930c31dc7f50732c9ae793c2786c7b6b044195967bbdde40bb9be81c4cc0 --hash=sha256:f53e442b08449d42821fa4a4fba000095af9f62742a500f978a9f557ec44339a --hash=sha256:1aa5645c30469b09530c4ebca77ebf8f17618293c58f8549cb1a543a50236e7d --hash=sha256:c7659f22557c5a0bc4855cd635f55edec690cc008a40768527762cb9fb263455 --hash=sha256:7bde5e4cc5c10140859842b9d383af292b22639a4dffb725314baf45968cef80 --hash=sha256:63bbfd5ded17c4840ac07cd8f1c21ba9d9708141f840b324f422f41b207e3973 # pragma: allowlist secret
+et-xmlfile==2.0.0 --hash=sha256:7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa # pragma: allowlist secret
+pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e # pragma: allowlist secret
 '@ | Set-Content -Path $reqBin -Encoding ASCII
     @'
-setuptools==84.2.1 --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2
-wheel==0.48.0 --hash=sha256:3217dcc807155e45db462d7ef2431f5ddda0d7273b700d05a67b271ceb1287ab
+setuptools==84.2.1 --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2 # pragma: allowlist secret
+wheel==0.48.0 --hash=sha256:3217dcc807155e45db462d7ef2431f5ddda0d7273b700d05a67b271ceb1287ab # pragma: allowlist secret
 '@ | Set-Content -Path $reqBuild -Encoding ASCII
     @'
-nuitka==4.3.5 --hash=sha256:ca1dabc274b95efa7a46597f464ec27484b30f32cb89872d14d66541284d4f01
+nuitka==4.3.5 --hash=sha256:ca1dabc274b95efa7a46597f464ec27484b30f32cb89872d14d66541284d4f01 # pragma: allowlist secret
 '@ | Set-Content -Path $reqNuitka -Encoding ASCII
     @'
-ziglang==0.16.0 --hash=sha256:089a16a4eb5a2f45151993342f8fabad24ff1a0723dc146642895c29208a3939 --hash=sha256:e44a5271f7b72f7980017bb615823ed52e765f96b6482d93a2fd338cd53101bf
+ziglang==0.16.0 --hash=sha256:089a16a4eb5a2f45151993342f8fabad24ff1a0723dc146642895c29208a3939 --hash=sha256:e44a5271f7b72f7980017bb615823ed52e765f96b6482d93a2fd338cd53101bf # pragma: allowlist secret
 '@ | Set-Content -Path $reqZig -Encoding ASCII
     # --cache-dir: os arquivos baixados ficam em CACHE_PROJETO_NAO_MEXER\pip (e continuam sendo conferidos por hash a cada uso).
     $pip = @('-I', '-m', 'pip', 'install', '--progress-bar', 'off', '--disable-pip-version-check', '--isolated', '--require-hashes', '--no-deps',

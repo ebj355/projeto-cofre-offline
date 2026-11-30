@@ -32,7 +32,7 @@ Pressupostos: o `cofre.dat` e o `CofreSenhas.exe` ficam num **pendrive**, a senh
 | **Janela fora de capturas (`WDA_EXCLUDEFROMCAPTURE`)** | Prints, gravação de tela, compartilhamento de tela | Câmera; recursos que leiam a tela de outro jeito (verifique o Recall do Windows 11 no seu PC; na dúvida, desligue) |
 | **Cópia fora do histórico + limpeza em 15 s** | Histórico Win+V/nuvem; esquecimento | Qualquer programa da sessão lendo a área de transferência nos 15 s |
 | **Bloqueio por inatividade/minimizar/Win+L/suspensão** | Deixar o PC aberto | Ataque com o cofre aberto em uso |
-| **Bloqueio após 60 s fora do programa** (outro app em primeiro plano) | Chaves na RAM enquanto o usuário usa o navegador; despejo de memória acidental | Ataque que acontece em menos de 60 s |
+| **Bloqueio após 20 s fora do programa** (outro app em primeiro plano) | Chaves na RAM enquanto o usuário usa o navegador; despejo de memória acidental | Ataque que acontece em menos de 60 s |
 | **Autodestruição** | Tentativas de senha **pelo programa** | **Não** protege contra cópia do arquivo (#1 offline): o contador fica fora da parte autenticada |
 | **Checksum do cabeçalho + 5 cópias rotativas (`.bak1`–`.bak5`) + manifesto interno** | Arquivo danificado por falha do pendrive; estado parcial (faltam itens) | Adulteração intencional (o checksum não é secreto; o conteúdo já é protegido pela criptografia autenticada) |
 | **Gravação atômica com releitura (SHA-256), erro claro de E/S e recusa de gravar se o arquivo sumiu** | Pendrive arrancado, cheio, protegido, antivírus segurando o arquivo; gravar um cofre novo no pendrive errado | Mídia que mente de forma consistente (relê o mesmo lixo); queda de energia que corrompe o próprio sistema de arquivos |
@@ -232,7 +232,7 @@ Simulei, em Linux, o que um atacante com engenharia reversa (Ghidra/IDA/radare2)
 
 ### Frentes avançadas sugeridas (situação)
 1. **Limpeza da área de transferência:** já implementado (cópia fora do Win+V/nuvem, limpa em 15 s, confere número de sequência).
-2. **Bloqueio automático:** já implementado (padrão 3 min, 1–30 configurável, ao minimizar/perder foco/bloquear sessão).
+2. **Bloqueio automático:** já implementado (padrão 1 min, 1–30 configurável, ao minimizar/perder foco/bloquear sessão).
 3. **FIDO2/YubiKey:** já implementado (PRF, chave física, 2ª chave reserva, PIN da própria chave); sem biometria.
 4. **Ofuscação (PyArmor) e checksum interno:** não adotado: Nuitka já compila para C; ofuscação é obstáculo, não segurança, e o checksum interno é remendável junto com o binário. Vale: BitLocker + hash em papel + (opcional) assinatura de código.
 5. **Zeragem de memória:** já implementado (`bytearray`, `zerar_objeto`, `Cofre.fechar()`); limite do Python: cópias intermediárias de `str` não são garantidas.
@@ -383,3 +383,10 @@ Revisão pedida pelo usuário a partir de listas externas de testes (núcleo, in
 5. **Repositório público.** O repositório da Arca é público; a segurança não depende do código ser secreto (princípio do projeto) e a `LICENSE` limita o uso comercial e a redistribuição. O `ENVIAR PRO GITHUB.bat` envia só uma lista fixa de arquivos (não usa `git add .`), o que reduz o risco de subir `cofre.dat`, chaves ou planilhas por engano; o `.gitignore` é a segunda barreira.
 6. **Teste visual bruto.** Só no processo de teste, a proteção contra captura de tela é desligada para a janela poder ser fotografada; o cofre real e o `.exe` não mudam.
 7. **Estado dos testes:** bateria completa de 2026-11-21 (2.541 `[OK]`, 6 `[PULADO]`, 2 falhas/interrupções) segue No-Go; o código atual (`2026.11.22.2`) é posterior a ela. Detalhes em `testes/COMO_RODAR_OS_TESTES.md` e `testes/PLANO_DE_TESTES.md`.
+
+## Adendo 2026-11-29 (27): bateria 10, depuração do `.exe` compilado
+
+1. **O que a bateria 10 faz.** Liga o `CofreSenhas.exe` compilado, tenta anexar um depurador (a blindagem deve reagir) e lê o programa real com o Ghidra, só em leitura. Não abre cofre, não digita senha e não extrai senha nem chave. Usa o Java e o Ghidra de `pacotes\java` e `pacotes\ghidra`, que só são baixados com a autorização do dono (`OFFLINE` nunca baixa).
+2. **Efeito no modelo.** O adendo 13 e a tabela do adendo 14 descrevem o ataque com engenharia reversa e depurador a partir de simulação em Linux. A bateria 10 passa a olhar o `.exe` compilado, mas na primeira rodada o Ghidra leu só o invólucro do `--onefile`, não o programa extraído. Os limites já registrados não mudam: a anti-depuração pode ser remendada e, com o cofre aberto, um depurador no mesmo computador não é impedido (adendos 13 e 14).
+3. **Estado.** Caso TC29 em `testes/PLANO_DE_TESTES.md`. Primeira rodada no Windows (2026-11-29): 1 passou, 1 falhou, 2 avisos. Falhou o anti-depurador: o depurador ficou anexado por 3 s sem reação. Avisos: o Ghidra não achou a pasta do programa extraído, e 81 strings combinaram com o padrão de possível segredo fixo (revisão manual pendente; as 3 visíveis não aparecem no `cofre_senhas.py`). Causas ainda não confirmadas. Um resultado favorável mostrará apenas o que essa tentativa encontrou; não prova que o programa não possa ser atacado.
+4. **Limite observado no código (ainda não confirmado pelo teste).** `ambiente_suspeito()` é chamada ao abrir o programa (recusa abrir) e a cada ~2 s com o cofre desbloqueado. Com o programa já aberto na tela de senha não há verificação: um depurador anexado ali só seria notado até ~2 s depois do desbloqueio. Fica registrado como limite; qualquer mudança no código depende de decisão do dono.

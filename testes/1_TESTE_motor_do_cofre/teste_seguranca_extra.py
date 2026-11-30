@@ -69,9 +69,9 @@ finally:
 def ms(meta, cofre=True):
     obj = types.SimpleNamespace(cofre=types.SimpleNamespace(meta=meta) if cofre else None, INATIVIDADE_MS=c.App.INATIVIDADE_MS)
     return c.App._inatividade_ms(obj)
-ok(ms({}) == 180000, "padrão não é 3 min")
+ok(ms({}) == 60000, "padrão não é 1 min")
 ok(ms({"bloqueio_min": 10}) == 600000, "10 min")
 ok(ms({"bloqueio_min": 1}) == 60000 and ms({"bloqueio_min": 30}) == 1800000, "limites 1 e 30")
-ok(ms({"bloqueio_min": 0}) == 180000 and ms({"bloqueio_min": 99}) == 180000 and ms({"bloqueio_min": "x"}) == 180000, "valor fora dos limites")
-ok(ms({}, cofre=False) == 180000, "sem cofre")
+ok(ms({"bloqueio_min": 0}) == 60000 and ms({"bloqueio_min": 99}) == 60000 and ms({"bloqueio_min": "x"}) == 60000, "valor fora dos limites")
+ok(ms({}, cofre=False) == 60000, "sem cofre")
 print("FALHAS:", falhas)

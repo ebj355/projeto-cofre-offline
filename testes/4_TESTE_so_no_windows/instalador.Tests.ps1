@@ -11,11 +11,15 @@ Describe 'instalar_cofre.ps1: funções auxiliares' {
         . $script:instalador      # só define as funções: o arquivo não instala nada quando é carregado assim
     }
 
-    It 'Confirmar-PalavraApagar exige APAGAR em maiusculas exatas (espaços nas pontas são ignorados)' {
+    It 'Confirmar-PalavraApagar aceita APAGAR em maiusculas ou minusculas (espaços nas pontas são ignorados)' {
         if (-not (Confirmar-PalavraApagar 'APAGAR')) { throw "devia aceitar APAGAR" }
         # o instalador faz Trim() de propósito (ver comentário em Confirmar-PalavraApagar): espaço nas pontas não invalida
         if (-not (Confirmar-PalavraApagar '  APAGAR ')) { throw "devia aceitar APAGAR com espaços nas pontas" }
-        foreach ($valor in '', 'apagar', 'ApAgAr', 'APAGA', 'APAGAR!', 'APA GAR') {
+        # a regra mudou de propósito: maiúsculas e minúsculas valem ("apagar", "Apagar"); a palavra tem de estar inteira e certa
+        foreach ($valor in 'apagar', 'Apagar', 'ApAgAr', ' apagar ') {
+            if (-not (Confirmar-PalavraApagar $valor)) { throw "devia aceitar: '$valor'" }
+        }
+        foreach ($valor in '', '2', 'APAGA', 'APAGAR!', 'APA GAR', 'apagar tudo') {
             if (Confirmar-PalavraApagar $valor) { throw "devia recusar: '$valor'" }
         }
     }

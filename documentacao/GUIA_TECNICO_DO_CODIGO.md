@@ -76,10 +76,25 @@ As ações da interface usam `App._salvar()` ou `App._transacao()`. A transaçã
 - **Criptografia ou formato do arquivo:** siga as constantes de versão e os métodos de `Cofre`; mantenha compatibilidade e restauração de cópias testadas. Não altere o formato com base apenas na aparência do cabeçalho.
 - **Ação da interface:** mantenha validação e persistência no caminho existente (`Cofre` e helpers), com mensagens claras para falhas; não grave diretamente fora do fluxo de salvamento.
 - **Dependências:** confira os arquivos de requisitos e as instruções de instalação/teste antes de adicionar uma biblioteca.
-- **Regressão:** use `testes/COMO_RODAR_OS_TESTES.md` para selecionar a bateria apropriada. Comece pelos testes do motor para regras do cofre e pelos testes de telas para comportamento da interface. A pasta `8_TESTE_extras_atalho_proprio` reúne os testes de integridade ao entrar e o visual bruto, que o `2 - TESTAR TUDO` roda por último.
+- **Regressão:** use `testes/COMO_RODAR_OS_TESTES.md` para selecionar a bateria apropriada. Comece pelos testes do motor para regras do cofre e pelos testes de telas para comportamento da interface. A pasta `8_TESTE_extras_atalho_proprio` reúne os testes de integridade ao entrar e o visual bruto, que o `2 - TESTAR TUDO` roda depois das baterias 1 a 7. A pasta `9_TESTE_rea` guarda a análise estática do `.exe` compilado com o REA, e a `10_TESTE_depuracao` guarda a bateria de depuração do `.exe` compilado (anti-depurador e leitura com o Ghidra), a última.
 
 Antes de editar uma função, leia sua docstring, os helpers chamados e os testes que a exercitam. Os nomes com `_` indicam detalhes internos por convenção, não uma API estável.
 
 ## Até onde esta documentação vai
 
 Este guia é um mapa de orientação, não uma especificação completa de cada helper, algoritmo ou evento gráfico. As regras detalhadas devem ser confirmadas no código e nos testes correspondentes. A documentação voltada a quem usa o cofre continua no [MANUAL_COMPLETO.md](./MANUAL_COMPLETO.md), e a visão geral está no [README.md](../README.md).
+
+## Proteções do .exe compilado (novidades de 2026-11-29)
+
+Todas ficam em `cofre_senhas.py` e só agem no `.exe` do Windows (no Python normal não fazem nada). Símbolos para buscar:
+
+| Assunto | Símbolos | O que faz |
+|---|---|---|
+| Conferência dos arquivos extraídos | `conferir_arquivos_extraidos()`, `_conferir_pasta_contra_exe()`, `_achar_arquivo_no_exe()`, `_pasta_onefile_extraida()`, `_exe_original()`, `ESTADO_ARQUIVOS_EXTRAIDOS` | Roda no início do módulo, antes de carregar as bibliotecas: compara cada arquivo de código da pasta `CofreSenhas_em_uso_...` com o conteúdo do próprio `.exe`. Diferença = aviso e `sys.exit(7)`. Não conseguir conferir = abre e avisa em "Verificar integridade". Limites estão no comentário do bloco. |
+| Arquivos travados | `_travar_arquivos_extraidos()` | Mantém abertos (só leitura para os outros) os arquivos extraídos e a pasta: ninguém apaga, renomeia ou escreve neles enquanto o programa roda. |
+| Pasta temporária oculta e restrita | `ocultar_pasta_onefile()`, `_restringir_pasta_ao_dono()`, `ESTADO_PASTA_ONEFILE` | Oculta+Sistema, confere de volta e deixa a permissão só para o SISTEMA e o dono. A pasta é achada de forma exata, nunca "a mais recente". |
+| Acesso remoto durante o uso | `acesso_remoto_atual()`, `REMOTOS_ACEITOS`, vigia em `_vigiar_sistema` | Remoto que surgir depois de abrir o cofre bloqueia e apaga as chaves. O que já existia ao abrir (e foi aceito) não bloqueia. |
+| FIDO para ver senhas | `Cofre.confere_fido()`, `App._exige_fido_para_ver()`, `App._confirmar_fido()`, `meta["revelar_com_fido"]` | Opção em "Proteção extra": exige o toque na chave para ver ou copiar (vale 30 s). Entra em `_liberar_protegido()`. |
+| Depurador na tela de senha | vigia do `App` | Checagem a cada 2 s, mesmo com o cofre fechado. |
+
+Limites que não mudam: um `.exe` trocado por inteiro leva a conferência junto (vale o código anotado em papel); arquivo encurtado (pedaço do original) passa na conferência; vírus com poder de administrador controla o Windows. Testes: `teste_conferencia_extraidos.py` (bateria 1) e os passos [2], [2b] e [2c] da bateria 10 (`teste_blindagem_dinamica.py`). O executor `rodar_todos.py` encerra teste parado há 600 s.

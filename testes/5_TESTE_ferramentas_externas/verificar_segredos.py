@@ -71,7 +71,10 @@ def main():
             os.path.join(os.environ.get("PROGRAMFILES", ""), "WinGet", "Links", "gitleaks.exe"),
         )
         gitleaks = next((caminho for caminho in candidatos if caminho and os.path.isfile(caminho)), None)
-    if not gitleaks:
+    if not gitleaks and os.environ.get("COFRE_GITLEAKS_EXTERNO") == "1":
+        # o workflow roda o gitleaks em OUTRO job (ex.: gitleaks/gitleaks-action no ubuntu): aqui so avisa
+        print(" [aviso] gitleaks nao esta neste computador; COFRE_GITLEAKS_EXTERNO=1: a verificacao fica a cargo do outro job")
+    elif not gitleaks:
         achados.append("falha operacional: gitleaks nao esta instalado ou no PATH")
     else:
         with tempfile.TemporaryDirectory(prefix="arca-gitleaks-") as temporario:
@@ -82,6 +85,15 @@ def main():
                                    cwd=raiz, capture_output=True, text=True, timeout=600)
                 if r.returncode == 1:
                     achados.append("gitleaks encontrou segredo no historico ou na area de trabalho")
+                    try:
+                        # lista onde (regra, arquivo:linha), SEM imprimir o segredo, para dar para corrigir ou marcar
+                        with open(relatorio, encoding="utf-8") as f:
+                            for item in json.load(f) or []:
+                                achados.append("  gitleaks: %s em %s:%s (commit %s)" % (
+                                    item.get("RuleID", "?"), item.get("File", "?"), item.get("StartLine", "?"),
+                                    str(item.get("Commit", ""))[:8] or "area de trabalho"))
+                    except (OSError, ValueError, TypeError, AttributeError):
+                        pass
                 elif r.returncode != 0:
                     achados.append("falha operacional: gitleaks retornou codigo %d" % r.returncode)
             except (OSError, subprocess.SubprocessError):

@@ -1,8 +1,10 @@
 @rem ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 @echo off
-rem Pasta 8: testes EXTRAS, com atalho PROPRIO. NAO fazem parte do "2 - TESTAR TUDO" (ele nao chama esta pasta).
+rem Pasta 8: testes EXTRAS, com atalho PROPRIO. O "2 - TESTAR TUDO" TAMBEM chama esta pasta, por ultimo.
 rem   1) teste_gui_integridade_ao_entrar.py: a janela de integridade abre sozinha ao desbloquear (roda sempre).
-rem   2) 14_COBERTURA_DO_CODIGO.py: quanto do cofre_senhas.py os testes do nucleo executam (LENTO; informativo).
+rem   2) teste_gui_visual_brutal.py: tela cortada, controle fora do lugar, travada e flicker (roda sempre).
+rem   3) teste_gui_sem_rastro.py: residuo/rastro de desenho ao redimensionar (roda sempre).
+rem   4) 14_COBERTURA_DO_CODIGO.py: quanto do cofre_senhas.py os testes do nucleo executam (LENTO; informativo).
 rem A pasta pode ficar em qualquer lugar dentro do projeto: o atalho sobe ate achar o cofre_senhas.py.
 rem Como a bateria oficial, cria um ambiente TEMPORARIO com as bibliotecas do lock (usa a pasta pacotes\ se houver
 rem wheels nela; senao baixa, sempre conferindo hash) e apaga o ambiente no fim. Nada e instalado no seu Python.
@@ -36,7 +38,7 @@ set "SAIDA=%RES%\resultado_testes_extras.txt"
 set "PASTA_COMPLETOS=%RES%\resultados completos"
 set "COMPLETO=%PASTA_COMPLETOS%\RESULTADO COMPLETO - TESTES EXTRAS.txt"
 rem Apaga restos de rodadas anteriores, para o arquivo final nunca misturar resultado velho com novo.
-del /q "%RES%\integridade_ao_entrar.txt" "%RES%\cobertura_codigo.txt" "%RES%\cobertura_saida_testes.txt" >nul 2>nul
+del /q "%RES%\integridade_ao_entrar.txt" "%RES%\visual_brutal.txt" "%RES%\sem_rastro.txt" "%RES%\cobertura_codigo.txt" "%RES%\cobertura_saida_testes.txt" >nul 2>nul
 set "CACHE=%RAIZ%CACHE_PROJETO_NAO_MEXER\testes\_cache_extras_%RANDOM%"
 if exist "%CACHE%" (
   echo ERRO: o caminho de cache temporario ja existe; nao vou apagar conteudo preexistente.
@@ -118,6 +120,28 @@ if "%RC%"=="0" (
   set /a FALHAS+=1
 )
 
+echo ... 2) Teste visual bruto (telas cortadas, travadas, flicker)
+"%PY%" "%AQUI%teste_gui_visual_brutal.py" > "%RES%\visual_brutal.txt" 2>&1
+set "RC=%errorlevel%"
+type "%RES%\visual_brutal.txt"
+if "%RC%"=="0" (
+  echo [OK] Teste visual bruto >> "%SAIDA%"
+) else (
+  echo [FALHOU] Teste visual bruto - codigo %RC%. Texto completo no fim deste arquivo. >> "%SAIDA%"
+  set /a FALHAS+=1
+)
+
+echo ... 3) Teste sem rastro (residuo de desenho ao redimensionar)
+"%PY%" "%AQUI%teste_gui_sem_rastro.py" > "%RES%\sem_rastro.txt" 2>&1
+set "RC=%errorlevel%"
+type "%RES%\sem_rastro.txt"
+if "%RC%"=="0" (
+  echo [OK] Teste sem rastro >> "%SAIDA%"
+) else (
+  echo [FALHOU] Teste sem rastro - codigo %RC%. Texto completo no fim deste arquivo. >> "%SAIDA%"
+  set /a FALHAS+=1
+)
+
 if defined SO_INTEGRIDADE goto :fim
 if not defined FAZ_COBERTURA (
   echo.
@@ -128,7 +152,7 @@ if not defined FAZ_COBERTURA (
   echo [PULADO] Cobertura do codigo - nao pedida nesta rodada >> "%SAIDA%"
   goto :fim
 )
-echo ... 2) Cobertura do codigo (demora)
+echo ... 4) Cobertura do codigo (demora)
 "%PY%" "%AQUI%14_COBERTURA_DO_CODIGO.py"
 set "RC=%errorlevel%"
 if "%RC%"=="0" (
@@ -142,7 +166,7 @@ if exist "%RES%\cobertura_saida_testes.txt" echo [ALERTA] Houve teste do nucleo 
 
 :fim
 rem --- junta os textos completos no MESMO arquivo, para voce mandar um so ---
-for %%F in (integridade_ao_entrar.txt cobertura_saida_testes.txt cobertura_codigo.txt) do (
+for %%F in (integridade_ao_entrar.txt visual_brutal.txt sem_rastro.txt cobertura_saida_testes.txt cobertura_codigo.txt) do (
   if exist "%RES%\%%F" (
     echo. >> "%SAIDA%"
     echo ===== %%F ===== >> "%SAIDA%"
