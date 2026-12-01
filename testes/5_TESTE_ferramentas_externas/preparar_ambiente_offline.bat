@@ -10,12 +10,12 @@ if not exist "%RAIZ%\requirements-test-lock.txt" (
   echo ERRO: requirements-test-lock.txt nao encontrado.
   exit /b 1
 )
-if not exist "%RAIZ%\pacotes\*.whl" (
+if not exist "%RAIZ%\pacotes_NAO_MEXER\*.whl" (
   echo ERRO: wheelhouse offline ausente. Rode 3 - BAIXAR PACOTES com internet antes de copiar o projeto.
   exit /b 1
 )
 where py >nul 2>nul || (
-  echo ERRO: Python nao encontrado. Use o instalador python-3.13.17-*.exe em pacotes\.
+  echo ERRO: Python nao encontrado. Use o instalador python-3.13.17-*.exe em pacotes_NAO_MEXER\.
   exit /b 1
 )
 if not exist "%PY%" (
@@ -27,15 +27,15 @@ if not exist "%PY%" (
 )
 if /I "%~1"=="PIP_AUDIT" (
   rem Usa o lock inteiro para que pip-audit e todas as dependencias sejam conferidos por hash.
-  "%PY%" -m pip install --disable-pip-version-check --no-index --find-links "%RAIZ%\pacotes" --require-hashes -q -r "%RAIZ%\requirements-test-lock.txt"
+  "%PY%" -m pip install --disable-pip-version-check --no-index --find-links "%RAIZ%\pacotes_NAO_MEXER" --require-hashes -q -r "%RAIZ%\requirements-test-lock.txt"
 ) else (
-  "%PY%" -m pip install --disable-pip-version-check --no-index --find-links "%RAIZ%\pacotes" --require-hashes -q -r "%RAIZ%\requirements-test-lock.txt"
+  "%PY%" -m pip install --disable-pip-version-check --no-index --find-links "%RAIZ%\pacotes_NAO_MEXER" --require-hashes -q -r "%RAIZ%\requirements-test-lock.txt"
 )
 if errorlevel 1 (
   if /I "%~1"=="PIP_AUDIT" (
-    echo ERRO: pip-audit ou suas dependencias nao estao em pacotes\. Rode 3 - BAIXAR PACOTES novamente.
+    echo ERRO: pip-audit ou suas dependencias nao estao em pacotes_NAO_MEXER\. Rode 3 - BAIXAR PACOTES novamente.
   ) else (
-    echo ERRO: faltam pacotes de teste em pacotes\. Rode 3 - BAIXAR PACOTES novamente.
+    echo ERRO: faltam pacotes de teste em pacotes_NAO_MEXER\. Rode 3 - BAIXAR PACOTES novamente.
   )
   exit /b 1
 )

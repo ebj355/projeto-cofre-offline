@@ -10,8 +10,8 @@ RAIZ_TESTES = os.path.dirname(AQUI)                       # testes/ (onde ficam 
 sys.path.insert(0, AQUI)
 import rodar_todos                                      # reaproveita a escolha do Python que tem tkinter
 
-NUCLEO = sorted(glob.glob(os.path.join(RAIZ_TESTES, "1_TESTE_motor_do_cofre", "teste_*.py")))
-GUI = sorted(glob.glob(os.path.join(RAIZ_TESTES, "2_TESTE_telas_e_botoes", "teste_*.py")))
+NUCLEO = sorted(glob.glob(os.path.join(RAIZ_TESTES, "1_TESTE_motor_do_cofre", "1_teste_*.py")))
+GUI = sorted(glob.glob(os.path.join(RAIZ_TESTES, "2_TESTE_telas_e_botoes", "2_teste_*.py")))
 
 
 def _rodar(cmd, cwd, limite):
@@ -30,9 +30,9 @@ def _rodar(cmd, cwd, limite):
 def test_nucleo(arq):
     """Teste do núcleo (criptografia, formato, gravação, concorrência, importação...)."""
     nome = os.path.basename(arq)
-    if nome == "teste_memoria.py" and not sys.platform.startswith("linux"):
+    if nome == "1_teste_memoria.py" and not sys.platform.startswith("linux"):
         pytest.skip("lê /proc/<pid>/mem: só existe no Linux")
-    flags = [] if nome in ("teste_severo.py", "teste_backup.py") else ["-X", "dev", "-W", "error"]
+    flags = [] if nome in ("1_teste_severo.py", "1_teste_backup.py") else ["-X", "dev", "-W", "error"]
     _rodar([sys.executable] + flags + [arq], os.path.dirname(arq), 1500)
 
 

@@ -18,6 +18,11 @@ call :tentar "%CD%"
 call :tentar "%CD%\CofreSenhas"
 rem o .exe recem-compilado fica na pasta de compilacao do projeto (cache permanente)
 call :tentar "%~dp0..\..\CACHE_PROJETO_NAO_MEXER\compilacao"
+rem pasta padrao onde o instalador coloca o cofre (%USERPROFILE%\CofreSenhas) e a atalho/copia na Area de Trabalho
+call :tentar "%USERPROFILE%\CofreSenhas"
+call :tentar "%USERPROFILE%\Desktop\CofreSenhas"
+if defined LOCALAPPDATA call :tentar "%LOCALAPPDATA%\CofreSenhas"
+if defined LOCALAPPDATA call :tentar "%LOCALAPPDATA%\Programs\CofreSenhas"
 rem o .exe instalado no pendrive/disco: procura na raiz de cada letra de unidade existente (D: a Z:)
 for %%D in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do if not defined COFRE_EXE if exist "%%D:\CofreSenhas.exe" call :tentar "%%D:\"
 if defined COFRE_EXE goto :fim

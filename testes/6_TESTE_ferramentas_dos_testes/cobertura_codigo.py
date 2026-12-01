@@ -59,16 +59,16 @@ def main():
     with open(rc, "w", encoding="utf-8") as f:
         f.write("[run]\nbranch = True\nparallel = True\ndata_file = %s\nsource_pkgs =\ninclude = %s\n[report]\nshow_missing = True\n"
                 % (dados, PROG))
-    testes = sorted(glob.glob(os.path.join(TESTES, "1_TESTE_motor_do_cofre", "teste_*.py")) + glob.glob(os.path.join(TESTES, "3_TESTE_ataques_simulados", "teste_pentest_*.py")))
+    testes = sorted(glob.glob(os.path.join(TESTES, "1_TESTE_motor_do_cofre", "1_teste_*.py")) + glob.glob(os.path.join(TESTES, "3_TESTE_ataques_simulados", "3_teste_pentest_*.py")))
     if a.gui:
-        testes += sorted(glob.glob(os.path.join(TESTES, "2_TESTE_telas_e_botoes", "teste_gui_*.py")))
+        testes += sorted(glob.glob(os.path.join(TESTES, "2_TESTE_telas_e_botoes", "2_teste_gui_*.py")))
     testes = [t for t in testes if a.filtro in os.path.basename(t)]
     amb = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", COFRE_SOAK_CICLOS="30")
     ruins = []
     t0 = time.time()
     for t in testes:
         nome = os.path.basename(t)
-        if "soak" in nome or nome in ("teste_pentest_dependencias.py", "teste_pentest_sast.py", "teste_desempenho_forca_bruta.py"):
+        if "soak" in nome or nome in ("3_teste_pentest_dependencias.py", "3_teste_pentest_sast.py", "1_teste_desempenho_forca_bruta.py"):
             continue                                              # lentos, ou dependem de rede/ferramentas e não exercitam o programa
         print("[cobertura] %s" % nome, flush=True)
         try:

@@ -83,7 +83,7 @@ if len(sys.argv) > 1 and re.fullmatch(r"[A-Za-z]:?\\?", sys.argv[1]):
         seguro("atributos no pendrive", lambda: atributos(os.path.join(letra, "_teste_cofre_tmp"), "pendrive " + letra[0]))
         shutil.rmtree(os.path.join(letra, "_teste_cofre_tmp"), ignore_errors=True)
     else: info(f"unidade {letra} não encontrada: teste do pendrive pulado")
-else: info("para testar também o pendrive, rode com a letra: B - testar atributos e permissoes do Windows.bat H")
+else: info("para testar também o pendrive, rode com a letra: 4 - B - testar atributos e permissoes do Windows.bat H")
 
 # ---------------- 2) ACL NTFS (mesmo comando do instalador) ----------------
 def acl():

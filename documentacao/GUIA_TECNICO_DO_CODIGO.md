@@ -97,4 +97,46 @@ Todas ficam em `cofre_senhas.py` e só agem no `.exe` do Windows (no Python norm
 | FIDO para ver senhas | `Cofre.confere_fido()`, `App._exige_fido_para_ver()`, `App._confirmar_fido()`, `meta["revelar_com_fido"]` | Opção em "Proteção extra": exige o toque na chave para ver ou copiar (vale 30 s). Entra em `_liberar_protegido()`. |
 | Depurador na tela de senha | vigia do `App` | Checagem a cada 2 s, mesmo com o cofre fechado. |
 
-Limites que não mudam: um `.exe` trocado por inteiro leva a conferência junto (vale o código anotado em papel); arquivo encurtado (pedaço do original) passa na conferência; vírus com poder de administrador controla o Windows. Testes: `teste_conferencia_extraidos.py` (bateria 1) e os passos [2], [2b] e [2c] da bateria 10 (`teste_blindagem_dinamica.py`). O executor `rodar_todos.py` encerra teste parado há 600 s.
+Limites que não mudam: um `.exe` trocado por inteiro leva a conferência junto (vale o código anotado em papel); arquivo encurtado (pedaço do original) passa na conferência; vírus com poder de administrador controla o Windows. Testes: `1_teste_conferencia_extraidos.py` (bateria 1) e os passos [2], [2b] e [2c] da bateria 10 (`10_teste_blindagem_dinamica.py`). O executor `rodar_todos.py` encerra teste parado há 600 s.
+
+## Engenharia reversa defensiva (novidades de 2026-11-30)
+
+Reforços pedidos pelo dono, por cima do que a tabela anterior já cobre (`ambiente_suspeito()` etc.). Detalhe e limites de cada um: `MODELO_DE_AMEACAS.md`, adendo 28. Também só agem no `.exe` do Windows, salvo onde indicado.
+
+| Assunto | Símbolos | O que faz |
+|---|---|---|
+| Ofuscação de strings sensíveis | `_CHAVE_OFUSCACAO`, `_desof()`, `_FERRAMENTAS_ESPIAS_OFUSC`, `_ACESSO_REMOTO_OFUSC`, `_PREFIXOS_ESPIOES_OFUSC`, `MSG_DEPURADOR_*` | As listas de depuradores/dumpers e de acesso remoto, e as mensagens de erro do depurador, ficam cifradas (XOR + base64) no arquivo; só viram texto normal em memória, na hora de usar. Não é criptografia de segurança (a chave está ao lado); só atrapalha uma varredura estática de texto (Ghidra "strings"). |
+| Depurador checado dentro do motor, não só na tela | `AmbienteSuspeito`, `Cofre.abrir()`, `Cofre.criar()` | `ambiente_suspeito()` roda de novo, internamente, no início das duas funções que mexem com a senha/chave — não só antes de chamá-las pela tela. Se disparar, levanta `AmbienteSuspeito`, pega pela tela (`tela_desbloqueio`, `tela_criar`) e reage como o caso já existente (`App._invasao_em_andamento()`). |
+| Timing check | `tempo_suspeito()`, `_tempo_de_um_calculo_fixo()`, `_VOLTAS_TEMPO_CHECK`, `_LIMIAR_TEMPO_SUSPEITO_S` | Mede quanto tempo um laço fixo e repetitivo leva, a cada ~2 s junto com `ambiente_suspeito()` (`App._vigiar_sistema`). Uma pausa de depurador no meio do cálculo faz o tempo disparar; só age depois de 2 voltas seguidas acima do limiar (`App._atrasos_tempo_seguidos`), para não reagir a uma máquina só momentaneamente ocupada. |
+| Anti-dump de memória (`VirtualLock`) | `Cofre.dek` (property), `Cofre._ks` (property), `_trancar_na_ram()`, `_destrancar_na_ram()`, `_endereco_bytes()` | A DEK e a `_ks` (chave derivada da senha) são travadas na RAM pelo Windows sempre que seu valor muda, para não serem jogadas ao `pagefile.sys`/hibernação por falta de memória livre enquanto estão em uso. `zerar_objeto()` continua sendo quem sobrescreve com zeros quando elas deixam de ser usadas. |
+| Watchdog em thread separada | `App._watchdog_seguranca()`, `App._parar_watchdog()`, `App._watchdog_resultado`, `WATCHDOG_PERIODO_S`, `WATCHDOG_TRAVADO_S` | Thread à parte do laço do Tkinter, revalidando `ambiente_suspeito()`/`tempo_suspeito()` sozinha a cada 3 s e conferindo se o laço principal (`App._ultimo_tique`) parou de bater por mais de 12 s. Nunca mexe em widgets (não é thread-safe); só grava o motivo, e quem reage é sempre o laço principal, no próximo tique. |
+
+Limite comum a tudo isto, para não repetir internamente: nenhum item acima é à prova de um depurador nativo pausando o PROCESSO inteiro (todas as threads juntas); o ganho real é contra quem desativa as defesas uma de cada vez, ou usa uma ferramenta que suspende só uma thread. Testes: ainda nenhuma bateria automatizada dedicada (lacuna registrada no adendo 28 do modelo de ameaças).
+
+## Segredos cifrados na memória (novidades de 2026-11-30)
+
+Com o cofre aberto, os campos secretos dos itens ficam cifrados na RAM. O resto do programa continua tratando cada item como um dicionário comum. Todos os símbolos estão em `cofre_senhas.py`, perto da classe `Cofre`.
+
+| Símbolo | Para que serve |
+|---|---|
+| `SEGREDOS_EM_RAM_LIGADO` | Liga/desliga (padrão `True`). `False` = tudo em texto na memória, como antes. |
+| `SegredosEmRAM` | `selar()`, `abrir()`, `selar_item()`, `campo()`, `fechar()`. Cifra campo a campo (ChaCha20-Poly1305), amarrado ao item e ao campo. `_cifra()` entrega a cifra só durante o uso. |
+| `_crypt_memoria(buf, proteger)` | Chama `CryptProtectMemory` / `CryptUnprotectMemory` no buffer da chave da sessão (`SegredosEmRAM._buf`). Devolve `False` fora do Windows ou se falhar. |
+| `ItemSelado(dict)` | Item com os campos de `CAMPOS_CIFRADOS_RAM` cifrados. Ler `item["senha"]` devolve o texto; escrever cifra de novo; `repr` mostra `<cifrado>`; `copy()` mantém cifrado; `como_texto()` devolve texto; não aceita pickle. |
+| `ListaSelada(list)` | É o `Cofre.registros`. Todo item que entra (`append`, `insert`, `extend`, `+=`, `[i]=`, `[:]=`) vira `ItemSelado`. |
+| `CAMPOS_SECRETOS` x `CAMPOS_CIFRADOS_RAM` | O primeiro é o que a interface esconde e protege; o segundo é o que fica cifrado na RAM (os mesmos mais `notas`). |
+| `tem_valor(item, campo)` | Diz se o campo está preenchido, sem decifrar. |
+| `_digest_senha(v)` | HMAC da senha, usado por `auditar_cofre()` para achar repetidas sem mapa de senhas em texto. |
+
+Onde entra no `Cofre`: `__init__` (cria a sessão e a `ListaSelada`, apaga o texto original dos segredos), `transacao()` (a cópia profunda mantém tudo cifrado) e `fechar()` (não decifra nada para limpar; fecha a sessão e zera a chave).
+
+**Ao mexer nisto:** quem precisa só de saber se um campo existe usa `tem_valor`. Quem precisa do texto lê `item["campo"]` e solta o valor logo. Não faça `dict(item)` em massa nem guarde várias senhas em texto numa estrutura. Testes: bateria 1 (`1_teste_segredos_ram.py`, `1_teste_item_selado.py`, `1_teste_cofre_segredos_ram.py`). Ainda não rodados no Windows real. Decisões e limites: adendo 29 do `MODELO_DE_AMEACAS.md`.
+
+## Revisão de 2026-12-01
+
+- `_variavel_de_teste()`: único jeito de ler variável que desliga proteção; devolve `None` no `.exe`.
+- Depois de importar o Tkinter: `tk.Tk.readprofile` desligado e `TCLLIBPATH` retirada. Não remover.
+- `_tirar_pastas_inseguras_da_importacao()`: no `.exe`, tira de `sys.path` a pasta do programa e a atual.
+- `_pasta_onefile_extraida()` usa `__file__` ou o PID; não lê variável de ambiente.
+- `_tipo_pe32()`: o molde `ctypes` é criado uma vez só (criar por chamada vazava memória).
+- `_decifrar_dados` e `_json_do_cofre` zeram com `permitir_compartilhado=True` (sem isso a limpeza era recusada).

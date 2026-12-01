@@ -80,13 +80,13 @@ def main():
     pastas = []
     for pasta, esperado in BATERIAS:
         caminho_pasta = os.path.join(TESTES, pasta)
-        arquivos = sorted(glob.glob(os.path.join(caminho_pasta, "teste_*.py"))) if os.path.isdir(caminho_pasta) else []
+        arquivos = sorted(glob.glob(os.path.join(caminho_pasta, "*teste_*.py"))) if os.path.isdir(caminho_pasta) else []
         if pasta == "6_TESTE_ferramentas_dos_testes":
             arquivos = [a for a in arquivos if os.path.basename(a) != "test_pytest.py"]
         elif pasta == "7_TESTE_de_compilacao":
             arquivos = sorted(
                 a for a in glob.glob(os.path.join(caminho_pasta, "*.bat"))
-                if os.path.basename(a) != "RODAR ESTA PASTA - testes de compilacao.bat"
+                if os.path.basename(a) != "7 - RODAR ESTA PASTA - testes de compilacao.bat"
             )
         resultados = esperado if isinstance(esperado, tuple) else (esperado,) if esperado else ()
         presentes = [nome for nome in resultados if os.path.exists(os.path.join(PASTA, nome))]

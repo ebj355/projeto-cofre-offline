@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 
 $raiz = $PSScriptRoot
-$pacotes = Join-Path $raiz 'pacotes'
+$pacotes = Join-Path $raiz 'pacotes_NAO_MEXER'
 $requisitos = Join-Path $raiz 'requirements-test-lock.txt'
 New-Item -ItemType Directory -Path $pacotes -Force | Out-Null
 
@@ -99,7 +99,7 @@ New-Item -ItemType Directory -Path $pacotesGhidra -Force | Out-Null
 $ghidraZip = 'ghidra_12.0.2_PUBLIC_20260129.zip'
 Baixar-Verificado "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.0.2_build/$ghidraZip" (Join-Path $pacotesGhidra $ghidraZip) 'SHA256' 'CF6E9DE0B4D6E4AD2810BB4CD7FDA59DA726A98A454CD140694782AEAF2580E1' 3600 # pragma: allowlist secret
 
-# Node.js portatil e REA (bateria 9). O REA precisa de Node 22.19+ ou 24.11+; fica tudo dentro de pacotes\ (nada e instalado no Windows).
+# Node.js portatil e REA (bateria 9). O REA precisa de Node 22.19+ ou 24.11+; fica tudo dentro de pacotes_NAO_MEXER\ (nada e instalado no Windows).
 $pacotesNode = Join-Path $pacotes 'node'
 New-Item -ItemType Directory -Path $pacotesNode -Force | Out-Null
 $nodeZip = 'node-v24.14.1-win-x64.zip'

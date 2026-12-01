@@ -144,12 +144,12 @@ def main():
     py = sys.executable
     tarefas = []
     if a.so != "gui":
-        for f in sorted(glob.glob(os.path.join(RAIZ_TESTES, "1_TESTE_motor_do_cofre", "teste_*.py"))):
+        for f in sorted(glob.glob(os.path.join(RAIZ_TESTES, "1_TESTE_motor_do_cofre", "1_teste_*.py"))):
             n = os.path.basename(f)
-            if n == "teste_memoria.py" and not sys.platform.startswith("linux"):
+            if n == "1_teste_memoria.py" and not sys.platform.startswith("linux"):
                 continue                                  # lê /proc/<pid>/mem: só existe no Linux
             # o soak (1.000 ciclos) fica fora do modo dev: ele deixa o teste 50x mais lento (de ~13 s para ~11 min)
-            flags = [] if (a.sem_dev or os.name == "nt" or n in ("teste_severo.py", "teste_backup.py", "teste_nucleo_soak_longa_duracao.py")) else ["-X", "dev", "-W", "error"]
+            flags = [] if (a.sem_dev or os.name == "nt" or n in ("1_teste_severo.py", "1_teste_backup.py", "1_teste_nucleo_soak_longa_duracao.py")) else ["-X", "dev", "-W", "error"]
             tarefas.append(("nucleo/" + n, [py] + flags + [f], os.path.dirname(f), 1500))
     if a.so != "nucleo" and not a.rapido:
         pg = python_da_interface()
@@ -157,14 +157,14 @@ def main():
         if xv is None:
             print("AVISO: sem tela e sem xvfb-run: testes de interface pulados.")
         else:
-            # teste_gui_integridade_ao_entrar.py mora de proposito em 8_TESTE_extras_atalho_proprio/ (TC24) e ja
-            # roda por la, sozinho, direto pelo "RODAR ESTA PASTA - testes extras.bat" (o "2 - TESTAR TUDO" chama
+            # 8_teste_gui_integridade_ao_entrar.py mora de proposito em 8_TESTE_extras_atalho_proprio/ (TC24) e ja
+            # roda por la, sozinho, direto pelo "8 - RODAR ESTA PASTA - testes extras.bat" (o "2 - TESTAR TUDO" chama
             # as duas pastas na mesma rodada). Uma copia dele tambem ficou solta aqui na pasta 2: sem esta exclusao,
             # o "Testar Tudo" rodava o MESMO teste duas vezes (uma por pasta), podendo divergir se as duas copias
             # nao estiverem identicas. Apague a copia desta pasta quando puder; esta linha evita o problema mesmo
             # enquanto ela ainda existir aqui.
-            PULAR_DA_BATERIA_GUI = {"teste_gui_integridade_ao_entrar.py"}
-            for f in sorted(glob.glob(os.path.join(RAIZ_TESTES, "2_TESTE_telas_e_botoes", "teste_*.py"))):
+            PULAR_DA_BATERIA_GUI = {"8_teste_gui_integridade_ao_entrar.py"}
+            for f in sorted(glob.glob(os.path.join(RAIZ_TESTES, "2_TESTE_telas_e_botoes", "2_teste_*.py"))):
                 if os.path.basename(f) in PULAR_DA_BATERIA_GUI:
                     continue
                 tarefas.append(("gui/" + os.path.basename(f), xv + [pg] + ([] if (a.sem_dev or os.name == "nt" or "soak" in os.path.basename(f)) else ["-X", "dev"]) + [f], os.path.dirname(f), 900 if ("soak" in os.path.basename(f) or "vazamento_ao_bloquear" in os.path.basename(f)) else (1500 if "temas_trocas" in os.path.basename(f) else 400)))   # Windows/dev e soak: sem modo dev (lento/incompatível) e com mais tempo; temas_trocas faz centenas de trocas de tema (mais de 7 min no Windows): 1500 s; vazamento_ao_bloquear repete o desbloqueio varias vezes: 900 s

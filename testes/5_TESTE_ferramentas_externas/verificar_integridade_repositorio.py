@@ -32,17 +32,17 @@ def main():
     )
     conferir(legado_gitignore.returncode != 0, "_gitignore nao esta versionado")
 
-    for relativo in ("pacotes/LEIA-ME.txt", "pacotes/SHA256.txt"):
+    for relativo in ("pacotes_NAO_MEXER/LEIA-ME.txt", "pacotes_NAO_MEXER/SHA256.txt"):
         checagem = subprocess.run(
             ["git", "check-ignore", "--no-index", "--quiet", "--", relativo],
             cwd=RAIZ, check=False,
         )
         conferir(checagem.returncode == 1, f".gitignore permite versionar {relativo}")
     wheels = subprocess.run(
-        ["git", "check-ignore", "--no-index", "--quiet", "--", "pacotes/exemplo.whl"],
+        ["git", "check-ignore", "--no-index", "--quiet", "--", "pacotes_NAO_MEXER/exemplo.whl"],
         cwd=RAIZ, check=False,
     )
-    conferir(wheels.returncode == 0, ".gitignore continua ignorando wheels em pacotes")
+    conferir(wheels.returncode == 0, ".gitignore continua ignorando wheels em pacotes_NAO_MEXER")
 
     requirements = (RAIZ / "requirements.txt").read_text(encoding="utf-8-sig")
     requirements_test_in = (RAIZ / "requirements-test-direct.in").read_text(encoding="utf-8-sig")
@@ -82,7 +82,7 @@ def main():
     conferir("WerAddExcludedApplication" not in fonte and "WerRemoveExcludedApplication" in fonte,
              "o programa nao cria exclusao WER e remove a entrada legada do Registro")
 
-    wheelhouse = RAIZ / "pacotes"
+    wheelhouse = RAIZ / "pacotes_NAO_MEXER"
     wheels = sorted(wheelhouse.glob("cryptography-50.0.2-*-win_amd64.whl"))
     conferir(len(wheels) == 1, "wheel x64 fixado existe no wheelhouse")
     if len(wheels) == 1 and len(hashes) == 1:

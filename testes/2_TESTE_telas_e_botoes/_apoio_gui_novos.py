@@ -298,8 +298,22 @@ def chamar_e_fechar(app, funcao, esperar=0.6, durante=None):
     # ele nao esta em 'antes' desta chamada ("Editar abre o formulario": titulos=[] logo depois de "Novo item").
     timers = [root.after(ms, lambda: fechar_toplevels_novos(root, antes)) for ms in (base, base + 600, base + 1500, base + 2700)]
     titulos, erro = [], None
+
+    def cancelar_timers():
+        for tid in timers:
+            try:
+                root.after_cancel(tid)
+            except Exception:                  # noqa: BLE001 - janela/raiz ja destruida: nada a cancelar
+                pass
+
     try:
         funcao()
+        # A funcao ja voltou (nao esta presa esperando a janela): cancela os fechamentos ANTES de esperar. O prazo deles
+        # conta desde ANTES de montar o formulario; se montar levasse mais que 0,25 s, eles destruiam a janela durante a
+        # espera abaixo e a lista de titulos vinha vazia mesmo com o formulario abrindo certo.
+        cancelar_timers()
+        # rede de seguranca, agora contada a partir daqui (se algo abrir DURANTE a espera e ficar preso, ainda e liberado)
+        timers.extend(root.after(ms + 3000, lambda: fechar_toplevels_novos(root, antes)) for ms in (base, base + 1500, base + 2700))
         bombear(root, esperar)
         novas = [t for t in toplevels(root) if t not in antes]
         titulos = [t.title() for t in novas]
@@ -308,11 +322,7 @@ def chamar_e_fechar(app, funcao, esperar=0.6, durante=None):
     except Exception as ex:                    # noqa: BLE001 - o teste quer ver QUALQUER falha
         erro = ex
     fechar_toplevels_novos(root, antes)
-    for tid in timers:
-        try:
-            root.after_cancel(tid)
-        except Exception:                      # noqa: BLE001 - janela/raiz ja destruida: nada a cancelar
-            pass
+    cancelar_timers()                          # de novo: cobre o caso de a funcao ter dado erro
     bombear(root, 0.1)
     return titulos, erro
 

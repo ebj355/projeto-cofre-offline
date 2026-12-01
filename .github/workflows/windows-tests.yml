@@ -45,13 +45,13 @@ jobs:
       - name: Prepare the pinned cryptography wheel for integrity checks
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Path pacotes -Force | Out-Null
-          python -m pip download --disable-pip-version-check --only-binary=:all: --no-deps --dest pacotes cryptography==50.0.2
+          New-Item -ItemType Directory -Path pacotes_NAO_MEXER -Force | Out-Null
+          python -m pip download --disable-pip-version-check --only-binary=:all: --no-deps --dest pacotes_NAO_MEXER cryptography==50.0.2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $wheel = Get-ChildItem -LiteralPath pacotes -Filter 'cryptography-50.0.2-*-win_amd64.whl' | Select-Object -First 1
+          $wheel = Get-ChildItem -LiteralPath pacotes_NAO_MEXER -Filter 'cryptography-50.0.2-*-win_amd64.whl' | Select-Object -First 1
           if (-not $wheel) { throw 'The pinned cryptography wheel was not downloaded.' }
           $hash = (Get-FileHash -LiteralPath $wheel.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $($wheel.Name)" | Set-Content -LiteralPath pacotes/SHA256.txt -Encoding ASCII
+          "$hash  $($wheel.Name)" | Set-Content -LiteralPath pacotes_NAO_MEXER/SHA256.txt -Encoding ASCII
       - name: Run core and UI tests
         run: python .\testes\6_TESTE_ferramentas_dos_testes\rodar_todos.py
       - name: Run Windows-native tests

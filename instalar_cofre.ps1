@@ -838,7 +838,7 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
     if (-not $python) {
         $sufixo = 'amd64'
         $shaPython = '5da012101ba2e17113a9a1cd901e9ce1441086f2b7ecb5de06ec94163899a190' # pragma: allowlist secret
-        $instLocal = Join-Path (Join-Path $pasta 'pacotes') "python-3.13.17-$sufixo.exe"
+        $instLocal = Join-Path (Join-Path $pasta 'pacotes_NAO_MEXER') "python-3.13.17-$sufixo.exe"
         if (Test-Path -LiteralPath $instLocal) {
             $shaLocal = (Get-FileHash -LiteralPath $instLocal -Algorithm SHA256).Hash
             $sigLocal = Get-AuthenticodeSignature -LiteralPath $instLocal
@@ -966,11 +966,11 @@ ziglang==0.16.0 --hash=sha256:089a16a4eb5a2f45151993342f8fabad24ff1a0723dc146642
         }
         return $false
     }
-    # Pasta 'pacotes' (ao lado deste instalador): instalação SEM internet. Os arquivos continuam sendo conferidos por hash.
-    $pacotes = Join-Path $pasta 'pacotes'
+    # Pasta 'pacotes_NAO_MEXER' (ao lado deste instalador): instalação SEM internet. Os arquivos continuam sendo conferidos por hash.
+    $pacotes = Join-Path $pasta 'pacotes_NAO_MEXER'
     if ("$env:COFRE_BAIXAR_PACOTES" -eq '1') {
-        # Modo 'baixar pacotes': só baixa (com hash conferido) tudo o que a instalação usa para a pasta 'pacotes' e termina.
-        Info "Baixando os pacotes para a pasta 'pacotes' (depois a instalação funciona SEM internet, neste tipo de computador)..."
+        # Modo 'baixar pacotes': só baixa (com hash conferido) tudo o que a instalação usa para a pasta 'pacotes_NAO_MEXER' e termina.
+        Info "Baixando os pacotes para a pasta 'pacotes_NAO_MEXER' (depois a instalação funciona SEM internet, neste tipo de computador)..."
         New-Item -ItemType Directory -Path $pacotes -Force | Out-Null
         if (-not (Pip-Tentar @('--only-binary=:all:', '-r', $reqBuild) 'as ferramentas de montagem')) { Erro "Falha ao preparar o download."; return }
         foreach ($par in @(@($reqBin, '--only-binary=:all:'), @($reqBuild, '--only-binary=:all:'), @($reqZig, '--only-binary=:all:'), @($reqNuitka, '--no-build-isolation'))) {
@@ -1004,7 +1004,7 @@ ziglang==0.16.0 --hash=sha256:089a16a4eb5a2f45151993342f8fabad24ff1a0723dc146642
     }
     if ($offlineCompleto) {
         $pip += @('--no-index', '--find-links', $pacotes)
-        Info "Modo OFFLINE: todos os pacotes exigidos foram encontrados e conferidos em 'pacotes'."
+        Info "Modo OFFLINE: todos os pacotes exigidos foram encontrados e conferidos em 'pacotes_NAO_MEXER'."
     } elseif (Test-Path -LiteralPath $pacotes) {
         Info "Wheelhouse incompleto para esta arquitetura/Python; continuarei com o indice online."
     }

@@ -16,10 +16,10 @@ echo.
 echo  Cobertura de codigo do Cofre de Senhas - aguarde (pode levar 15-30 minutos)...
 where py >nul 2>nul || (echo  Python nao encontrado. Instale o Python 3.13 e rode de novo. & pause & exit /b 9)
 if not exist "%RAIZ%\requirements-test-lock.txt" (echo  requirements-test-lock.txt nao encontrado na raiz do projeto. & pause & exit /b 9)
-if not exist "%RAIZ%\pacotes\*.whl" (echo  Dependencias offline nao encontradas em pacotes\. Rode primeiro 3 - BAIXAR PACOTES. & pause & exit /b 9)
+if not exist "%RAIZ%\pacotes_NAO_MEXER\*.whl" (echo  Dependencias offline nao encontradas em pacotes_NAO_MEXER\. Rode primeiro 3 - BAIXAR PACOTES. & pause & exit /b 9)
 if exist "%VENV%" rmdir /s /q "%VENV%"
 py -3.13 -m venv "%VENV%" || (echo  Falhou criar o ambiente Python 3.13. & pause & exit /b 9)
-"%VENV%\Scripts\python.exe" -m pip install --no-index --find-links "%RAIZ%\pacotes" --disable-pip-version-check -q -r "%RAIZ%\requirements-test-lock.txt"
+"%VENV%\Scripts\python.exe" -m pip install --no-index --find-links "%RAIZ%\pacotes_NAO_MEXER" --disable-pip-version-check -q -r "%RAIZ%\requirements-test-lock.txt"
 if errorlevel 1 (echo  Falhou instalar as dependencias de cobertura offline. & pause & exit /b 9)
 "%VENV%\Scripts\python.exe" -u -X utf8 "%~dp0cobertura_codigo.py" %*
 set "RC=%ERRORLEVEL%"

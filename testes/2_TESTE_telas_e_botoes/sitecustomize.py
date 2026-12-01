@@ -105,3 +105,34 @@ if os.name == "nt" and os.environ.get("COFRE_GUI_TESTS_BACKGROUND") == "1":
         return result
 
     tk.Misc.focus_force = _focus_without_activation
+
+
+if os.environ.get("COFRE_GUI_TESTS_BACKGROUND") == "1":
+    # As janelas de teste em segundo plano são criadas NÃO ATIVÁVEIS (bloco acima): o Windows nunca dá o foco a
+    # elas, então App._app_sem_foco() responde "outro programa está na frente" o tempo todo. Com o bloqueio fora do
+    # foco em 20 s (BLOQUEIO_SEM_FOCO_S), o cofre se trancava sozinho no meio de quase todo teste de tela (~27 s:
+    # janelas destruídas, cofre = None). Aqui o padrão da CLASSE passa a ser "com foco", só nestes processos de
+    # teste. Os testes que medem o foco de propósito (semfoco, alerta, navegação, resiliência, relógio) trocam o
+    # _app_sem_foco na PRÓPRIA instância, o que continua valendo por cima deste padrão; o cofre real não muda.
+    import importlib.abc
+    import importlib.machinery
+
+    class _CofreComFocoNosTestes(importlib.abc.MetaPathFinder):
+        def find_spec(self, nome, caminho=None, alvo=None):
+            if nome != "cofre_senhas":
+                return None
+            spec = importlib.machinery.PathFinder.find_spec(nome, caminho)
+            if spec is None or spec.loader is None or not hasattr(spec.loader, "exec_module"):
+                return spec
+            executar_original = spec.loader.exec_module
+
+            def exec_module(modulo):
+                executar_original(modulo)
+                app = getattr(modulo, "App", None)
+                if app is not None and hasattr(app, "_app_sem_foco"):
+                    app._app_sem_foco = lambda self: False
+
+            spec.loader.exec_module = exec_module
+            return spec
+
+    sys.meta_path.insert(0, _CofreComFocoNosTestes())

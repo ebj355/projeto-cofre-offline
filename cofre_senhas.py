@@ -63,15 +63,21 @@ import shutil
 import atexit
 import tempfile
 
+import ctypes                     # fora do Windows só o buffer da chave (SegredosEmRAM) usa
 EH_WINDOWS = sys.platform == "win32"
 if EH_WINDOWS:
-    import ctypes
     from ctypes import wintypes
+
+
+def _variavel_de_teste(nome):
+    """Variável de ambiente que só os testes usam. No .exe é sempre ignorada (None): outro programa consegue defini-la
+    sem ser administrador e, com ela, desligaria proteções do cofre."""
+    return None if "__compiled__" in globals() else os.environ.get(nome)
 
 
 def _aviso_fatal(titulo, texto):
     """Mostra um aviso mesmo sem console (pythonw / .exe) e sem Tkinter."""
-    if os.environ.get("COFRE_TESTE_SEM_JANELA_FATAL") == "1":      # só os testes: não prender a bateria esperando um OK
+    if _variavel_de_teste("COFRE_TESTE_SEM_JANELA_FATAL") == "1":    # só os testes: não prender a bateria esperando um OK
         print(f"{titulo}\n{texto}", file=sys.stderr)
         return
     try:
@@ -204,9 +210,8 @@ def _pasta_onefile_extraida():
     outra versão geraria falso alarme)."""
     def boa(d):
         return bool(d) and os.path.isdir(d) and os.path.basename(os.path.normpath(d)).startswith(_PREFIXO_PASTA_ONEFILE)
-    d = os.environ.get("NUITKA_ONEFILE_TEMP_DIR")
-    if boa(d):
-        return os.path.abspath(d)
+    # Só vale a pasta de onde o código REALMENTE roda (ou a achada pelo PID). Não se usa variável de ambiente: o
+    # Nuitka em uso não define nenhuma, e outro programa poderia apontar a conferência para uma pasta falsa.
     try:
         d = os.path.dirname(os.path.abspath(__file__))
     except NameError:
@@ -317,6 +322,21 @@ def conferir_arquivos_extraidos():
 conferir_arquivos_extraidos()
 
 
+def _tirar_pastas_inseguras_da_importacao(caminhos, argv0, pasta_codigo, pasta_atual):
+    """Tira de `caminhos` a pasta do .exe, a pasta atual e "" (que também é a atual): um .py solto ali (pendrive) não
+    pode ser carregado dentro do cofre. A pasta do próprio código (a extraída) nunca é retirada."""
+    def chave(c):
+        return os.path.normcase(os.path.realpath(c or pasta_atual))
+    proibidas = {chave(os.path.dirname(os.path.abspath(argv0))), chave(pasta_atual)}
+    proibidas.discard(chave(pasta_codigo))
+    return [c for c in caminhos if chave(c) not in proibidas]
+
+
+if "__compiled__" in globals():              # só no .exe: as bibliotecas vão embutidas, nada se importa dessas pastas
+    sys.path[:] = _tirar_pastas_inseguras_da_importacao(
+        sys.path, sys.argv[0], os.path.dirname(os.path.abspath(__file__)), os.getcwd())
+
+
 try:
     from argon2.low_level import hash_secret_raw, Type
     from argon2.exceptions import HashingError
@@ -337,6 +357,14 @@ try:
     from tkinter import font as tkfont
 except ImportError:
     tk = None
+
+# SEGURANÇA: ao criar a janela, o Tkinter EXECUTA os arquivos ".Tk.py", ".<programa>.py" (e ".tcl") da pasta HOME ou,
+# no Windows (que não tem HOME), da pasta atual: a do próprio programa/pendrive. Um arquivo solto ali rodaria DENTRO
+# do cofre e leria a senha mestra. O cofre não usa esses perfis, então ficam desligados antes de qualquer janela.
+# TCLLIBPATH (pasta extra de onde o Tcl carrega scripts) é retirada pelo mesmo motivo.
+os.environ.pop("TCLLIBPATH", None)
+if tk is not None:
+    tk.Tk.readprofile = lambda self, baseName, className: None      # type: ignore[method-assign]
 
 if not os.environ.get("PYTHONPYCACHEPREFIX"):
     _raiz_projeto = os.path.dirname(os.path.abspath(__file__))
@@ -473,6 +501,14 @@ class ViolacaoDetectada(Exception):
     pass
 
 
+class AmbienteSuspeito(Exception):
+    """Um depurador (ou ferramenta equivalente) foi detectado DURANTE a abertura/criação do cofre -- não só na
+    tela antes de chamar Cofre.abrir()/Cofre.criar(). Checagem adicional (ver "múltiplos pontos de checagem de
+    depurador" no THREAT_MODEL): quem conseguisse contornar a checagem da tela ainda esbarraria nesta, dentro
+    da própria função que mexe com a senha/chave. Não gasta tentativa nem altera o arquivo."""
+    pass
+
+
 SENHAS_COMUNS = ("senha", "password", "123456", "qwerty", "abcdef", "admin", "brasil",
                  "iloveyou", "letmein", "000000", "111111", "abc123", "teste")
 
@@ -507,23 +543,89 @@ VERSAO_PROGRAMA = "2026.11.22.2"            # versão do programa (mostrada pelo
 COMPILADO = "__compiled__" in globals()        # True no .exe gerado pelo Nuitka
 
 
+# (movido para cá: precisa existir ANTES do primeiro uso, logo abaixo)
+_CHAVE_OFUSCACAO = bytes([75, 167, 30, 146, 108, 211, 88, 241, 41, 142, 115, 192, 21, 171, 61, 102])
+
+
+def _desof(texto_cifrado):
+    """Decifra um texto ofuscado com _CHAVE_OFUSCACAO (ver comentário acima)."""
+    dados = base64.b64decode(texto_cifrado)
+    return bytes(b ^ _CHAVE_OFUSCACAO[i % len(_CHAVE_OFUSCACAO)] for i, b in enumerate(dados)).decode("utf-8")
+
+
+MSG_DEPURADOR_PYTHON = _desof("Hso+9gmjLYNI6hyyNftEEiPIcLIJoCwyiK4er3vCSQk5xnD2A/M30Vn8HKdnylAHZQ==")
+MSG_DEPURADOR_LOCAL = _desof("Hso+9gmjLYNI6hyyNc5OEogGPv4FtDmVRq4SrzXbTwks1X//Df0=")
+MSG_DEPURADOR_REMOTO = _desof("Hso+9gmjLYNI6hyyNc5FEi7VcP1MtiuF6i9TrHzMXAIkh3/9TKMqnk78Eq10hQ==")
+MSG_DEPURADOR_INDEFINIDO = _desof("BWS9/Uy1N5gJ/hyzZmiQEC7LPuQJoTGXQO0SsjXYWEYjZL+yGb54lUz+BrJ0z1IUa8t39Q23N9FI4VOwZ8RaFCrKf7w=")
+
+
 def ambiente_suspeito():
     """Detecta depuradores (ferramentas de engenharia reversa) ligados ao programa."""
     if COMPILADO and sys.gettrace() is not None:
         # (Rodando como .py, IDEs como VS Code/PyCharm usam isso normalmente; não é ataque.)
-        return "Um depurador Python está monitorando o programa."
+        return MSG_DEPURADOR_PYTHON
     if EH_WINDOWS:
         try:
             if ctypes.windll.kernel32.IsDebuggerPresent():
-                return "Um depurador está ligado ao programa."
+                return MSG_DEPURADOR_LOCAL
             presente = wintypes.BOOL(False)
             ctypes.windll.kernel32.CheckRemoteDebuggerPresent(
                 ctypes.windll.kernel32.GetCurrentProcess(), ctypes.byref(presente))
             if presente.value:
-                return "Um depurador externo está ligado ao programa."
+                return MSG_DEPURADOR_REMOTO
         except (AttributeError, OSError, ctypes.ArgumentError):
-            return "Não foi possível verificar se há um depurador ligado ao programa."
+            return MSG_DEPURADOR_INDEFINIDO
     return None
+
+
+# ---- TIMING CHECK (engenharia reversa defensiva) --------------------------------------------------------------
+# IsDebuggerPresent e companhia são checagens "diretas": se o atacante encontrar e neutralizar essa chamada (ou
+# rodar com uma ferramenta que a engana), elas simplesmente não veem nada. O timing check é indireto, e por isso
+# mais difícil de simplesmente desligar: mede quanto tempo um cálculo fixo e repetitivo leva. Rodando normalmente,
+# esse tempo é sempre parecido; parado num ponto de interrupção (breakpoint) ou andando passo a passo dentro de um
+# depurador, o tempo medido dispara, porque o processo ficou pausado NO MEIO do cálculo. É uma heurística (uma
+# máquina lenta ou muito ocupada também atrasa de vez em quando) -- por isso só conta depois de ver o atraso em
+# duas voltas SEGUIDAS do monitor (a cada ~2s), nunca numa medição isolada, e sempre somada às outras checagens.
+_VOLTAS_TEMPO_CHECK = 1_000_000
+_LIMIAR_TEMPO_SUSPEITO_S = 0.5     # ~10x o tempo normal medido em hardware comum; folga de propósito contra CI/VM lentos
+
+
+def _tempo_de_um_calculo_fixo():
+    """Tempo (segundos) de um laço simples e sempre igual. Só serve para comparar com o limiar acima."""
+    t0 = time.perf_counter()
+    x = 0
+    for _ in range(_VOLTAS_TEMPO_CHECK):
+        x = (x + 1) & 0xFFFF
+    return time.perf_counter() - t0
+
+
+def tempo_suspeito():
+    """True se o cálculo fixo demorou muito mais do que o esperado (possível pausa de depurador no meio dele)."""
+    return _tempo_de_um_calculo_fixo() > _LIMIAR_TEMPO_SUSPEITO_S
+
+
+# Segunda checagem de tempo, com mecanismo DIFERENTE da acima (duração absoluta): aqui compara o relógio de
+# parede (tempo real decorrido) com o tempo de CPU que o próprio processo gastou, durante o MESMO cálculo fixo.
+# Rodando normal, os dois andam juntos. Parado num breakpoint, o relógio de parede continua correndo mas o
+# processo não gasta CPU nesse intervalo: a razão entre os dois dispara. Isto tolera melhor uma máquina
+# genuinamente lenta ou ocupada (que gasta CPU de verdade o tempo todo) do que a checagem de duração absoluta,
+# porque o que importa aqui não é "quanto tempo levou", e sim "quanto desse tempo foi gasto rodando de fato".
+_LIMIAR_RAZAO_TEMPO_SUSPEITA = 5.0   # relógio de parede 5x o tempo de CPU: folga de propósito contra VM/CI lentos
+
+
+def _tempo_suspeito_relogio_vs_cpu():
+    """True se o relógio de parede avançou muito mais do que o tempo de CPU gasto no mesmo cálculo fixo
+    (possível pausa de depurador, sem gastar CPU, no meio da conta)."""
+    t0 = time.perf_counter()
+    c0 = time.process_time()
+    x = 0
+    for _ in range(_VOLTAS_TEMPO_CHECK):
+        x = (x + 1) & 0xFFFF
+    dt = time.perf_counter() - t0
+    dc = time.process_time() - c0
+    if dc <= 0:
+        return dt > _LIMIAR_TEMPO_SUSPEITO_S   # relógio de CPU sem resolução suficiente (raro): cai na checagem antiga
+    return (dt / dc) > _LIMIAR_RAZAO_TEMPO_SUSPEITA
 
 
 def sessao_remota():
@@ -547,29 +649,42 @@ _SDDL_NORMAL = "D:P(A;;GA;;;SY)(A;;GA;;;OW)(A;;0x101001;;;WD)"
 BLINDAGEM = []                       # o que foi aplicado (para mostrar na tela)
 _trava_dacl = threading.Lock()
 
-FERRAMENTAS_ESPIAS = {
-    # depuradores e desmontadores
-    "x64dbg.exe", "x32dbg.exe", "x96dbg.exe", "ollydbg.exe", "windbg.exe", "windbgx.exe",
-    "dbgx.shell.exe", "cdb.exe", "ntsd.exe", "kd.exe", "immunitydebugger.exe", "ida.exe",
-    "ida64.exe", "idaq.exe", "idaq64.exe", "radare2.exe", "r2.exe", "binaryninja.exe",
-    "dnspy.exe", "dnspy-x86.exe", "ghidrarun.exe",
-    # leitores/editores de memória, injetores e copiadores de memória
-    "cheatengine.exe", "cheatengine-x86_64.exe", "cheatengine-i386.exe",
-    "cheatengine-x86_64-sse4-avx2.exe", "processhacker.exe", "systeminformer.exe",
-    "reclass.exe", "reclass.net.exe", "reclassex64.exe", "scylla.exe", "scylla_x64.exe",
-    "scylla_x86.exe", "pe-sieve32.exe", "pe-sieve64.exe", "hollows_hunter32.exe",
-    "hollows_hunter64.exe", "extremeinjector.exe", "apimonitor-x64.exe", "apimonitor-x86.exe",
-    "frida.exe", "frida-server.exe", "procdump.exe", "procdump64.exe", "procdump64a.exe",
-    "dumpit.exe", "magnetramcapture.exe", "ramcapture.exe", "ramcapture64.exe",
-    "ftk imager.exe", "memoryze.exe",
-}
-PREFIXOS_ESPIOES = ("winpmem",)
-ACESSO_REMOTO = {
-    "teamviewer.exe", "anydesk.exe", "rustdesk.exe", "aa_v3.exe", "ammyy_admin.exe",
-    "rutserv.exe", "rfusclient.exe", "tvnserver.exe", "winvnc.exe", "vncserver.exe",
-    "screenconnect.windowsclient.exe", "supremo.exe", "srserver.exe", "remoting_host.exe",
-    "quickassist.exe", "remotepcservice.exe", "dwrcs.exe", "netsupport.exe", "client32.exe",
-}
+# ---- OFUSCAÇÃO DE STRINGS SENSÍVEIS (engenharia reversa defensiva) --------------------------------------------
+# Nenhum destes textos é segredo (são nomes de programas públicos e mensagens de erro); o problema é outro: uma
+# ferramenta como o Ghidra lista, de graça, todo texto legível dentro do .exe ("strings"). Se a lista de
+# depuradores/dumpers que o cofre procura estivesse em texto puro, quem for burlar a detecção já sairia sabendo
+# exatamente quais nomes evitar ou disfarçar -- um mapa pronto do que o programa confere. Aqui o texto fica
+# cifrado (XOR simples + base64) e só vira string de verdade na hora de usar, em memória. Isto NÃO é criptografia
+# de segurança (a chave está ao lado, no próprio arquivo) -- é só para não aparecer pronto numa varredura estática
+# de texto. Contra quem lê o programa rodando num depurador, não protege (ver item "timing checks"/"watchdog").
+
+
+_FERRAMENTAS_ESPIAS_OFUSC = (
+    "M5Eq9g60dpRR63m4JplZBCyJe+oJ2SDIH+oRpzvORQNByHL+Fbc6lgfrC6Uf3FQIL8V5vAmrPfte5x2kd8xFSC7fe5gI"
+    "sT+JB/0bpXnHEwMzwhTxCLF2lFHrea5h2FlILt97mAe3dpRR63mpeMZICCLTZ/YJsS2WTusB7nDTWGwiw3+8Cas9+0Dq"
+    "EvYhhVgeLq139g2idpRR63mpccpMUH+Je+oJ2SqQTe8BpSeFWB4urWygQrYglCPsGq502UQIIsl080K2IJQj6h2zZdIT"
+    "AzPCFPYCoCiIBPZL9jvORQNBwHb7CKE5g1zgXaVtzjcFI8J/5gm9P5hH612lbc43BSPCf+YJvT+YR+teuC2dYlB/iXvq"
+    "Cdk7mUzvB6V7zFQILop3oVTldpRR63mjfc5cEi7JefsCtnWJEbgs9iGGThUukzPzGqtq30z2Fspl2VIFLtRt+g2wM5Rb"
+    "oBa4cKFOHzjTe/8FvT6eW+MWsjvORQNB1XvxALIrggfrC6Uf2VgFJ8Zt4UK9PYUH6wulH9lYBSfGbeEJq27FB+sLpR/Y"
+    "Xh8ny3+8Cas9+1rtCqx5ymIefZMw9xS2UoJK9x+sdPRFXn2Je+oJ2SiUBP0apWPODlRlwmb3ZqM93FrnFrZwnQlILt97"
+    "mAS8NJ1G+QCffd5TEi7VLaBCtiCUI+YcrHnEShUUz2v8GLYqxx2gFrhwoVgeP9V7/wm6NptM7QevZ4VYHi6tf+IFvjef"
+    "QPocsjjTC1Jlwmb3ZrIomEThHalhxE9LM58ovAmrPftP/BqkdIVYHi6teOAFtzncWusBtnDZEwMzwhTiHrw7lVzjA+5w"
+    "01hsO9Vx8QimNYEful2lbc43FjnIffYZvijHHe9dpW3ONwI+ym77GP09iUyEHqFyxVgSOcZz8Q2jLIRb612lbc43FCrK"
+    "ffMcpy2DTKAWuHChTwcmxH/iGKYqlB+6XaVtzjcAP8w++wGyP5RboBa4cKFQAybIbOsWtnaUUes="
+)
+_PREFIXOS_ESPIOES_OFUSC = (
+    "PM5w4gG2NQ=="
+)
+_ACESSO_REMOTO_OFUSC = (
+    "P8J//xq6PYZM/F2lbc43ByXeevcfuHaUUet5smDYSQIu1HW8Cas9+0jvLLYmhVgeLq1//wGqIa5I6h6pe4VYHi6tbOcY"
+    "oD2DX6AWuHChTwA+1H3+BbY2hQfrC6Uf30sIOMJs5AmhdpRR63m3fMVLCCiJe+oJ2S6fSv0WsmPOT0gu33uYH7AqlEzg"
+    "EK97xVgFP4lp+wK3N4Za7R+pcMVJSC7fe5gfpiiDTOMc7nDTWGw41W33HqU9gwfrC6Uf2VgLJNN3/AuMMJ5a+l2lbc43"
+    "Fz7OffkNoCuYWvpdpW3ONxQuynHmCaM7gkz8Bal2zhMDM8IU9huhO4IH6wulH8VYEjjSbuIDoSzfTPYWynbHVAMl0y2g"
+    "QrYglA=="
+)
+FERRAMENTAS_ESPIAS = frozenset(_desof(_FERRAMENTAS_ESPIAS_OFUSC).split("\n"))
+PREFIXOS_ESPIOES = tuple(_desof(_PREFIXOS_ESPIOES_OFUSC).split("\n"))
+ACESSO_REMOTO = frozenset(_desof(_ACESSO_REMOTO_OFUSC).split("\n"))
 
 
 def _api():
@@ -687,12 +802,10 @@ def blindar_processo():
     return BLINDAGEM
 
 
-def processos_abertos():
-    """Nomes (minúsculos) dos programas em execução."""
-    nomes = set()
-    if not EH_WINDOWS:
-        return nomes
-
+@functools.cache
+def _tipo_pe32():
+    """Estrutura PROCESSENTRY32W do Windows (um processo da lista), criada UMA única vez. Não declare a classe dentro de
+    quem a usa: o ctypes guarda para sempre o ponteiro de cada tipo novo e a memória crescia a cada lista de processos."""
     class _PE32(ctypes.Structure):
         """Estrutura PROCESSENTRY32W do Windows (um processo da lista)."""
         _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
@@ -700,6 +813,16 @@ def processos_abertos():
                     ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
                     ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long),
                     ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
+    return _PE32
+
+
+def processos_abertos():
+    """Nomes (minúsculos) dos programas em execução."""
+    nomes = set()
+    if not EH_WINDOWS:
+        return nomes
+
+    _PE32 = _tipo_pe32()
     try:
         k = ctypes.WinDLL("kernel32", use_last_error=True)
         k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
@@ -724,6 +847,84 @@ def processos_abertos():
     except (AttributeError, OSError, ctypes.ArgumentError, TypeError) as ex:
         raise OSError("Não foi possível verificar os processos abertos.") from ex
     return nomes
+
+
+def _nome_do_processo(pid):
+    """Nome (minúsculo) do processo com este PID, ou None se não existir/achar. Mesma estrutura do Windows
+    usada em processos_abertos(), mas para de varrer assim que acha o PID (não precisa da lista inteira)."""
+    if not EH_WINDOWS:
+        return None
+
+    _PE32 = _tipo_pe32()
+    try:
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        k.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PE32)]
+        k.Process32FirstW.restype = wintypes.BOOL
+        k.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PE32)]
+        k.Process32NextW.restype = wintypes.BOOL
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        h = k.CreateToolhelp32Snapshot(0x2, 0)                 # TH32CS_SNAPPROCESS
+        if not h or h == ctypes.c_void_p(-1).value:
+            return None
+        try:
+            pe = _PE32()
+            pe.dwSize = ctypes.sizeof(_PE32)
+            ok = k.Process32FirstW(h, ctypes.byref(pe))
+            while ok:
+                if pe.th32ProcessID == pid:
+                    return pe.szExeFile.lower()
+                ok = k.Process32NextW(h, ctypes.byref(pe))
+        finally:
+            k.CloseHandle(h)
+    except (AttributeError, OSError, ctypes.ArgumentError, TypeError):
+        return None
+    return None
+
+
+def processo_pai_suspeito():
+    """Nome do processo PAI (quem lançou este), se ele próprio for uma ferramenta de depuração/engenharia
+    reversa (mesma lista de ferramentas_espias) -- sinal de que o cofre foi LANÇADO por ela, não só aberto ao
+    lado. Checagem separada de ambiente_suspeito() (API do Windows) e de ferramentas_espias() (lista de
+    processos abertos): aqui o alvo é quem é o pai, não quem mais está rodando.
+    Só faz sentido no executável compilado: no .py de desenvolvimento o pai é o IDE/terminal normalmente (ver
+    comentário em ambiente_suspeito())."""
+    if not (COMPILADO and EH_WINDOWS):
+        return None
+    try:
+        ppid = os.getppid()
+    except OSError:
+        return None
+    nome = _nome_do_processo(ppid)
+    if nome and (nome in FERRAMENTAS_ESPIAS or nome.startswith(PREFIXOS_ESPIOES)):
+        return nome
+    return None
+
+
+# ---- AMBIENTE DE ANÁLISE CONHECIDO (sandbox/VM de engenharia reversa) ------------------------------------------
+# Mesma ideia da ofuscação de ferramentas_espias acima: os nomes não são segredo, só não ficam prontos numa
+# varredura de texto do .exe. Aqui a lista é de "guest tools" (programas que só existem DENTRO de uma VM,
+# instalados pelo próprio hypervisor) e de agentes de sandboxes automatizadas de análise -- não é "rodar numa
+# VM" de forma genérica (isso sozinho tem falso positivo real: nuvem, Hyper-V de trabalho, PC virtual do
+# Windows 365 são usos legítimos comuns). O alvo aqui é mais estreito: programas que só aparecem numa máquina
+# preparada para RODAR e OBSERVAR este programa, não numa VM usada como PC do dia a dia.
+_GUEST_TOOLS_ANALISE_OFUSC = (
+    "PcVx6h+2KodA7RbucNNYbD3FceoYoTmIB+sLpR/dUBIkyHLhCP09iUyEBa1iyk8DP9V/60K2IJQj+B63dNlYEzjCbLwJqz37"
+    "Wfwfn2HEUgo4iXvqCdkog0XREKM7zkUDQdZ7/xn+P5AH6wulH9NYCDjCbOQFsD3fTPYWymbKUwIpyGb7Cbc7nkTiErV7yFVI"
+    "Lt97mB+yNpVL4QupcNlNBTjUMPcUtlKCS+cWs2PIEwMzwhT4A7Y6nlH9FrJjzk9ILt97mAa8PZNG9hCve99PCSeJe+oJ"
+)
+GUEST_TOOLS_ANALISE = frozenset(_desof(_GUEST_TOOLS_ANALISE_OFUSC).split("\n"))
+
+
+def ambiente_analise_suspeito():
+    """True (com nome) se um processo de ferramenta de VM/sandbox de análise (não de VM genérica) estiver
+    aberto. Checagem separada das outras: olha só para esses nomes específicos, nunca para "é uma VM" sozinho."""
+    try:
+        nomes = processos_abertos()
+    except OSError:
+        return None
+    return next((n for n in nomes if n in GUEST_TOOLS_ANALISE), None)
 
 
 def ferramentas_espias(nomes=None):
@@ -806,11 +1007,14 @@ def exigir_memoria(m_kib):
 def derivar_chave(senha, sal, t, m, p):
     """Deriva a chave a partir da senha com Argon2id (custo t, memória m, paralelismo p)."""
     exigir_memoria(m)
+    senha_b = senha.encode("utf-8")      # cópia em bytes: apagada abaixo (zerar_objeto), mesmo com acentos
     try:
-        return hash_secret_raw(secret=senha.encode("utf-8"), salt=sal, time_cost=t,
+        return hash_secret_raw(secret=senha_b, salt=sal, time_cost=t,
                                memory_cost=m, parallelism=p, hash_len=32, type=Type.ID)
     except HashingError as ex:           # sem memória livre para o Argon2 (ex.: blindagem Máxima = 1 GiB)
         raise MemoryError(str(ex)) from ex
+    finally:
+        zerar_objeto(senha_b)
 
 
 def kek_da_chave(chave_bytes, sal):
@@ -1263,7 +1467,9 @@ def zerar_objeto(o, permitir_compartilhado=False):
     também não toca em objetos compartilhados. `permitir_compartilhado` é reservado à limpeza de segredos ao fechar
     o cofre: os aliases passam a ver zeros."""
     try:
-        if sys.implementation.name != "cpython" or sys.flags.dev_mode or "debug" in os.environ.get("PYTHONMALLOC", "").lower():
+        modo_depuracao = "__compiled__" not in globals() and (        # no .exe, variável do Windows não manda: apaga sempre
+            sys.flags.dev_mode or "debug" in os.environ.get("PYTHONMALLOC", "").lower())
+        if sys.implementation.name != "cpython" or modo_depuracao:
             return False
         t = type(o)
         if t is bytes:
@@ -1285,6 +1491,44 @@ def zerar_objeto(o, permitir_compartilhado=False):
         return True
     except Exception:
         return False
+
+
+# ---- ANTI-DUMP DE MEMÓRIA (engenharia reversa defensiva) -------------------------------------------------------
+# zerar_objeto() já sobrescreve a chave com zeros assim que ela deixa de ser usada. Isto aqui ataca um problema
+# diferente: ENQUANTO a chave está em uso (cofre aberto), o Windows pode decidir jogar aquela página de memória
+# para o arquivo de paginação (pagefile.sys) ou para o arquivo de hibernação, por falta de RAM livre -- e nesse
+# caso a chave fica gravada em DISCO, fora do controle do programa, podendo sobreviver bem depois do processo
+# ter terminado. VirtualLock pede ao Windows para manter aquela página só na RAM (sem garantia: o processo tem
+# uma cota de páginas que pode travar, e pedir além da cota falha -- tratado como best-effort, em silêncio).
+def _endereco_bytes(b):
+    """Endereço de início dos bytes de um `bytes` em CPython (mesmo truque usado em zerar_objeto)."""
+    return id(b) + sys.getsizeof(b) - len(b) - 1
+
+
+def _trancar_na_ram(buf):
+    """Tenta impedir que a página de memória de `buf` (um `bytes`) seja paginada para o disco. Só Windows;
+    best-effort. Devolve o que _destrancar_na_ram precisa para desfazer, ou None se não travou nada."""
+    if not EH_WINDOWS or type(buf) is not bytes or not buf:
+        return None
+    try:
+        endereco = ctypes.c_void_p(_endereco_bytes(buf))
+        tamanho = ctypes.c_size_t(len(buf))
+        if ctypes.windll.kernel32.VirtualLock(endereco, tamanho):
+            return (endereco, tamanho)
+    except (AttributeError, OSError, ctypes.ArgumentError):
+        pass
+    return None
+
+
+def _destrancar_na_ram(travado):
+    """Desfaz o travamento de _trancar_na_ram (não apaga nada: só libera a página para o Windows paginar de novo
+    se precisar). Seguro chamar com None (nada a desfazer)."""
+    if not travado:
+        return
+    try:
+        ctypes.windll.kernel32.VirtualUnlock(*travado)
+    except (AttributeError, OSError, ctypes.ArgumentError):
+        pass
 
 
 def varrer_memoria_livre(blocos_por_tamanho=6000):
@@ -1752,6 +1996,9 @@ MAX_SENHA = 1024                      # maior senha mestra aceita (caracteres): 
 MAX_AVALIAR = 256                     # a estimativa de força olha no máximo estes caracteres (evita custo enorme em textos gigantes)
 GC_PERIODICO_S = 120                  # coleta de lixo do Python a cada tanto tempo com o cofre aberto (junto da varredura de RAM)
 BLOQUEIO_SEM_FOCO_S = 20            # fora do programa por tanto tempo (s): bloqueia e apaga as chaves da RAM
+OCUPADO_PAUSA_FOCO_S = 90           # durante uma operação em andamento (ex.: tocar a chave FIDO) o relógio do foco para, no máximo por tanto tempo (s)
+WATCHDOG_PERIODO_S = 3               # de quanto em quanto tempo a thread À PARTE confere tudo de novo
+WATCHDOG_TRAVADO_S = 12              # laço principal (Tkinter) sem bater há mais tempo que isto = thread principal pausada
 GERACOES_COPIA = 5                 # .bak1 (mais nova) até .bak5 (mais antiga)
 
 
@@ -2046,8 +2293,8 @@ def _json_do_cofre(registros, meta):
             pos += len(x)
         return dados
     finally:
-        for x in sensiveis:
-            zerar_objeto(x)
+        for x in sensiveis:       # cópias criadas aqui; a lista e o laço contam como donos (ver _decifrar_dados)
+            zerar_objeto(x, permitir_compartilhado=True)
 
 
 def _sanear_itens(itens):
@@ -2118,8 +2365,10 @@ def _decifrar_dados(chave, h, bruto):
         try:
             conteudo = json.loads(decodificado)
         finally:                      # apaga (melhor esforço) as cópias do texto em claro que não vão mais ser usadas
+            # permitir_compartilhado: o próprio laço (tupla + variável) já conta como "mais um dono"; sem isto a
+            # zerar_objeto recusava e o cofre INTEIRO ficava em claro na memória. São cópias só desta função.
             for _o in (decodificado, limpo, texto, interno):
-                zerar_objeto(_o)
+                zerar_objeto(_o, permitir_compartilhado=True)
     finally:
         # as subchaves por operação (deriváveis de novo a partir da DEK) também não deveriam sobreviver na RAM
         # além do necessário — mesmo tratamento que o resto dos segredos desta função.
@@ -2575,6 +2824,13 @@ def limpar_cache_auditoria():
     _CACHE_FORCA.clear()
 
 
+def _digest_senha(v):
+    """HMAC-SHA256 da senha com a chave aleatória desta execução (a mesma do cache de força): serve só para
+    saber se duas senhas são iguais, sem guardar a senha em texto num mapa."""
+    import hmac
+    return hmac.new(_CHAVE_CACHE_FORCA, v.encode("utf-8", "surrogatepass"), hashlib.sha256).digest()
+
+
 def auditar_cofre(registros):
     """Verifica todas as senhas do cofre. Retorna lista de (item, campo, problema, recomendação, gravidade)."""
     achados = []
@@ -2584,29 +2840,30 @@ def auditar_cofre(registros):
         for campo in ("senha", "senha_extra"):
             v = r.get(campo, "")
             if v:
-                usos.setdefault(v, []).append((r, campo))
+                usos.setdefault(_digest_senha(v), []).append((r, campo))   # agrupa por HMAC: sem mapa de senhas em texto
     for r in registros:
         for campo in ("senha", "senha_extra"):
             v = r.get(campo, "")
             if not v:
                 continue
-            grupo = usos[v]
-            if v not in multi:
-                multi[v] = len({id(x[0]) for x in grupo}) > 1
-            if multi[v]:                   # repetida (sem varrer o grupo inteiro a cada item: evita custo quadrático)
-                chave_g = (v, r.get("servico", "?"))
+            dv = _digest_senha(v)
+            grupo = usos[dv]
+            if dv not in multi:
+                multi[dv] = len({id(x[0]) for x in grupo}) > 1
+            if multi[dv]:                   # repetida (sem varrer o grupo inteiro a cada item: evita custo quadrático)
+                chave_g = (dv, r.get("servico", "?"))
                 if chave_g not in nomes_cache:
-                    cont = contagem.get(v)
+                    cont = contagem.get(dv)
                     if cont is None:
-                        cont = contagem[v] = {}
+                        cont = contagem[dv] = {}
                         for x in grupo:
                             n_ = x[0].get("servico", "?")
                             cont[n_] = cont.get(n_, 0) + 1
                     proprio = r.get("servico", "?")
-                    if v not in ordenados:
-                        ordenados[v] = sorted(cont)
+                    if dv not in ordenados:
+                        ordenados[dv] = sorted(cont)
                     saida, tam = [], 0
-                    for n_ in ordenados[v]:          # só os primeiros nomes (a mensagem corta em 80 caracteres)
+                    for n_ in ordenados[dv]:          # só os primeiros nomes (a mensagem corta em 80 caracteres)
                         if n_ == proprio and cont[n_] == 1:
                             continue
                         saida.append(n_)
@@ -2967,7 +3224,7 @@ def ocultacao_ativa():
     (rodando o .py solto, a pasta é de desenvolvimento e nada é escondido). COFRE_OCULTAR=1 força (testes)."""
     if os.environ.get("COFRE_OCULTAR") == "1":
         return True
-    if os.environ.get("COFRE_OCULTAR") == "0":
+    if _variavel_de_teste("COFRE_OCULTAR") == "0":
         return False
     return EH_WINDOWS and ("__compiled__" in globals() or bool(getattr(sys, "frozen", False)))
 
@@ -3473,6 +3730,303 @@ def limpar_clipboard_windows():
 _TRAVA_SALVAR = threading.RLock()
 
 
+_CRYPT32_MEM = None
+
+
+def _crypt_memoria(buf, proteger):
+    """CryptProtectMemory / CryptUnprotectMemory (escopo: este processo) sobre um buffer ctypes cujo tamanho é
+    múltiplo de 16. Cifra/decifra NO LUGAR com uma chave que o Windows guarda fora do processo: uma cópia da
+    memória, o arquivo de paginação ou a hibernação só levam o conteúdo cifrado. True se funcionou; False se não
+    é Windows ou a chamada falhou (quem chama então segue sem essa camada)."""
+    global _CRYPT32_MEM
+    if not EH_WINDOWS or len(buf) % 16:
+        return False
+    try:
+        if _CRYPT32_MEM is None:
+            dll = ctypes.WinDLL("crypt32", use_last_error=True)
+            for nome in ("CryptProtectMemory", "CryptUnprotectMemory"):
+                f = getattr(dll, nome)
+                f.argtypes = (ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32)
+                f.restype = ctypes.c_int
+            _CRYPT32_MEM = dll
+        f = _CRYPT32_MEM.CryptProtectMemory if proteger else _CRYPT32_MEM.CryptUnprotectMemory
+        return bool(f(ctypes.addressof(buf), len(buf), 0))        # 0 = CRYPTPROTECTMEMORY_SAME_PROCESS
+    except (AttributeError, OSError, ctypes.ArgumentError):
+        return False
+
+
+class SegredosEmRAM:
+    """Guarda os campos SECRETOS dos itens (CAMPOS_SECRETOS) CIFRADOS na memória, com uma chave aleatória só desta
+    sessão (ChaCha20-Poly1305). A senha só vira texto na hora de usar (`campo`) e o chamador deve soltá-la logo.
+    Cada valor é amarrado ao id do item e ao nome do campo (contexto): trocar blobs de lugar é detectado.
+    LIMITES (melhor esforço, como o resto): a chave da sessão fica no Windows protegida com CryptProtectMemory (etapa 4) e só
+    aparece em claro, por instantes, dentro de um bytearray que é zerado logo em seguida; o `str` devolvido por `campo` é imutável e pode deixar cópia; quem injeta
+    código dentro do processo ainda vê a senha no instante do uso. Ligada ao Cofre pela chave SEGREDOS_EM_RAM_LIGADO."""
+
+    def __init__(self):
+        self._trava = threading.RLock()
+        self._aberto = True
+        self._aead = None
+        self._buf = (ctypes.c_char * 32)()          # a chave da sessão, protegida com CryptProtectMemory
+        self._protegida = False
+        chave = bytearray(secrets.token_bytes(32))
+        try:
+            ctypes.memmove(self._buf, (ctypes.c_char * 32).from_buffer(chave), 32)
+            if _crypt_memoria(self._buf, True):
+                self._protegida = True              # só o buffer protegido guarda a chave
+            else:                                   # sem CryptProtectMemory (não é Windows ou falhou): como antes
+                ctypes.memset(self._buf, 0, 32)
+                self._aead = ChaCha20Poly1305(bytes(chave))
+        finally:
+            _zerar(chave)
+
+    @staticmethod
+    def _contexto(item_id, campo):
+        return f"{item_id}|{campo}".encode("utf-8")
+
+    @contextlib.contextmanager
+    def _cifra(self):
+        """Entrega o objeto de cifra SÓ durante o uso. Com a chave protegida: desprotege o buffer, copia a chave
+        para um bytearray, protege o buffer de novo NA HORA, monta a cifra e zera a cópia. Fora desse instante a
+        chave nunca fica em claro no buffer."""
+        with self._trava:
+            if not self._aberto:
+                raise RuntimeError("os segredos em memória já foram fechados")
+            if not self._protegida:
+                if self._aead is None:
+                    raise RuntimeError("os segredos em memória já foram fechados")
+                yield self._aead
+                return
+            chave = bytearray(32)
+            if not _crypt_memoria(self._buf, False):
+                raise RuntimeError("não foi possível liberar a chave protegida da memória")
+            try:
+                ctypes.memmove((ctypes.c_char * 32).from_buffer(chave), self._buf, 32)
+            finally:
+                if not _crypt_memoria(self._buf, True):         # volta a proteger antes de qualquer outra coisa
+                    ctypes.memset(self._buf, 0, 32)
+                    self._aberto = False
+                    _zerar(chave)
+                    raise RuntimeError("não foi possível proteger a chave na memória; sessão encerrada")
+            try:
+                cifra = ChaCha20Poly1305(bytes(chave))
+            finally:
+                _zerar(chave)
+            try:
+                yield cifra
+            finally:
+                del cifra
+
+    def selar(self, texto, item_id, campo):
+        """str -> bytes cifrados (nonce + texto cifrado). Texto vazio continua vazio (b'')."""
+        if not texto:
+            return b""
+        dados = texto.encode("utf-8")
+        try:
+            nonce = secrets.token_bytes(12)
+            with self._cifra() as cifra:
+                return nonce + cifra.encrypt(nonce, dados, self._contexto(item_id, campo))
+        finally:
+            zerar_objeto(dados)
+
+    def abrir(self, blob, item_id, campo):
+        """bytes cifrados -> str. Levanta ValueError se foi adulterado ou é de outro item/campo."""
+        if not blob:
+            return ""
+        try:
+            with self._cifra() as cifra:
+                claro = cifra.decrypt(blob[:12], blob[12:], self._contexto(item_id, campo))
+        except InvalidTag as ex:
+            raise ValueError("segredo em memória inválido ou trocado de lugar") from ex
+        try:
+            return claro.decode("utf-8")
+        finally:
+            zerar_objeto(claro)
+
+    def selar_item(self, item):
+        """Cópia do item com cada campo secreto trocado pelo valor cifrado; os demais campos ficam como estão."""
+        novo = dict(item)
+        for nome in CAMPOS_CIFRADOS_RAM:
+            v = novo.get(nome)
+            if isinstance(v, str):
+                novo[nome] = self.selar(v, item.get("id", ""), nome)
+        return novo
+
+    def campo(self, item_selado, nome):
+        """Texto de UM campo secreto de um item selado (decifra só esse)."""
+        v = item_selado.get(nome, "")
+        return self.abrir(v, item_selado.get("id", ""), nome) if isinstance(v, bytes) else (v or "")
+
+    def fechar(self):
+        """Esquece a chave: depois disso nada mais abre. Pode ser chamado várias vezes."""
+        with self._trava:
+            self._aberto = False
+            self._aead = None
+            self._protegida = False
+            ctypes.memset(self._buf, 0, 32)
+
+
+class ItemSelado(dict):
+    """Um item (conta) que guarda os CAMPOS_SECRETOS CIFRADOS na memória (via SegredosEmRAM) e, ao LER um deles
+    (`item["senha"]`, `.get`, `.items()`, `dict(item)`, json), devolve o texto na hora. Assim o resto do programa
+    continua tratando o item como um dicionário comum, mas o que fica parado na RAM é o valor cifrado. Escrever
+    (`item["senha"] = "x"`) cifra de novo. Os blobs são amarrados a um código próprio do item (não ao `id`), então
+    trocar o `id` não quebra nada. É usado pelo `Cofre` (via ListaSelada) quando SEGREDOS_EM_RAM_LIGADO é True."""
+    __slots__ = ("_seg", "_ctx")
+
+    def __init__(self, seg, dados=None, _ctx=None):
+        super().__init__()
+        self._seg = seg
+        self._ctx = _ctx or secrets.token_hex(8)
+        if dados:
+            for k, v in (dados.items() if isinstance(dados, dict) else dict(dados).items()):
+                self[k] = v
+
+    def __setitem__(self, chave, valor):
+        if chave in CAMPOS_CIFRADOS_RAM and isinstance(valor, str):
+            valor = self._seg.selar(valor, self._ctx, chave)
+        dict.__setitem__(self, chave, valor)
+
+    def __getitem__(self, chave):
+        valor = dict.__getitem__(self, chave)
+        if isinstance(valor, bytes) and chave in CAMPOS_CIFRADOS_RAM:
+            return self._seg.abrir(valor, self._ctx, chave)
+        return valor
+
+    def __iter__(self):                 # sem isto o dict(item) e o {**item} pulariam o __getitem__ e levariam o cifrado
+        return dict.__iter__(self)
+
+    def get(self, chave, padrao=None):
+        try:
+            return self[chave]
+        except KeyError:
+            return padrao
+
+    def items(self):
+        return [(k, self[k]) for k in dict.keys(self)]
+
+    def values(self):
+        return [self[k] for k in dict.keys(self)]
+
+    def pop(self, chave, *padrao):
+        if chave in self:
+            valor = self[chave]
+            dict.__delitem__(self, chave)
+            return valor
+        if padrao:
+            return padrao[0]
+        raise KeyError(chave)
+
+    def popitem(self):
+        chave = next(reversed(list(dict.keys(self))), None)
+        if chave is None:
+            raise KeyError("popitem(): dicionário vazio")
+        return chave, self.pop(chave)
+
+    def setdefault(self, chave, padrao=None):
+        if chave not in self:
+            self[chave] = padrao
+        return self[chave]
+
+    def update(self, *args, **kw):
+        for k, v in dict(*args, **kw).items():
+            self[k] = v
+
+    def copy(self):
+        novo = ItemSelado(self._seg, None, self._ctx)
+        for k in dict.keys(self):
+            dict.__setitem__(novo, k, dict.__getitem__(self, k))     # copia o valor cifrado como está
+        return novo
+
+    __copy__ = copy
+
+    def __deepcopy__(self, memo):
+        return self.copy()              # bytes são imutáveis; a sessão de cifra é compartilhada de propósito
+
+    def __eq__(self, outro):
+        if not isinstance(outro, dict):
+            return NotImplemented
+        return dict(self.items()) == dict(outro.items() if isinstance(outro, ItemSelado) else outro)
+
+    def __ne__(self, outro):
+        r = self.__eq__(outro)
+        return r if r is NotImplemented else not r
+
+    __hash__ = None
+
+    def __repr__(self):                 # nunca mostra segredo (logs, mensagens de erro)
+        return "ItemSelado({" + ", ".join(
+            f"{k!r}: " + ("<cifrado>" if (k in CAMPOS_CIFRADOS_RAM and isinstance(dict.__getitem__(self, k), bytes))
+                          else repr(dict.__getitem__(self, k))) for k in dict.keys(self)) + "})"
+
+    def __reduce__(self):
+        raise TypeError("ItemSelado não pode ser serializado com pickle")
+
+    def como_texto(self):
+        """Dicionário comum, com os segredos em texto (para gravar o cofre). O chamador deve soltá-lo logo."""
+        return dict(self.items())
+
+
+# Chave de liga/desliga dos segredos cifrados na memória (etapas 1 a 5).
+# True (padrão) = ao abrir/criar, cada item vira ItemSelado (senha, pin, chave, códigos, notas... cifrados na RAM).
+# False = volta a guardar tudo em texto na memória, exatamente como antes (use se algo quebrar no Windows).
+SEGREDOS_EM_RAM_LIGADO = True
+
+
+class ListaSelada(list):
+    """Lista de itens do cofre que transforma cada item novo em ItemSelado ao entrar (append, insert, extend, +=,
+    lista[i] = x, lista[:] = outros). Assim, o que a interface acrescenta depois de aberto também fica cifrado na
+    memória, sem a interface precisar saber."""
+    __slots__ = ("_seg",)
+
+    def __init__(self, seg, itens=()):
+        super().__init__()
+        self._seg = seg
+        list.extend(self, [self._selar(x) for x in itens])
+
+    def _selar(self, x):
+        if isinstance(x, ItemSelado) or not isinstance(x, dict):
+            return x
+        return ItemSelado(self._seg, x)
+
+    def append(self, x):
+        list.append(self, self._selar(x))
+
+    def insert(self, i, x):
+        list.insert(self, i, self._selar(x))
+
+    def extend(self, xs):
+        list.extend(self, [self._selar(x) for x in xs])
+
+    def __iadd__(self, xs):
+        self.extend(xs)
+        return self
+
+    def __setitem__(self, i, v):
+        v = [self._selar(x) for x in v] if isinstance(i, slice) else self._selar(v)
+        list.__setitem__(self, i, v)
+
+    def copy(self):
+        nova = ListaSelada(self._seg)
+        list.extend(nova, [x.copy() if isinstance(x, ItemSelado) else x for x in self])
+        return nova
+
+    __copy__ = copy
+
+    def __deepcopy__(self, memo):
+        nova = ListaSelada(self._seg)
+        list.extend(nova, [copy.deepcopy(x, memo) for x in self])
+        return nova
+
+    def __reduce__(self):
+        raise TypeError("ListaSelada não pode ser serializada com pickle")
+
+
+def tem_valor(r, campo):
+    """True se o campo do item não está vazio, SEM decifrar (no ItemSelado vazio é b'')."""
+    return bool(dict.get(r, campo)) if isinstance(r, ItemSelado) else bool(r.get(campo))
+
+
 class Cofre:
     """O cofre em memória: cria/abre/salva o arquivo (COFRE05),
     guarda a chave dos dados (DEK), as formas de desbloqueio (senha, chave, FIDO, recuperação), a contagem de tentativas com autodestruição e as cópias de segurança."""
@@ -3482,15 +4036,49 @@ class Cofre:
     _seq_copias = 0               # maior contador visto nas cópias .bak ao abrir
     alerta_reversao = False       # True se, ao abrir, havia uma cópia MAIS NOVA que o arquivo principal
 
+    @property
+    def dek(self):
+        """Chave interna dos dados (256 bits). Property só para acionar _trancar_na_ram/_destrancar_na_ram
+        sozinha a cada troca de valor (criação, troca de senha, fechar()) -- quem lê/escreve `self.dek` não
+        precisa saber disso, continua um `bytes` normal."""
+        return getattr(self, "_dek_valor", None)
+
+    @dek.setter
+    def dek(self, valor):
+        _destrancar_na_ram(getattr(self, "_dek_travada", None))
+        self._dek_valor = valor
+        self._dek_travada = _trancar_na_ram(valor)
+
+    @property
+    def _ks(self):
+        """Chave derivada da senha mestra (modo dois fatores: só em memória, enquanto o cofre está aberto).
+        Mesma ideia da property `dek` acima: trava/destrava na RAM sozinha a cada troca de valor."""
+        return getattr(self, "_ks_valor", None)
+
+    @_ks.setter
+    def _ks(self, valor):
+        _destrancar_na_ram(getattr(self, "_ks_travada", None))
+        self._ks_valor = valor
+        self._ks_travada = _trancar_na_ram(valor)
+
     def __init__(self, caminho, dek, max_t, registros, t=None, m=None, p=PARALELISMO, modo=MODO_OU):
         """Cria o objeto do cofre em memória com a DEK, os registros e os parâmetros de derivação."""
         self.caminho = caminho
-        self.dek = dek                  # chave interna dos dados (256 bits aleatórios)
+        self.dek = dek                  # chave interna dos dados (256 bits aleatórios); ver property acima
         self.t = t if t is not None else NIVEIS["maximo"][0]
         self.m = m if m is not None else NIVEIS["maximo"][1]
         self.p = p
         self.max_t = max_t
         self.modo = modo
+        self._seg = None
+        if SEGREDOS_EM_RAM_LIGADO:      # etapa 2b: segredos cifrados na memória (desligado por padrão)
+            self._seg = SegredosEmRAM()
+            originais = registros
+            registros = ListaSelada(self._seg, originais)
+            for r in originais:         # apaga o texto original dos segredos (melhor esforço, como no fechar)
+                if isinstance(r, dict):
+                    for nome in CAMPOS_CIFRADOS_RAM:
+                        zerar_objeto(r.get(nome), permitir_compartilhado=True)
         self.registros = registros
         self.sal_pw = self.nonce_pw = self.wrap_pw = None
         self.sal_k = self.nonce_k = self.wrap_k = None
@@ -3571,6 +4159,16 @@ class Cofre:
     @_com_apoio_liberado
     def criar(cls, caminho, senha, max_tentativas=5, modo=MODO_OU, nivel="maximo"):
         """Cria um cofre novo no caminho, já salva e faz a primeira cópia de segurança."""
+        if EH_WINDOWS:
+            _motivo = ambiente_suspeito()      # 2º ponto de checagem (o 1º é na tela, antes de chamar isto)
+            if _motivo:
+                raise AmbienteSuspeito(_motivo)
+            _pai = processo_pai_suspeito()     # checagem separada: quem LANÇOU o processo, não quem mais está aberto
+            if _pai:
+                raise AmbienteSuspeito(f"Este programa foi iniciado por \"{_pai}\", uma ferramenta de depuração.")
+            _analise = ambiente_analise_suspeito()   # checagem separada: VM/sandbox de análise (não VM genérica)
+            if _analise:
+                raise AmbienteSuspeito(f"Encontrei \"{_analise}\", um programa de ambiente de análise automatizada.")
         if not isinstance(senha, str) or len(senha) < MIN_SENHA:      # a tela já avisa; aqui é a última barreira
             raise ValueError(f"A senha mestra precisa ter pelo menos {MIN_SENHA} caracteres.")
         t, m = NIVEIS[nivel]
@@ -3595,6 +4193,16 @@ class Cofre:
         resultante recusa qualquer salvamento.
         Se o cofre exigir FIDO: 'fido' é uma função (lista_de_credenciais, salt) -> (credencial, saída)
         que toca a chave física; ou então 'recuperacao' é o código de recuperação em texto."""
+        if EH_WINDOWS:
+            _motivo = ambiente_suspeito()      # 2º ponto de checagem (o 1º é na tela, antes de chamar isto)
+            if _motivo:
+                raise AmbienteSuspeito(_motivo)
+            _pai = processo_pai_suspeito()     # checagem separada: quem LANÇOU o processo, não quem mais está aberto
+            if _pai:
+                raise AmbienteSuspeito(f"Este programa foi iniciado por \"{_pai}\", uma ferramenta de depuração.")
+            _analise = ambiente_analise_suspeito()   # checagem separada: VM/sandbox de análise (não VM genérica)
+            if _analise:
+                raise AmbienteSuspeito(f"Encontrei \"{_analise}\", um programa de ambiente de análise automatizada.")
         for destino in (caminho, *_copias(caminho)):
             _limpar_temporarios_interrompidos(destino)
         with open(caminho, "rb") as f:
@@ -4282,7 +4890,7 @@ class Cofre:
                 zerar_objeto(m, permitir_compartilhado=True)
             for r in (self.registros or []):
                 if isinstance(r, dict):
-                    for v in r.values():
+                    for v in dict.values(r):      # valores crus: no ItemSelado são os blobs cifrados (não decifra nada)
                         zerar_objeto(v, permitir_compartilhado=True)
             self.dek = None
             self._vkey = self._vmacs = None
@@ -4292,6 +4900,9 @@ class Cofre:
             self._G = None
             self.chave_gerada = None
             self.registros = []
+            if getattr(self, "_seg", None) is not None:
+                self._seg.fechar()          # esquece a chave da sessão: os blobs cifrados que sobrarem não abrem mais
+                self._seg = None
 
 
 # ----------------------------------------------------------------------------
@@ -4308,6 +4919,9 @@ LIMITE_ARQUIVO = 50 * 1024 * 1024          # 50 MB
 CAMPOS = ("servico", "login", "senha", "senha_extra", "pin", "chave", "numero_conta", "agencia", "codigos",
           "notas", "grupo", "pessoa", "ativo")
 CAMPOS_SECRETOS = ("senha", "senha_extra", "pin", "chave", "numero_conta", "agencia", "codigos")
+# Campos cifrados na MEMÓRIA (etapa 2b): os secretos + as notas. As notas NÃO viram "secretas" na interface
+# (continuam aparecendo e buscáveis como antes); só ficam cifradas enquanto o cofre está aberto.
+CAMPOS_CIFRADOS_RAM = CAMPOS_SECRETOS + ("notas",)
 ROTULOS = {"servico": "Conta / App", "login": "Login", "senha": "Senha", "senha_extra": "Senha extra",
            "pin": "PIN", "chave": "Chave", "numero_conta": "Número da conta", "agencia": "Agência",
            "codigos": "Códigos de recuperação", "notas": "Notas", "grupo": "Grupo", "pessoa": "Pessoa"}
@@ -4738,6 +5352,7 @@ def ler_planilha(caminho, tempo_limite=None, selo=None, exigir_selo=False):
         copia = os.path.join(quarentena, "entrada" + ext)
         dados_csv = None
     resultado, erro = [], []
+    th = None
     try:
         if dados_csv is None:
             with open(copia, "wb") as fq:
@@ -4765,7 +5380,13 @@ def ler_planilha(caminho, tempo_limite=None, selo=None, exigir_selo=False):
         return resultado[0]
     finally:
         if quarentena is not None:
-            _destruir_quarentena(quarentena)
+            if th is not None and th.is_alive():
+                th.join(2)          # leitura cancelada por prazo: ainda segura o arquivo aberto (o Windows não apaga arquivo aberto)
+            for _ in range(3):      # confere que a pasta sumiu de verdade; se não, tenta de novo
+                _destruir_quarentena(quarentena)
+                if not os.path.exists(quarentena):
+                    break
+                time.sleep(0.5)
 
 
 def _ler_planilha_arquivo(caminho, selo=None, exigir_selo=False, dados_csv=None):
@@ -5545,7 +6166,7 @@ CORES = {
     # estados
     "ok": "#34d399", "ok_fundo": "#064e3b",
     "alerta": "#f59e0b", "alerta_fundo": "#6b2f0a",
-    "perigo": "#ef4444", "perigo_fundo": "#7f1d1d",
+    "perigo": "#ef4444", "perigo_fundo": "#2f1215",
     "num": "#7cb4ff", "sim": "#f472b6",
 }
 # nomes antigos usados pelo resto do programa
@@ -7822,6 +8443,7 @@ class ListaContas(tk.Frame if tk else object):
                 tk.Label(j, text="  " + self._linhas[i]["titulo"][:40] + "  ", bg=CORES["prim_fundo"],
                          fg=CORES["texto"],
                          font="CofreForte", padx=10, pady=6).pack()
+                proteger_contra_captura(j)      # o nome da conta não pode aparecer em print/gravação de tela
             except tk.TclError:
                 return
             self._arraste = {"iid": self._sel, "janela": j}
@@ -8203,6 +8825,7 @@ class TourGuiado:
         except tk.TclError:
             pass
         j.geometry(f"{max(1, int(w))}x{max(1, int(h))}+{int(x)}+{int(y)}")
+        proteger_contra_captura(j)      # o passeio mostra telas com dados: nada dele deve aparecer em print/gravação
         j.bind("<Button-1>", lambda e: "break")
         self.pecas.append(j)
         return j
@@ -8296,6 +8919,7 @@ class TourGuiado:
                 (bx + (bw - cw) // 2, by + bh - ch - gap)
             y = max(by + 4, min(y, by + bh - ch - 4))
         c.geometry(f"+{int(x)}+{int(y)}")
+        proteger_contra_captura(c)      # idem: o cartão do passeio também fica preto em print/gravação
         c.lift()
         try:
             c.focus_force()
@@ -8413,6 +9037,15 @@ class App:
         self._espias_thread = None
         self._espias_pedido = threading.Event()
         self._espias_parar = threading.Event()
+        self._atrasos_tempo_seguidos = 0  # timing check: só reage depois de 2 voltas seguidas com atraso
+        self._atrasos_relogio_cpu_seguidos = 0  # 2ª timing check (relógio vs CPU): mesmo critério, contador próprio
+        # Watchdog numa thread À PARTE do laço da interface (ver _watchdog_seguranca): continua revalidando as
+        # checagens sozinho mesmo que o laço do Tkinter pare de bater (ex.: thread principal pausada por um
+        # depurador). Começa já aqui (não só depois de abrir o cofre): vale também na tela de senha.
+        self._watchdog_resultado = None
+        self._watchdog_parar = threading.Event()
+        self._watchdog_thread = threading.Thread(target=self._watchdog_seguranca, daemon=True)
+        self._watchdog_thread.start()
         root.after(2000, self._vigiar_sistema)
         self._hook_energia = hook_energia(root, self._ao_perigo)
         root.protocol("WM_DELETE_WINDOW", self.sair)
@@ -8500,7 +9133,10 @@ class App:
                     # Na abertura o conteúdo ainda termina de ser medido (quebras de linha, ícones): por ~0,4 s o
                     # cartão se centraliza livremente; depois disso o topo fica TRAVADO (só a janela mudar o recalcula).
                     estado["agendado"] = True
-                    tela.after(400, lambda: estado.__setitem__("travado", True))
+                    # timer ligado à vida da tela: se ela for trocada antes de 0,4 s (desbloqueio rápido), o timer é
+                    # cancelado. Antes ele ficava pendente com o comando já apagado e o Tcl chamava OUTRA função
+                    # que tivesse recebido o mesmo nome interno (ex.: a da barra lateral, sem o evento -> TypeError).
+                    self._depois_do_widget(tela, 400, lambda: estado.__setitem__("travado", True))
                 topo_cartao = min(estado["topo"], max(18, h - 44 - ch))      # só sobe se faltar espaço embaixo
                 cy = topo_cartao + ch / 2
                 brilho_radial(tela, w / 2, cy - ch * 0.42, max(w, h) * 0.85, C["prim_fundo"], C["fundo"])
@@ -9192,6 +9828,12 @@ class App:
             try:
                 self.cofre = self._com_espera(
                     lambda: Cofre.criar(self.caminho, a, n, modo.get(), nivel.get()), "Criando o cofre…")
+            except AmbienteSuspeito as ex:
+                self._ocupado(False)
+                zerar_objeto(a)
+                zerar_objeto(b)
+                self._invasao_em_andamento(str(ex))
+                return
             except MemoryError:
                 self._ocupado(False)
                 messagebox.showerror("Memória insuficiente", "Este computador não tem memória livre "
@@ -9478,6 +10120,10 @@ class App:
                 self._erros_formato = 0
                 if self.em_uso:
                     self.cofre.motivo_consulta = "em_uso"
+            except AmbienteSuspeito as ex:
+                self._ocupado(False)
+                self._invasao_em_andamento(str(ex))
+                return
             except (ChaveMalFormada, FatorFaltando, FidoErro) as ex:
                 self._ocupado(False)
                 if isinstance(ex, ChaveMalFormada) and not (consulta_ou_em_uso()):
@@ -9585,7 +10231,7 @@ class App:
                 self.mostrar_chave_acesso(chave_nova, self.cofre.modo)
                 zerar_objeto(chave_nova)
             self.tela_principal()
-            if os.environ.get("COFRE_SEM_VERIFICACAO_INICIAL") != "1":     # testes de interface podem desligar
+            if _variavel_de_teste("COFRE_SEM_VERIFICACAO_INICIAL") != "1":    # testes de interface podem desligar
                 self.verificar_integridade_cofre(automatica=True)
             self._alerta_invasao()
             if getattr(self, "_msg_abertura", ""):
@@ -9690,12 +10336,60 @@ class App:
     def _ocupado(self, sim):
         """Liga ou desliga o cursor de espera."""
         self.root.config(cursor="watch" if sim else "")
+        self._ocupado_desde = time.monotonic() if sim else None     # a janela do Windows (FIDO/PIN) tira o foco do cofre
         self.root.update()
         if not sim:
             self._ultimo_tique = time.time()      # o Argon2 trava a janela por segundos: não é "o PC dormiu"
 
     # ---------- bloquear junto com o Windows / esconder ao perder o foco ----------
     # ---------- Vigilância de segurança: foco da janela, captura de tela, invasão e ocultação automática ----------
+
+    def _watchdog_seguranca(self):
+        """Roda numa THREAD À PARTE, independente do laço da interface (Tkinter): revalida ambiente_suspeito() e
+        tempo_suspeito() sozinha, de tempos em tempos, e também confere se o PRÓPRIO laço principal ainda está
+        batendo (self._ultimo_tique). Se o laço principal parar de bater por muito mais tempo que o normal, é
+        sinal de que a thread principal foi pausada (ex.: um depurador parado num breakpoint dentro do código
+        da interface) -- caso em que o monitor comum (que roda DENTRO desse mesmo laço) pararia junto e não
+        perceberia nada sozinho.
+        Só GRAVA o resultado em self._watchdog_resultado; NUNCA mexe em widgets (Tkinter não é thread-safe) --
+        quem reage de verdade é sempre o laço principal, no próximo tique dele. Se a thread principal estiver
+        mesmo pausada, a reação só acontece quando ela voltar a rodar -- mas, voltando, o sinalizador continua
+        lá esperando: não há como "fingir que nada aconteceu" só porque a pausa já passou.
+        """
+        while not self._watchdog_parar.wait(WATCHDOG_PERIODO_S):
+            try:
+                motivo = ambiente_suspeito()
+                if not motivo:
+                    _pai = processo_pai_suspeito()      # checagem separada: quem lançou o processo
+                    if _pai:
+                        motivo = f"Uma thread de segurança independente viu que o processo pai é \"{_pai}\"."
+                if not motivo:
+                    _analise = ambiente_analise_suspeito()   # checagem separada: VM/sandbox de análise
+                    if _analise:
+                        motivo = (f"Uma thread de segurança independente encontrou \"{_analise}\", um programa "
+                                 "de ambiente de análise automatizada.")
+                if not motivo and tempo_suspeito():
+                    motivo = ("Uma thread de segurança independente percebeu uma pausa maior do que o normal "
+                             "num cálculo simples (possível depurador).")
+                if not motivo and _tempo_suspeito_relogio_vs_cpu():
+                    motivo = ("Uma thread de segurança independente percebeu o relógio avançar muito mais do "
+                             "que o tempo de processamento usado (possível depurador).")
+                if not motivo:
+                    ultimo = getattr(self, "_ultimo_tique", None)
+                    if ultimo is not None and time.time() - ultimo > WATCHDOG_TRAVADO_S:
+                        motivo = ("A interface do programa ficou sem responder por muito mais tempo do que o "
+                                 "normal (possível depurador pausando a thread principal).")
+                if motivo and not self._watchdog_resultado:
+                    self._watchdog_resultado = motivo
+            except Exception:
+                pass            # best-effort: o watchdog nunca pode derrubar o programa sozinho
+
+    def _parar_watchdog(self):
+        """Acorda e encerra a thread do watchdog antes de fechar a janela."""
+        self._watchdog_parar.set()
+        thread = getattr(self, "_watchdog_thread", None)
+        if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(timeout=1)
 
     def _monitorar_espias(self):
         """Mantém um único trabalhador para verificar processos sem criar um thread novo a cada ciclo."""
@@ -9735,7 +10429,9 @@ class App:
                 self._ultimo_gc = agora
                 import gc
                 gc.collect()                       # solta objetos soltos (restos de textos) junto da varredura de RAM
-            if self.cofre is not None and self._app_sem_foco():
+            _desde_oc = getattr(self, "_ocupado_desde", None)
+            _em_operacao = _desde_oc is not None and agora - _desde_oc < OCUPADO_PAUSA_FOCO_S
+            if self.cofre is not None and not _em_operacao and self._app_sem_foco():
                 if self._sem_foco_desde is None:
                     self._sem_foco_desde = agora
                 elif agora - self._sem_foco_desde >= BLOQUEIO_SEM_FOCO_S:
@@ -9749,11 +10445,52 @@ class App:
                 # pulo no relógio = o PC dormiu/hibernou; ou a sessão do Windows foi bloqueada
                 self.bloquear()
             else:
+                # O watchdog (thread à parte) pode ter achado algo enquanto este laço não rodava: confere primeiro.
+                if self._watchdog_resultado:
+                    motivo_watchdog, self._watchdog_resultado = self._watchdog_resultado, None
+                    self._invasao_em_andamento(motivo_watchdog, titulo="Comportamento suspeito detectado")
+                    return
                 # Vigia o depurador O TEMPO TODO, com o cofre aberto OU na tela de senha (antes só vigiava depois de aberto).
                 suspeita = ambiente_suspeito()
                 if suspeita:
                     self._invasao_em_andamento(suspeita)
                     return
+                # Checagem separada da de cima: quem LANÇOU o processo, não quem mais está rodando ao lado.
+                _pai = processo_pai_suspeito()
+                if _pai:
+                    self._invasao_em_andamento(
+                        f"Este programa foi iniciado por \"{_pai}\", uma ferramenta de depuração.",
+                        titulo="Comportamento suspeito detectado")
+                    return
+                # Checagem separada das de cima: VM/sandbox de análise automatizada (não VM genérica).
+                _analise = ambiente_analise_suspeito()
+                if _analise:
+                    self._invasao_em_andamento(
+                        f"Encontrei \"{_analise}\", um programa de ambiente de análise automatizada.",
+                        titulo="Comportamento suspeito detectado")
+                    return
+                # Timing check (ver comentário em tempo_suspeito()): heurística indireta, por isso só age na 2ª
+                # volta seguida com atraso -- uma volta isolada lenta (máquina ocupada) não derruba o cofre.
+                if tempo_suspeito():
+                    self._atrasos_tempo_seguidos += 1
+                    if self._atrasos_tempo_seguidos >= 2:
+                        self._invasao_em_andamento(
+                            "O programa levou muito mais tempo do que o normal para terminar um cálculo simples "
+                            "(possível pausa de depurador).", titulo="Comportamento suspeito detectado")
+                        return
+                else:
+                    self._atrasos_tempo_seguidos = 0
+                # Segunda checagem de tempo, mecanismo diferente (razão relógio de parede / CPU usada -- ver
+                # _tempo_suspeito_relogio_vs_cpu()); contador PRÓPRIO, mesma regra de só agir em 2 voltas seguidas.
+                if _tempo_suspeito_relogio_vs_cpu():
+                    self._atrasos_relogio_cpu_seguidos += 1
+                    if self._atrasos_relogio_cpu_seguidos >= 2:
+                        self._invasao_em_andamento(
+                            "O relógio do programa avançou muito mais do que o tempo de processamento usado "
+                            "(possível pausa de depurador).", titulo="Comportamento suspeito detectado")
+                        return
+                else:
+                    self._atrasos_relogio_cpu_seguidos = 0
             if self.cofre is not None:
                 # a cada ~2 s (a lista de processos é lida em outra thread, sem travar a tela, por isso dá para
                 # verificar a cada volta e não só de 4 em 4 segundos: fecha mais rápido a janela entre alguém abrir
@@ -9837,6 +10574,7 @@ class App:
                                  "e abra o cofre de novo.")
         finally:
             self._parar_monitor_espias()
+            self._parar_watchdog()
             self.root.destroy()
 
     OCULTAR_APOS_MS = 1500
@@ -11079,11 +11817,11 @@ class App:
             try:
                 c_ = self.cofre
                 selado = selar_chave_acesso(chave_txt, c_.sal_k, c_.nonce_k, c_.wrap_k)   # cifrado: só este cofre lê
-                with open(destino, "wb") as f:
-                    f.write(selado)
-                    f.flush()
-                    os.fsync(f.fileno())
-                msg.config(text="Arquivo de chave protegido salvo. Só este cofre consegue lê-lo.")
+                _gravar_atomico(destino, selado)             # .tmp + conferência SHA-256 + troca atômica (como o backup)
+                with open(destino, "rb") as f:               # relê o arquivo final: só avisa "salvo" se estiver idêntico
+                    if f.read(len(selado) + 1) != selado:
+                        raise OSError("o arquivo de chave gravado não confere com o original")
+                msg.config(text="Arquivo de chave protegido salvo e conferido. Só este cofre consegue lê-lo.")
             except OSError as ex:
                 messagebox.showerror("Erro", f"Não foi possível salvar:\n{texto_erro(ex)}", parent=d)
 
@@ -11617,7 +12355,7 @@ class App:
                 self.lateral.definir(ent, iid, referencia=ent_ref)
             linhas = []
             for r in visiveis:
-                segredos = [ROTULOS[c] for c in CAMPOS_SECRETOS if r.get(c)]
+                segredos = [ROTULOS[c] for c in CAMPOS_SECRETOS if tem_valor(r, c)]
                 contem = ", ".join(segredos)
                 if r["id"] in alerta:
                     contem = "⚠ " + contem
@@ -13584,7 +14322,7 @@ class App:
 
         def confirmar():
             """Grava o que foi marcado; se falhar, desfaz tudo."""
-            backup_regs = [dict(r) for r in self.cofre.registros]
+            backup_regs = [r.copy() if isinstance(r, ItemSelado) else dict(r) for r in self.cofre.registros]
             padrao = self._valor_pessoa(cbp.get())
             for r in inserir:
                 item = novo_item(**{k: r.get(k, "") for k in CAMPOS})
@@ -14696,7 +15434,7 @@ class App:
     def _autorizar_primeiro_pc_na_criacao(self):
         """Logo após criar o cofre: autoriza ESTE computador, mostra o código de recuperação e pergunta
         se haverá mais computadores. Se algo falhar, o cofre continua válido (sem a exigência) e avisa."""
-        if os.environ.get("COFRE_SEM_VERIFICACAO_INICIAL") == "1" or self.cofre is None or self.cofre.pc:
+        if _variavel_de_teste("COFRE_SEM_VERIFICACAO_INICIAL") == "1" or self.cofre is None or self.cofre.pc:
             return
         if not messagebox.askyesno(
                 "Computadores autorizados",
@@ -15097,6 +15835,7 @@ class App:
             self.cofre.fechar()
         self._limpar_clip(forcar=True)
         self._parar_monitor_espias()
+        self._parar_watchdog()
         self._cancelar_todos_after()
         self.root.destroy()
 
@@ -15277,6 +16016,27 @@ def main():
                              f"{suspeita}\n\nPor segurança o cofre não abre enquanto houver um depurador "
                              "ligado. O arquivo NÃO foi alterado. Feche o programa que se anexou a ele "
                              "e abra o cofre de novo.")
+        root.destroy()
+        sys.exit(2)
+    pai_suspeito = processo_pai_suspeito()
+    if pai_suspeito:
+        # Checagem separada da anterior: aqui o alvo é QUEM LANÇOU o cofre, não quem mais está rodando ao lado.
+        root.withdraw()
+        messagebox.showerror("Processo pai suspeito",
+                             f"Este programa foi iniciado por \"{pai_suspeito}\", uma ferramenta de depuração/"
+                             "engenharia reversa.\n\nPor segurança o cofre não abre nessa condição. O arquivo "
+                             "NÃO foi alterado. Abra o cofre normalmente (atalho ou .exe direto).")
+        root.destroy()
+        sys.exit(2)
+    ambiente_analise = ambiente_analise_suspeito()
+    if ambiente_analise:
+        # Checagem separada das duas acima: aqui o alvo é uma ferramenta de VM/sandbox de análise automatizada
+        # (não "rodar numa VM" de forma genérica -- isso sozinho não é motivo, tem gente usando PC virtual legítimo).
+        root.withdraw()
+        messagebox.showerror("Ambiente de análise detectado",
+                             f"Encontrei \"{ambiente_analise}\", um programa de ambiente de análise automatizada "
+                             "(VM/sandbox de engenharia reversa).\n\nPor segurança o cofre não abre nessa "
+                             "condição. O arquivo NÃO foi alterado.")
         root.destroy()
         sys.exit(2)
     try:

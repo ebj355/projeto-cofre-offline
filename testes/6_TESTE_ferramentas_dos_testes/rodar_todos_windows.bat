@@ -108,37 +108,37 @@ echo  Etapa 7: compile o executavel antes para que as verificacoes nao fiquem [P
 echo ============================================================
 echo.
 
-echo [1/6] nucleo (testes\1_TESTE_motor_do_cofre\RODAR ESTA PASTA - testes do motor do cofre.bat) ...
+echo [1/6] nucleo (testes\1_TESTE_motor_do_cofre\1 - RODAR ESTA PASTA - testes do motor do cofre.bat) ...
 cd /d "%~dp0"
-call "%~dp0..\1_TESTE_motor_do_cofre\RODAR ESTA PASTA - testes do motor do cofre.bat" < nul
+call "%~dp0..\1_TESTE_motor_do_cofre\1 - RODAR ESTA PASTA - testes do motor do cofre.bat" < nul
 if errorlevel 1 set /a FALHAS+=1
 echo.
 
-echo [2/6] instalador (testes\4_TESTE_so_no_windows\A - testar o instalador.bat) ...
+echo [2/6] instalador (testes\4_TESTE_so_no_windows\4 - A - testar o instalador.bat) ...
 cd /d "%~dp0"
-call "%~dp0..\4_TESTE_so_no_windows\A - testar o instalador.bat" < nul
+call "%~dp0..\4_TESTE_so_no_windows\4 - A - testar o instalador.bat" < nul
 if errorlevel 1 set /a FALHAS+=1
 echo.
 
-echo [3/6] nativo: atributos/ACL/DPAPI (testes\4_TESTE_so_no_windows\B - testar atributos e permissoes do Windows.bat %DRIVE%) ...
+echo [3/6] nativo: atributos/ACL/DPAPI (testes\4_TESTE_so_no_windows\4 - B - testar atributos e permissoes do Windows.bat %DRIVE%) ...
 cd /d "%~dp0"
-call "%~dp0..\4_TESTE_so_no_windows\B - testar atributos e permissoes do Windows.bat" %DRIVE% < nul
+call "%~dp0..\4_TESTE_so_no_windows\4 - B - testar atributos e permissoes do Windows.bat" %DRIVE% < nul
 if errorlevel 1 set /a FALHAS+=1
 echo.
 
-echo [4/6] interface (testes\2_TESTE_telas_e_botoes\RODAR ESTA PASTA - testes das telas e botoes.bat) ...
+echo [4/6] interface (testes\2_TESTE_telas_e_botoes\2 - RODAR ESTA PASTA - testes das telas e botoes.bat) ...
 cd /d "%~dp0"
-call "%~dp0..\2_TESTE_telas_e_botoes\RODAR ESTA PASTA - testes das telas e botoes.bat" < nul
+call "%~dp0..\2_TESTE_telas_e_botoes\2 - RODAR ESTA PASTA - testes das telas e botoes.bat" < nul
 if errorlevel 1 set /a FALHAS+=1
 echo.
 
-echo [5/6] pentest (testes\3_TESTE_ataques_simulados\RODAR ESTA PASTA - testes de ataque simulado.bat) ...
+echo [5/6] pentest (testes\3_TESTE_ataques_simulados\3 - RODAR ESTA PASTA - testes de ataque simulado.bat) ...
 cd /d "%~dp0"
-call "%~dp0..\3_TESTE_ataques_simulados\RODAR ESTA PASTA - testes de ataque simulado.bat" < nul
+call "%~dp0..\3_TESTE_ataques_simulados\3 - RODAR ESTA PASTA - testes de ataque simulado.bat" < nul
 if errorlevel 1 set /a FALHAS+=1
 echo.
 
-echo [6/7] ferramentas externas (testes\5_TESTE_ferramentas_externas\RODAR ESTA PASTA - ferramentas externas.bat) ...
+echo [6/7] ferramentas externas (testes\5_TESTE_ferramentas_externas\5 - RODAR ESTA PASTA - ferramentas externas.bat) ...
 if /I "%AUDIT_MODO%"=="OFFLINE" (
   set "COFRE_ONLINE_AUDIT="
   echo  Modo OFFLINE: pip-audit sera registrado como PULADO.
@@ -147,7 +147,7 @@ if /I "%AUDIT_MODO%"=="OFFLINE" (
   echo  Consultando a base online atual do pip-audit.
 )
 cd /d "%~dp0"
-call "%~dp0..\5_TESTE_ferramentas_externas\RODAR ESTA PASTA - ferramentas externas.bat" < nul
+call "%~dp0..\5_TESTE_ferramentas_externas\5 - RODAR ESTA PASTA - ferramentas externas.bat" < nul
 if errorlevel 1 set /a FALHAS+=1
 echo.
 
@@ -155,7 +155,7 @@ echo [7/7] verificacoes do executavel compilado (testes\7_TESTE_de_compilacao) .
 echo IMPORTANTE: compile o CofreSenhas.exe antes. Sem ele, as verificacoes dependentes serao marcadas como PULADO.
 cd /d "%~dp0"
 set "COFRE_AUTO=1"
-call "%~dp0..\7_TESTE_de_compilacao\RODAR ESTA PASTA - testes de compilacao.bat" < nul
+call "%~dp0..\7_TESTE_de_compilacao\7 - RODAR ESTA PASTA - testes de compilacao.bat" < nul
 if errorlevel 1 set /a FALHAS+=1
 echo.
 
@@ -174,22 +174,22 @@ if not exist "%PASTA_COMPLETO%" (
 )
 if "%DRIVE%"=="" (set "NATIVO_ARQ=%~dp0..\resultados\resultado_nativo_windows.txt") else (set "NATIVO_ARQ=%~dp0..\resultados\resultado_nativo_windows_%DRIVE%.txt")
 set "TUDO=%PASTA_COMPLETO%\resultado_rodar_todos_windows.txt"
-echo ====== 1/6 nucleo (RODAR ESTA PASTA - testes do motor do cofre.bat) ====== > "%TUDO%"
+echo ====== 1/6 nucleo (1 - RODAR ESTA PASTA - testes do motor do cofre.bat) ====== > "%TUDO%"
 type "%~dp0..\resultados\resultado_nucleo_windows.txt" >> "%TUDO%" 2>nul
 echo. >> "%TUDO%"
-echo ====== 2/6 instalador (A - testar o instalador.bat) ====== >> "%TUDO%"
+echo ====== 2/6 instalador (4 - A - testar o instalador.bat) ====== >> "%TUDO%"
 type "%~dp0..\resultados\resultado_teste_windows.txt" >> "%TUDO%" 2>nul
 echo. >> "%TUDO%"
-echo ====== 3/6 nativo: atributos/ACL/DPAPI (B - testar atributos e permissoes do Windows.bat) ====== >> "%TUDO%"
+echo ====== 3/6 nativo: atributos/ACL/DPAPI (4 - B - testar atributos e permissoes do Windows.bat) ====== >> "%TUDO%"
 type "%NATIVO_ARQ%" >> "%TUDO%" 2>nul
 echo. >> "%TUDO%"
-echo ====== 4/6 interface (RODAR ESTA PASTA - testes das telas e botoes.bat) ====== >> "%TUDO%"
+echo ====== 4/6 interface (2 - RODAR ESTA PASTA - testes das telas e botoes.bat) ====== >> "%TUDO%"
 type "%~dp0..\resultados\resultado_teste_gui_windows.txt" >> "%TUDO%" 2>nul
 echo. >> "%TUDO%"
-echo ====== 5/6 pentest (RODAR ESTA PASTA - testes de ataque simulado.bat) ====== >> "%TUDO%"
+echo ====== 5/6 pentest (3 - RODAR ESTA PASTA - testes de ataque simulado.bat) ====== >> "%TUDO%"
 type "%~dp0..\resultados\resultado_pentest_windows.txt" >> "%TUDO%" 2>nul
 echo. >> "%TUDO%"
-echo ====== 6/7 ferramentas externas (RODAR ESTA PASTA - ferramentas externas.bat) ====== >> "%TUDO%"
+echo ====== 6/7 ferramentas externas (5 - RODAR ESTA PASTA - ferramentas externas.bat) ====== >> "%TUDO%"
 type "%~dp0..\resultados\resultado_ferramentas_externas_windows.txt" >> "%TUDO%" 2>nul
 echo. >> "%TUDO%"
 echo ====== 7/7 testes de compilacao ====== >> "%TUDO%"

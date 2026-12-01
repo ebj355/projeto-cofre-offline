@@ -49,14 +49,14 @@ modelo_placa_mae.txt
 
 # Pacotes baixados para instalação offline. Só o LEIA-ME e o manifesto de hashes são versionados;
 # wheels, instaladores e módulos extraídos permanecem locais.
-pacotes/*
-!pacotes/LEIA-ME.txt
-!pacotes/SHA256.txt
-pacotes/*.whl
-pacotes/*.tar.gz
-pacotes/*.exe
-pacotes/*.zip
-pacotes/zig*/
+pacotes_NAO_MEXER/*
+!pacotes_NAO_MEXER/LEIA-ME.txt
+!pacotes_NAO_MEXER/SHA256.txt
+pacotes_NAO_MEXER/*.whl
+pacotes_NAO_MEXER/*.tar.gz
+pacotes_NAO_MEXER/*.exe
+pacotes_NAO_MEXER/*.zip
+pacotes_NAO_MEXER/zig*/
 
 # Ambientes e caches comuns de Python, por precaução
 .venv/
@@ -66,3 +66,14 @@ venv/
 .ruff_cache/
 .hypothesis/
 testes/_cache_*/
+
+# Mapa do graphify (gerado, grande)
+graphify-out/
+
+# Backups feitos pela revisao noturna (copias de arquivos antes de mudar): nao vao pro GitHub
+documentacao/backup_revisao/
+
+# Arquivos de ambiente podem conter senhas/chaves: nunca vao pro GitHub
+.env
+.env.*
+documentacao/REVISAO_COMPLETA.md

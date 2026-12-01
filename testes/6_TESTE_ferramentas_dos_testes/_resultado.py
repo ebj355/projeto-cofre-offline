@@ -16,6 +16,7 @@ import atexit
 import datetime
 import os
 import platform
+import re
 import shutil
 import sys
 import tempfile
@@ -53,6 +54,7 @@ def registrar(arquivo_do_teste):
     aqui = os.path.dirname(os.path.abspath(arquivo_do_teste))
     pasta = os.path.join(os.path.dirname(aqui), "resultados")           # testes/resultados
     nome = os.path.splitext(os.path.basename(arquivo_do_teste))[0]
+    nome = re.sub(r"^\d+_", "", nome)                                   # tira o número da pasta (1_teste_x -> teste_x)
     nome = nome[len("teste_"):] if nome.startswith("teste_") else nome
     destino = os.path.join(pasta, "resultado_" + nome + ".txt")
     baixa_prioridade()                    # o teste nunca deixa o PC lento
@@ -114,6 +116,7 @@ def log_depuracao(titulo, nome, comando, estado, segundos, saida, inicio=None):
 def gravar_resultado_executor(nome, estado, segundos, saida):
     """Grava a saída completa de qualquer teste do executor, mesmo sem registrar() no próprio teste."""
     base = os.path.splitext(os.path.basename(nome.replace("\\", "/")))[0]
+    base = re.sub(r"^\d+_", "", base)                                   # tira o número da pasta (1_teste_x -> teste_x)
     if base.startswith("teste_"):
         base = base[len("teste_"):]
     destino = "testes/resultados/resultado_" + base + ".txt"
