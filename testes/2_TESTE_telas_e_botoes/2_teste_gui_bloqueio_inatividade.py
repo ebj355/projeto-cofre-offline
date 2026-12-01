@@ -28,7 +28,9 @@ app.INATIVIDADE_MS = 1200
 print("== 1) sem uso, o cofre se tranca e apaga as chaves")
 abre(); cofre = app.cofre
 ok(app._timer_bloqueio is not None, "relógio de inatividade armado ao entrar")
-app.dialogo_registro(None); root.update(); root.update()
+app.dialogo_registro(None)
+app._atividade()       # no Windows montar o formulário leva ~0,9 s; o relógio recomeça AQUI (o teste é: formulário aberto + 1,2 s parado)
+root.update(); root.update()
 ok(any(isinstance(w, tk.Toplevel) for w in root.winfo_children()), "há um formulário aberto")
 espera(2.0)
 ok(app.cofre is None, "passou o tempo: o cofre se trancou sozinho")

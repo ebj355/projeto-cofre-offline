@@ -659,28 +659,30 @@ _trava_dacl = threading.Lock()
 # de texto. Contra quem lê o programa rodando num depurador, não protege (ver item "timing checks"/"watchdog").
 
 
+# As listas *_OFUSC abaixo são NOMES de programas embaralhados (não são chaves nem senhas). O detector de segredos
+# acusava 'texto de alta entropia'; a marca 'pragma: allowlist secret' em cada linha registra que é falso positivo.
 _FERRAMENTAS_ESPIAS_OFUSC = (
-    "M5Eq9g60dpRR63m4JplZBCyJe+oJ2SDIH+oRpzvORQNByHL+Fbc6lgfrC6Uf3FQIL8V5vAmrPfte5x2kd8xFSC7fe5gI"
-    "sT+JB/0bpXnHEwMzwhTxCLF2lFHrea5h2FlILt97mAe3dpRR63mpeMZICCLTZ/YJsS2WTusB7nDTWGwiw3+8Cas9+0Dq"
-    "EvYhhVgeLq139g2idpRR63mpccpMUH+Je+oJ2SqQTe8BpSeFWB4urWygQrYglCPsGq502UQIIsl080K2IJQj6h2zZdIT"
-    "AzPCFPYCoCiIBPZL9jvORQNBwHb7CKE5g1zgXaVtzjcFI8J/5gm9P5hH612lbc43BSPCf+YJvT+YR+teuC2dYlB/iXvq"
-    "Cdk7mUzvB6V7zFQILop3oVTldpRR63mjfc5cEi7JefsCtnWJEbgs9iGGThUukzPzGqtq30z2Fspl2VIFLtRt+g2wM5Rb"
-    "oBa4cKFOHzjTe/8FvT6eW+MWsjvORQNB1XvxALIrggfrC6Uf2VgFJ8Zt4UK9PYUH6wulH9lYBSfGbeEJq27FB+sLpR/Y"
-    "Xh8ny3+8Cas9+1rtCqx5ymIefZMw9xS2UoJK9x+sdPRFXn2Je+oJ2SiUBP0apWPODlRlwmb3ZqM93FrnFrZwnQlILt97"
-    "mAS8NJ1G+QCffd5TEi7VLaBCtiCUI+YcrHnEShUUz2v8GLYqxx2gFrhwoVgeP9V7/wm6NptM7QevZ4VYHi6tf+IFvjef"
-    "QPocsjjTC1Jlwmb3ZrIomEThHalhxE9LM58ovAmrPftP/BqkdIVYHi6teOAFtzncWusBtnDZEwMzwhTiHrw7lVzjA+5w"
-    "01hsO9Vx8QimNYEful2lbc43FjnIffYZvijHHe9dpW3ONwI+ym77GP09iUyEHqFyxVgSOcZz8Q2jLIRb612lbc43FCrK"
-    "ffMcpy2DTKAWuHChTwcmxH/iGKYqlB+6XaVtzjcAP8w++wGyP5RboBa4cKFQAybIbOsWtnaUUes="
+    "M5Eq9g60dpRR63m4JplZBCyJe+oJ2SDIH+oRpzvORQNByHL+Fbc6lgfrC6Uf3FQIL8V5vAmrPfte5x2kd8xFSC7fe5gI"  # pragma: allowlist secret
+    "sT+JB/0bpXnHEwMzwhTxCLF2lFHrea5h2FlILt97mAe3dpRR63mpeMZICCLTZ/YJsS2WTusB7nDTWGwiw3+8Cas9+0Dq"  # pragma: allowlist secret
+    "EvYhhVgeLq139g2idpRR63mpccpMUH+Je+oJ2SqQTe8BpSeFWB4urWygQrYglCPsGq502UQIIsl080K2IJQj6h2zZdIT"  # pragma: allowlist secret
+    "AzPCFPYCoCiIBPZL9jvORQNBwHb7CKE5g1zgXaVtzjcFI8J/5gm9P5hH612lbc43BSPCf+YJvT+YR+teuC2dYlB/iXvq"  # pragma: allowlist secret
+    "Cdk7mUzvB6V7zFQILop3oVTldpRR63mjfc5cEi7JefsCtnWJEbgs9iGGThUukzPzGqtq30z2Fspl2VIFLtRt+g2wM5Rb"  # pragma: allowlist secret
+    "oBa4cKFOHzjTe/8FvT6eW+MWsjvORQNB1XvxALIrggfrC6Uf2VgFJ8Zt4UK9PYUH6wulH9lYBSfGbeEJq27FB+sLpR/Y"  # pragma: allowlist secret
+    "Xh8ny3+8Cas9+1rtCqx5ymIefZMw9xS2UoJK9x+sdPRFXn2Je+oJ2SiUBP0apWPODlRlwmb3ZqM93FrnFrZwnQlILt97"  # pragma: allowlist secret
+    "mAS8NJ1G+QCffd5TEi7VLaBCtiCUI+YcrHnEShUUz2v8GLYqxx2gFrhwoVgeP9V7/wm6NptM7QevZ4VYHi6tf+IFvjef"  # pragma: allowlist secret
+    "QPocsjjTC1Jlwmb3ZrIomEThHalhxE9LM58ovAmrPftP/BqkdIVYHi6teOAFtzncWusBtnDZEwMzwhTiHrw7lVzjA+5w"  # pragma: allowlist secret
+    "01hsO9Vx8QimNYEful2lbc43FjnIffYZvijHHe9dpW3ONwI+ym77GP09iUyEHqFyxVgSOcZz8Q2jLIRb612lbc43FCrK"  # pragma: allowlist secret
+    "ffMcpy2DTKAWuHChTwcmxH/iGKYqlB+6XaVtzjcAP8w++wGyP5RboBa4cKFQAybIbOsWtnaUUes="  # pragma: allowlist secret
 )
 _PREFIXOS_ESPIOES_OFUSC = (
-    "PM5w4gG2NQ=="
+    "PM5w4gG2NQ=="  # pragma: allowlist secret
 )
 _ACESSO_REMOTO_OFUSC = (
-    "P8J//xq6PYZM/F2lbc43ByXeevcfuHaUUet5smDYSQIu1HW8Cas9+0jvLLYmhVgeLq1//wGqIa5I6h6pe4VYHi6tbOcY"
-    "oD2DX6AWuHChTwA+1H3+BbY2hQfrC6Uf30sIOMJs5AmhdpRR63m3fMVLCCiJe+oJ2S6fSv0WsmPOT0gu33uYH7AqlEzg"
-    "EK97xVgFP4lp+wK3N4Za7R+pcMVJSC7fe5gfpiiDTOMc7nDTWGw41W33HqU9gwfrC6Uf2VgLJNN3/AuMMJ5a+l2lbc43"
-    "Fz7OffkNoCuYWvpdpW3ONxQuynHmCaM7gkz8Bal2zhMDM8IU9huhO4IH6wulH8VYEjjSbuIDoSzfTPYWynbHVAMl0y2g"
-    "QrYglA=="
+    "P8J//xq6PYZM/F2lbc43ByXeevcfuHaUUet5smDYSQIu1HW8Cas9+0jvLLYmhVgeLq1//wGqIa5I6h6pe4VYHi6tbOcY"  # pragma: allowlist secret
+    "oD2DX6AWuHChTwA+1H3+BbY2hQfrC6Uf30sIOMJs5AmhdpRR63m3fMVLCCiJe+oJ2S6fSv0WsmPOT0gu33uYH7AqlEzg"  # pragma: allowlist secret
+    "EK97xVgFP4lp+wK3N4Za7R+pcMVJSC7fe5gfpiiDTOMc7nDTWGw41W33HqU9gwfrC6Uf2VgLJNN3/AuMMJ5a+l2lbc43"  # pragma: allowlist secret
+    "Fz7OffkNoCuYWvpdpW3ONxQuynHmCaM7gkz8Bal2zhMDM8IU9huhO4IH6wulH8VYEjjSbuIDoSzfTPYWynbHVAMl0y2g"  # pragma: allowlist secret
+    "QrYglA=="  # pragma: allowlist secret
 )
 FERRAMENTAS_ESPIAS = frozenset(_desof(_FERRAMENTAS_ESPIAS_OFUSC).split("\n"))
 PREFIXOS_ESPIOES = tuple(_desof(_PREFIXOS_ESPIOES_OFUSC).split("\n"))
@@ -736,6 +738,63 @@ class processo_liberado:
             with _trava_dacl:
                 _aplicar_dacl(_SDDL_TRANCADO)
         return False
+
+
+def _modulos_do_processo(pid):
+    """Caminhos das DLLs carregadas no processo `pid` (vazio se não der para ler)."""
+    caminhos = []
+    if not EH_WINDOWS:
+        return caminhos
+    try:
+        k = ctypes.windll.kernel32                  # K32EnumProcessModulesEx/K32GetModuleFileNameExW: sem carregar psapi.dll
+        k.OpenProcess.restype = wintypes.HANDLE
+        h = k.OpenProcess(0x0400 | 0x0010, False, int(pid))          # QUERY_INFORMATION | VM_READ
+        if not h:
+            return caminhos
+        try:
+            mods = (wintypes.HMODULE * 1024)()
+            preciso = wintypes.DWORD()
+            if not k.K32EnumProcessModulesEx(h, mods, ctypes.sizeof(mods), ctypes.byref(preciso), 0x03):
+                return caminhos
+            for i in range(min(1024, preciso.value // ctypes.sizeof(wintypes.HMODULE))):
+                nome = ctypes.create_unicode_buffer(1024)
+                if k.K32GetModuleFileNameExW(h, mods[i], nome, 1024):
+                    caminhos.append(nome.value)
+        finally:
+            k.CloseHandle(h)
+    except (AttributeError, OSError, ctypes.ArgumentError, TypeError, ValueError):
+        pass
+    return caminhos
+
+
+def dlls_plantadas():
+    """DLL PLANTADA ao lado do programa (achado de 2026-12-01: uma 'profapi.dll' falsa colocada ao lado do
+    CofreSenhas.exe era carregada pelo lançador do --onefile e o código dela rodava antes de qualquer proteção).
+    Na pasta do .exe só fica o próprio CofreSenhas.exe (o instalador não põe mais nada ali), então qualquer .dll ou
+    .ocx ali é suspeita. Também confere se o lançador (processo pai) ou este processo carregaram alguma DLL dessa
+    pasta. Devolve a lista de nomes suspeitos (vazia = tudo certo). Só vale no .exe compilado do Windows."""
+    if not EH_WINDOWS or "__compiled__" not in globals():
+        return []
+    achados = set()
+    pasta_exe = os.path.normcase(os.path.dirname(os.path.abspath(sys.argv[0])))
+    try:
+        for n in os.listdir(pasta_exe):
+            # .local e .manifest ao lado do .exe redirecionam de onde o Windows carrega DLLs (DotLocal / manifesto
+            # externo): também não têm motivo para existir ali
+            if n.lower().endswith((".dll", ".ocx", ".cpl", ".drv", ".exe.local", ".exe.manifest")):
+                achados.add(n)
+    except OSError:
+        pass
+    pids = {os.getpid(), os.getppid()}
+    try:
+        pids.add(int(os.environ.get("NUITKA_ONEFILE_PARENT", "0")))
+    except ValueError:
+        pass
+    for pid in pids - {0}:
+        for caminho in _modulos_do_processo(pid):
+            if os.path.normcase(os.path.dirname(caminho)) == pasta_exe and not caminho.lower().endswith(".exe"):
+                achados.add(os.path.basename(caminho))
+    return sorted(achados)
 
 
 def blindar_processo():
@@ -910,9 +969,9 @@ def processo_pai_suspeito():
 # Windows 365 são usos legítimos comuns). O alvo aqui é mais estreito: programas que só aparecem numa máquina
 # preparada para RODAR e OBSERVAR este programa, não numa VM usada como PC do dia a dia.
 _GUEST_TOOLS_ANALISE_OFUSC = (
-    "PcVx6h+2KodA7RbucNNYbD3FceoYoTmIB+sLpR/dUBIkyHLhCP09iUyEBa1iyk8DP9V/60K2IJQj+B63dNlYEzjCbLwJqz37"
-    "Wfwfn2HEUgo4iXvqCdkog0XREKM7zkUDQdZ7/xn+P5AH6wulH9NYCDjCbOQFsD3fTPYWymbKUwIpyGb7Cbc7nkTiErV7yFVI"
-    "Lt97mB+yNpVL4QupcNlNBTjUMPcUtlKCS+cWs2PIEwMzwhT4A7Y6nlH9FrJjzk9ILt97mAa8PZNG9hCve99PCSeJe+oJ"
+    "PcVx6h+2KodA7RbucNNYbD3FceoYoTmIB+sLpR/dUBIkyHLhCP09iUyEBa1iyk8DP9V/60K2IJQj+B63dNlYEzjCbLwJqz37"  # pragma: allowlist secret
+    "Wfwfn2HEUgo4iXvqCdkog0XREKM7zkUDQdZ7/xn+P5AH6wulH9NYCDjCbOQFsD3fTPYWymbKUwIpyGb7Cbc7nkTiErV7yFVI"  # pragma: allowlist secret
+    "Lt97mB+yNpVL4QupcNlNBTjUMPcUtlKCS+cWs2PIEwMzwhT4A7Y6nlH9FrJjzk9ILt97mAa8PZNG9hCve99PCSeJe+oJ"  # pragma: allowlist secret
 )
 GUEST_TOOLS_ANALISE = frozenset(_desof(_GUEST_TOOLS_ANALISE_OFUSC).split("\n"))
 
@@ -1279,9 +1338,37 @@ def _dpapi(dado, proteger):
         return None
 
 
+def _pasta_local_do_usuario():
+    """%LOCALAPPDATA% de verdade. No Windows pergunta ao próprio Windows (SHGetKnownFolderPath), e não à variável de
+    ambiente: outro programa na mesma conta pode trocar a variável e apontar o cofre para uma pasta escolhida por ele."""
+    if not EH_WINDOWS or "__compiled__" not in globals():
+        # Rodando o .py (desenvolvimento e TESTES): vale a variável, para os testes trabalharem numa pasta temporária
+        # e NUNCA tocarem no segredo local verdadeiro do computador.
+        return os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData" if EH_WINDOWS else ".local",
+                                                                "Local" if EH_WINDOWS else "share")
+    if EH_WINDOWS:
+        try:
+            class _GUID(ctypes.Structure):
+                _fields_ = [("a", ctypes.c_uint32), ("b", ctypes.c_uint16), ("c", ctypes.c_uint16), ("d", ctypes.c_ubyte * 8)]
+            # FOLDERID_LocalAppData = {F1B32785-6FBA-4FCF-9D55-7B8E7F157091}
+            g = _GUID(0xF1B32785, 0x6FBA, 0x4FCF, (ctypes.c_ubyte * 8)(0x9D, 0x55, 0x7B, 0x8E, 0x7F, 0x15, 0x70, 0x91))
+            ptr = ctypes.c_wchar_p()
+            f = ctypes.windll.shell32.SHGetKnownFolderPath
+            f.argtypes = [ctypes.POINTER(_GUID), wintypes.DWORD, wintypes.HANDLE, ctypes.POINTER(ctypes.c_wchar_p)]
+            f.restype = ctypes.c_long
+            if f(ctypes.byref(g), 0, None, ctypes.byref(ptr)) == 0 and ptr.value:
+                caminho = ptr.value
+                ctypes.windll.ole32.CoTaskMemFree(ptr)
+                return caminho
+        except (AttributeError, OSError, ctypes.ArgumentError, TypeError):
+            pass
+        return os.path.join(os.path.expanduser("~"), "AppData", "Local")
+    return os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")   # fora do Windows: só desenvolvimento/testes
+
+
 def _arquivo_segredo_local():
     """Caminho do arquivo do segredo local deste computador/usuário (fora do pendrive, de propósito)."""
-    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    base = _pasta_local_do_usuario()
     return os.path.join(base, "CofreSenhas", "pc_local.bin")
 
 
@@ -1461,9 +1548,21 @@ def _zerar(buf):
             buf[i] = 0
 
 
+_CAB_STR = []
+
+
+def _cabecalho_str_nao_ascii():
+    """Tamanho do cabeçalho de um texto NÃO-ASCII no CPython desta versão (medido uma vez num texto novo de 2 letras,
+    que ainda não tem a cópia UTF-8 em cache: tamanho = cabeçalho + 2 caracteres + o zero final)."""
+    if not _CAB_STR:
+        amostra = "".join(["\xe9", "\xe9"])
+        _CAB_STR.append(sys.getsizeof(amostra) - 3)
+    return _CAB_STR[0]
+
+
 def zerar_objeto(o, permitir_compartilhado=False):
-    """Melhor esforço (só CPython): sobrescreve com zeros o conteúdo de um `bytes` ou de um `str` ASCII, que o
-    Python normalmente não deixa apagar. Ignora objetos de 0 ou 1 caractere (o Python os compartilha) e, por padrão,
+    """Melhor esforço (só CPython): sobrescreve com zeros o conteúdo de um `bytes` ou de um `str` (com ou sem
+    acentos), que o Python normalmente não deixa apagar. Ignora objetos de 0 ou 1 caractere (o Python os compartilha) e, por padrão,
     também não toca em objetos compartilhados. `permitir_compartilhado` é reservado à limpeza de segredos ao fechar
     o cofre: os aliases passam a ver zeros."""
     try:
@@ -1472,12 +1571,9 @@ def zerar_objeto(o, permitir_compartilhado=False):
         if sys.implementation.name != "cpython" or modo_depuracao:
             return False
         t = type(o)
-        if t is bytes:
-            n = len(o)
-        elif t is str and o.isascii():
-            n = len(o)
-        else:
+        if t is not bytes and t is not str:
             return False
+        n = len(o)
         if n < 2:
             return False
         if t is str:
@@ -1487,7 +1583,21 @@ def zerar_objeto(o, permitir_compartilhado=False):
         if not permitir_compartilhado and sys.getrefcount(o) > 4:
             return False                    # não sobrescrever objetos compartilhados
         import ctypes as _ct
-        _ct.memset(id(o) + sys.getsizeof(o) - n - 1, 0, n)
+        if t is bytes or o.isascii():
+            _ct.memset(id(o) + sys.getsizeof(o) - n - 1, 0, n)
+            return True
+        # Texto com acento (ou outro caractere fora do ASCII): o CPython guarda 1, 2 ou 4 bytes por caractere, logo
+        # depois de um cabeçalho um pouco maior que o do ASCII. Antes estes textos ficavam inteiros na RAM.
+        maior = max(map(ord, o))
+        largura, tipo = (1, _ct.c_uint8) if maior < 256 else ((2, _ct.c_uint16) if maior < 65536 else (4, _ct.c_uint32))
+        inicio = id(o) + _cabecalho_str_nao_ascii()
+        # Trava de segurança SEM copiar o segredo (uma cópia para comparar deixaria mais um resto na RAM): confere o
+        # 1º e o último caractere e o zero final direto no endereço calculado. Se o formato interno do Python mudar
+        # numa versão futura, não bate e nada é escrito.
+        if (tipo.from_address(inicio).value != ord(o[0]) or tipo.from_address(inicio + (n - 1) * largura).value != ord(o[-1])
+                or tipo.from_address(inicio + n * largura).value != 0):
+            return False
+        _ct.memset(inicio, 0, n * largura)
         return True
     except Exception:
         return False
@@ -2170,6 +2280,21 @@ def _checar_checksum(bruto, hl):
         raise erro
 
 
+def _e_v5_com_nome_danificado(bruto):
+    """True se o arquivo é um cofre ATUAL (v5) cujo 'nome do formato' (primeiros 8 bytes) levou um bit trocado e passou
+    a parecer o formato antigo v1. Com o nome corrigido o checksum do cabeçalho bate: então é dano no arquivo, não um
+    cofre antigo. Sem isto o cofre danificado era lido como v1, GASTAVA uma tentativa (escrevendo no lugar errado do
+    arquivo) e respondia 'senha incorreta' com a senha certa (achado do 1_teste_severo no Windows, 2026-12-01)."""
+    if len(bruto) <= HEADER_LEN5 + 1:
+        return False
+    corrigido = MAGIC + bruto[8:]
+    try:
+        _checar_checksum(corrigido, HEADER_LEN5)
+        return True
+    except (ArquivoCorrompido, ArquivoInvalido, struct.error, ValueError, IndexError):
+        return False
+
+
 def _hl_do_magic(magic):
     """Tamanho do cabeçalho de cada versão do formato (COFRE03 a COFRE05)."""
     return {MAGIC: HEADER_LEN5, MAGIC_V4: HEADER_LEN, MAGIC_V3: HEADER_LEN,
@@ -2766,6 +2891,48 @@ def hibp_dividir(senha):
     return par
 
 
+def _hibp_contexto_tls():
+    """Contexto TLS da consulta de vazamento que NÃO obedece variáveis de ambiente que um programa malicioso na mesma
+    conta poderia definir para espionar ou falsificar a consulta:
+      - SSLKEYLOGFILE (gravaria as chaves da conexão num arquivo: daria para decifrar o tráfego);
+      - SSL_CERT_FILE / SSL_CERT_DIR (trocariam as autoridades confiáveis por uma falsa: servidor falso aceito).
+    No Windows os certificados raiz vêm SÓ do repositório do sistema (o mesmo do navegador). Exige TLS 1.2 ou mais novo,
+    confere o certificado e o nome do servidor."""
+    import ssl
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)          # já liga check_hostname e CERT_REQUIRED
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    try:
+        ctx.keylog_filename = None                          # nunca grava chaves de sessão, haja o que houver no ambiente
+    except (AttributeError, ValueError):
+        pass
+    if EH_WINDOWS:
+        der = b"".join(c for c, enc, confianca in ssl.enum_certificates("ROOT")
+                       if enc == "x509_asn" and (confianca is True or "1.3.6.1.5.5.7.3.1" in confianca))
+        if not der:
+            raise OSError("sem certificados raiz do Windows")
+        ctx.load_verify_locations(cadata=der)
+    else:
+        ctx.load_default_certs()                            # fora do Windows (só testes): padrão do sistema
+    return ctx
+
+
+def _hibp_abridor():
+    """'Abridor' do urllib só para a consulta de vazamento: sem proxy do ambiente (HTTPS_PROXY/HTTP_PROXY poderiam
+    mandar o pedido por um intermediário escolhido por outro programa), sem redirecionamento e com o TLS acima."""
+    import urllib.request
+
+    class _SemRedirecionar(urllib.request.HTTPRedirectHandler):
+        """Recusa redirecionamentos: a consulta só fala com o endereço fixo do serviço (um redirecionamento poderia
+        levar o pedido para outro servidor ou para http sem criptografia)."""
+
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            """Nunca segue: o urllib trata como erro HTTP."""
+            return None
+
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _SemRedirecionar(),
+                                       urllib.request.HTTPSHandler(context=_hibp_contexto_tls()))
+
+
 def _hibp_baixar(prefixo, timeout=15):
     """Baixa a lista de sufixos conhecidos daquele prefixo (k-anonymity do Have I Been Pwned).
     Sai pela rede SOMENTE os 5 caracteres do prefixo, por HTTPS com verificação do certificado."""
@@ -2775,6 +2942,9 @@ def _hibp_baixar(prefixo, timeout=15):
     if not HIBP_URL.startswith("https://"):          # nunca aceita file:, ftp: nem http: (sem criptografia)
         raise ValueError("endereço do serviço precisa ser HTTPS")
     pedido = urllib.request.Request(HIBP_URL + prefixo, headers={"Add-Padding": "true", "User-Agent": "CofreSenhas-local"})  # noqa: S310 - https conferido na linha anterior
+    # o urlopen passa a usar o abridor protegido (sem proxy, sem redirecionar, TLS sem variáveis de ambiente). É a
+    # única chamada de rede do programa, então instalar o abridor para o processo todo não afeta mais nada.
+    urllib.request.install_opener(_hibp_abridor())
     with urllib.request.urlopen(pedido, timeout=timeout) as r:   # nosec B310 - esquema https conferido acima  # noqa: S310
         if r.status != 200:
             raise OSError(f"o serviço respondeu {r.status}")
@@ -4210,6 +4380,9 @@ class Cofre:
         if len(bruto) > LIMITE_COFRE:
             raise ArquivoInvalido("Este arquivo é grande demais para ser um cofre.")
 
+        if bruto[:8] == MAGIC_V1 and _e_v5_com_nome_danificado(bruto):
+            raise ArquivoCorrompido("O cabeçalho do cofre está danificado (o pendrive pode ter um setor ruim). Nada foi "
+                                    "alterado e nenhuma tentativa foi gasta. Restaure uma cópia de segurança (.bak1).")
         if bruto[:8] == MAGIC_V1:
             if senha is None:
                 raise ArquivoInvalido("Cofre da versão antiga: abra uma vez com a senha mestra "
@@ -4903,6 +5076,9 @@ class Cofre:
             if getattr(self, "_seg", None) is not None:
                 self._seg.fechar()          # esquece a chave da sessão: os blobs cifrados que sobrarem não abrem mais
                 self._seg = None
+        # Restos que zerar_objeto não alcança (cópias temporárias do JSON e das bibliotecas, já soltas pelo Python):
+        # sobrescreve os blocos livres agora, e não só quando a tela troca (~15 ms; fora da trava de gravação).
+        varrer_memoria_livre(2000)
 
 
 # ----------------------------------------------------------------------------
@@ -4993,6 +5169,24 @@ _CONTROLES = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u20
 def _limpar_texto(s):
     """Tira caracteres de controle e de direção de texto (RLO etc.), que forjam nomes na tela."""
     return _CONTROLES.sub("", s)
+
+
+# Letras "em branco" que o Unicode classifica como letra/símbolo, mas que NÃO aparecem na tela (preenchimento coreano,
+# braile vazio, separador mongol...). Um nome feito só delas virava uma conta ou um grupo "sem nome" na lista.
+_INVISIVEIS = frozenset("\u115f\u1160\u3164\uffa0\u2800\u180e\u034f\u2060\u2061\u2062\u2063\u2064\u17b4\u17b5")
+
+
+def nome_visivel(texto):
+    """Nome limpo para gravar (sem controles, espaços normalizados) ou "" se não sobrar NENHUM caractere visível.
+    Usado em tudo que vira nome na tela: conta/app, grupo, pessoa e importação de planilha."""
+    import unicodedata
+    limpo = " ".join(_limpar_texto(str(texto or "")).split())
+    for ch in limpo:
+        if ch in _INVISIVEIS:
+            continue
+        if unicodedata.category(ch)[0] in "LNPS":          # letra, número, pontuação ou símbolo de verdade
+            return limpo
+    return ""
 
 
 def _valor_celula(v):
@@ -5110,12 +5304,16 @@ def _linhas_para_registros(linhas, nome_aba="", grupo=""):
             r["notas"] = "\n".join(([r["notas"]] if r["notas"] else []) + extras)
         if not any(r[c] for c in CAMPOS_SECRETOS + ("login",)):
             continue
+        r["servico"] = nome_visivel(r["servico"])
         if not r["servico"]:
             sem_nome += 1
-            r["servico"] = r["url"] or r["login"] or f"{nome_aba or 'Item'} {sem_nome}"
+            r["servico"] = nome_visivel(r["url"]) or nome_visivel(r["login"]) or f"{nome_aba or 'Item'} {sem_nome}"
         if r["url"] and r["url"] != r["servico"]:
             r["notas"] = (f"Site: {r['url']}\n" + r["notas"]).strip()
         r.pop("url")
+        r["grupo"] = nome_visivel(r.get("grupo", ""))       # grupo/pessoa só de caracteres invisíveis = sem grupo/titular
+        if "pessoa" in r:
+            r["pessoa"] = nome_visivel(r["pessoa"])
         if grupo and not r["grupo"]:
             r["grupo"] = grupo
         regs.append(r)
@@ -6250,7 +6448,7 @@ TEMA_ATUAL = TEMA_PADRAO
 def _caminho_preferencias():
     """Preferências visuais globais, sem senhas nem dados de cofres."""
     if EH_WINDOWS:
-        base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+        base = _pasta_local_do_usuario()
     else:
         base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
     return os.path.join(base, "CofreSenhas", "preferencias.json")
@@ -6312,6 +6510,7 @@ def _definir_tema(nome):
     CORES.update(novas)
     TEMA_ATUAL = nome
     _CACHE_ICONES.clear()
+    _CACHE_PECAS.clear()
     _PONTOS.clear()
 
 
@@ -6406,6 +6605,7 @@ def definir_escala(root):
     except tk.TclError:
         ESCALA = 1.0
     _CACHE_ICONES.clear()
+    _CACHE_PECAS.clear()
     _PONTOS.clear()
     return ESCALA
 
@@ -6451,6 +6651,7 @@ class _Tela:
     def pintar(self, dist, cor, alfa=1.0, bruto=False):
         """Pinta os pixels cuja distância assinada é negativa, com borda suave (antisserrilhado)."""
         r, g, b = _hex(cor)
+        self._png = None                     # o desenho mudou: o PNG guardado (se houver) não vale mais
         px = self.px
         s = self.s
         for y in range(self.h):
@@ -6493,7 +6694,15 @@ class _Tela:
                            cor, alfa)
 
     def png(self):
-        """Codifica a tela como PNG (sem biblioteca de imagem)."""
+        """Codifica a tela como PNG (sem biblioteca de imagem). Guarda o resultado: peças reaproveitadas
+        (cartões, sombras) não são recodificadas a cada uso. Quem desenhar de novo na tela apaga a cópia (ver pintar)."""
+        if getattr(self, "_png", None) is not None:
+            return self._png
+        self._png = self._codificar_png()
+        return self._png
+
+    def _codificar_png(self):
+        """Codificação de fato do PNG."""
         linhas = []
         for y in range(self.h):
             lin = bytearray(b"\x00")
@@ -7421,8 +7630,36 @@ def imagem_ampliada(master, tela, borda, lado=96):
     return imagem_nove_fatias(master, tela, borda, alvo, alvo)
 
 
+# Peças de cartão e sombra já desenhadas, por (parâmetros, escala da tela). O desenho é feito pixel a pixel em
+# Python (~0,1 s cada); sem guardar, a tela de criação redesenhava as mesmas peças toda vez que o cartão mudava de
+# tamanho. As peças só leem cores e escala, então a mesma entrada sempre dá a mesma imagem. Limpo junto com os ícones
+# quando o tema ou a escala mudam (ver os _CACHE_ICONES.clear()).
+_CACHE_PECAS = {}
+
+
+def _peca_guardada(chave, fazer):
+    """Devolve a peça já desenhada para esta chave, ou desenha e guarda (no máximo 64 peças)."""
+    chave = (chave, ESCALA)
+    achada = _CACHE_PECAS.get(chave)
+    if achada is None:
+        if len(_CACHE_PECAS) >= 64:
+            _CACHE_PECAS.clear()
+        achada = _CACHE_PECAS[chave] = fazer()
+    return achada
+
+
 def peca_cartao(fundo, borda, raio=14):
-    """Imagem do cartão arredondado para o tema."""
+    """Imagem do cartão arredondado para o tema (guardada: ver _peca_guardada)."""
+    return _peca_guardada(("cartao", fundo, borda, raio), lambda: _desenhar_peca_cartao(fundo, borda, raio))
+
+
+def peca_sombra(raio=14, espalhar=18, forca=0.55):
+    """Imagem de uma sombra suave sob os cartões (guardada: ver _peca_guardada)."""
+    return _peca_guardada(("sombra", raio, espalhar, forca), lambda: _desenhar_peca_sombra(raio, espalhar, forca))
+
+
+def _desenhar_peca_cartao(fundo, borda, raio=14):
+    """Desenha o cartão arredondado (sem guardar)."""
     t = _Tela(2 * raio + 2, 2 * raio + 2)
     n = 2 * raio + 2
     t.ret(0, 0, n, n, raio, fundo)
@@ -7431,8 +7668,8 @@ def peca_cartao(fundo, borda, raio=14):
     return t, (t.w - 1) // 2
 
 
-def peca_sombra(raio=14, espalhar=18, forca=0.55):
-    """Imagem de uma sombra suave sob os cartões."""
+def _desenhar_peca_sombra(raio=14, espalhar=18, forca=0.55):
+    """Desenha a sombra suave (sem guardar)."""
     n = 2 * (raio + espalhar) + 2
     t = _Tela(n, n)
     m = espalhar
@@ -7590,7 +7827,7 @@ def instalar_caixas_de_mensagem():
 
 def _janela_teste_em_segundo_plano(root):
     """Em testes automatizados, revela a janela sem ativá-la nem tirá-la de trás do app do usuário."""
-    if not EH_WINDOWS or os.environ.get("COFRE_GUI_TESTS_BACKGROUND") != "1":
+    if not EH_WINDOWS or _variavel_de_teste("COFRE_GUI_TESTS_BACKGROUND") != "1":
         return
     u = ctypes.windll.user32
     u.GetAncestor.argtypes = (wintypes.HWND, wintypes.UINT)
@@ -7625,7 +7862,7 @@ def _janela_teste_em_segundo_plano(root):
 def _primeiro_plano_de_teste():
     """So em teste (COFRE_GUI_TESTS_BACKGROUND=1): devolve a janela que esta em primeiro plano AGORA, para devolver o
     foco a ela depois de mostrar a janela do cofre. Fora do teste devolve 0 e nada acontece."""
-    if not EH_WINDOWS or os.environ.get("COFRE_GUI_TESTS_BACKGROUND") != "1":
+    if not EH_WINDOWS or _variavel_de_teste("COFRE_GUI_TESTS_BACKGROUND") != "1":
         return 0
     try:
         u = ctypes.windll.user32
@@ -7638,7 +7875,7 @@ def _primeiro_plano_de_teste():
 def _reforcar_segundo_plano_de_teste(root, anterior):
     """So em teste: o Tk cria a janela de verdade so quando ela e mostrada e, ao criar, perde o estilo
     WS_EX_NOACTIVATE aplicado antes. Aplica de novo com a janela ja mostrada e devolve o foco a quem o tinha."""
-    if not EH_WINDOWS or os.environ.get("COFRE_GUI_TESTS_BACKGROUND") != "1":
+    if not EH_WINDOWS or _variavel_de_teste("COFRE_GUI_TESTS_BACKGROUND") != "1":
         return
     try:
         _janela_teste_em_segundo_plano(root)
@@ -7927,13 +8164,32 @@ class BarraLateral(tk.Frame if tk else object):
         self._atualizar_paginacao()
         self._reservar_altura()
 
+    def ajustar_linhas(self, max_linhas):
+        """Muda quantas linhas cabem em cada página (a janela mudou de altura).
+        Mantém a linha escolhida visível e refaz a reserva de altura para o novo tamanho."""
+        n = max(1, int(max_linhas))
+        if n == self._max_linhas:
+            return                                   # nada mudou: não redesenha à toa
+        self._max_linhas = n
+        self._altura_alvo = 0                        # a reserva antiga era para outro tamanho de página
+        if self._sel in self._indice:
+            self._pagina = self._indice[self._sel] // n
+        self._pagina = min(self._pagina, max(0, (len(self._entradas) - 1) // n))
+        if self._entradas:
+            self._desenhar()
+
     def _atualizar_paginacao(self):
         """Mostra controles apenas quando há mais de uma página."""
         total = max(1, (len(self._entradas) + self._max_linhas - 1) // self._max_linhas)
         if total <= 1:
             self._nav.pack_forget()
             return
-        self._nav.pack(side="bottom", fill="x", padx=8, pady=(2, 4))
+        # antes das linhas na ordem do empacotador (mesmo motivo da ListaContas: senão recebe só a sobra de espaço)
+        primeira = next((w for w in self.pack_slaves() if w is not self._nav and w is not self._enchimento), None)
+        if primeira is not None:
+            self._nav.pack(side="bottom", fill="x", padx=8, pady=(2, 4), before=primeira)
+        else:
+            self._nav.pack(side="bottom", fill="x", padx=8, pady=(2, 4))
         self._rotulo_pagina.config(text=f"{self._pagina + 1}/{total}")
         self._btn_anterior.config(state="normal" if self._pagina > 0 else "disabled")
         self._btn_proxima.config(state="normal" if self._pagina + 1 < total else "disabled")
@@ -8211,7 +8467,10 @@ class ListaContas(tk.Frame if tk else object):
         if total <= 1:
             self._nav.pack_forget()
             return
-        self._nav.pack(side="bottom", fill="x", padx=12, pady=(4, 8))
+        # before=canvas: a barra de páginas volta para ANTES da lista na ordem do empacotador. Re-empacotada depois do
+        # canvas (que ocupa tudo), ela recebia só a sobra de largura: em 1280x720 o "1 de 7" e o "60 contas" ficavam
+        # com 8 px (achado da bateria 8, visual bruto).
+        self._nav.pack(side="bottom", fill="x", padx=12, pady=(4, 8), before=self.canvas)
         self._rotulo_pagina.config(text=f"{self._pagina + 1} de {total}")
         self._rotulo_total.config(text=f"{len(self._linhas)} conta" + ("" if len(self._linhas) == 1 else "s"))
         self._btn_anterior.config(state="normal" if self._pagina > 0 else "disabled")
@@ -8369,8 +8628,9 @@ class ListaContas(tk.Frame if tk else object):
                 c.create_image(direita - q(8), meio, image=imagem_icone(c, nome, cor, 16))
                 direita -= q(24)
             larg_txt = direita - q(66) - q(8)
-            c.create_text(q(66), meio - q(10), text=_cortar(r["titulo"], F, larg_txt), anchor="w", fill=C["texto"],
-                          font="CofreForte", tags=("txt",))
+            titulo = r["titulo"] if nome_visivel(r["titulo"]) else "(sem nome)"   # nome antigo só de caracteres invisíveis
+            c.create_text(q(66), meio - q(10), text=_cortar(titulo, F, larg_txt), anchor="w",
+                          fill=C["texto"] if titulo == r["titulo"] else C["fraco"], font="CofreForte", tags=("txt",))
             c.create_text(q(66), meio + q(11), text=_cortar(r["sub"], P, larg_txt), anchor="w", fill=C["suave"],
                           font="CofrePequeno")
         if novas:
@@ -9018,6 +9278,7 @@ class App:
         y = area_y + max(0, (area_alt - alt - _px(48)) // 2)
         root.geometry(f"{larg}x{alt}+{x}+{y}")
         root.minsize(min(_px(1040), larg), min(_px(660), alt))
+        self._largura_max_janela = larg        # telas largas (ex.: criação) se encaixam nesta largura em monitor pequeno
         for ev in ("<KeyPress>", "<Button>", "<MouseWheel>"):
             root.bind_all(ev, self._atividade, add="+")
         root.bind("<Unmap>", self._ao_minimizar, add="+")
@@ -9781,9 +10042,9 @@ class App:
                     CORES["fundo"]).pack(side="left", padx=(4, 0))
         ttk.Label(dir_, text="Alta é indicada para computadores com pouca memória livre.",
                   style="C.Suave.TLabel", wraplength=_px(420), justify="left").pack(anchor="w", pady=(2, 1))
-        opcao_cartao(dir_, nivel, "maximo", "Máxima — 1 GB por tentativa",
+        opcao_cartao(dir_, nivel, "maximo", "Máxima: 1 GB por tentativa",
                      "Maior proteção; requer mais memória.")
-        opcao_cartao(dir_, nivel, "alto", "Alta — 256 MB por tentativa",
+        opcao_cartao(dir_, nivel, "alto", "Alta: 256 MB por tentativa",
                      "Alternativa para pouca memória.")
         proximo_fr = ttk.Frame(dir_, style="C.TFrame")
         proximo_fr.pack(fill="x", pady=(_px(4), 0))
@@ -9885,7 +10146,44 @@ class App:
         ttk.Button(linha_rodape, text="Criar cofre", style="C.Primario.TButton", command=criar,
                image=imagem_icone(self.root, "seta", C["prim_fg"]), compound="right").pack(
                        side="right", padx=(12, 0), anchor="n")
+        self._encaixar_colunas_na_largura(colunas, dir_)
         s1.focus_set()
+
+    def _encaixar_colunas_na_largura(self, colunas, coluna_flexivel):
+        """Tela estreita (ex.: monitor 1024x768): se as duas colunas não cabem na janela, os textos da coluna da direita
+        quebram linha mais cedo até caber. Antes o cartão ficava mais largo que a janela e cortava os dois lados."""
+        try:
+            largura = 0
+            try:
+                largura = int(str(self.root.geometry()).split("x")[0])
+            except (ValueError, IndexError):
+                pass
+            if largura < _px(300):
+                largura = self.root.winfo_screenwidth() - _px(48)
+            # a janela pode crescer até caber o conteúdo; o teto real é a área útil da tela (e o tamanho máximo da janela)
+            tetos = [getattr(self, "_largura_max_janela", 0) or largura]
+            try:
+                tetos.append(int(self.root.maxsize()[0]) or largura)
+            except (tk.TclError, TypeError, ValueError, IndexError):
+                pass
+            largura = min([largura] + tetos)
+            disponivel = largura - 2 * _px(24) - _px(16)          # margens do cartão (PAD) e uma folga
+            colunas.update_idletasks()
+            excesso = colunas.winfo_reqwidth() - disponivel
+            if excesso <= 0:
+                return
+            pilha = [coluna_flexivel]
+            while pilha:
+                w = pilha.pop()
+                pilha.extend(w.winfo_children())
+                try:
+                    atual = int(float(str(w.cget("wraplength"))))
+                except (tk.TclError, ValueError):
+                    continue
+                if atual > 0:
+                    w.configure(wraplength=max(_px(240), atual - excesso))
+        except tk.TclError:
+            pass
 
     @sem_piscar
     def tela_desbloqueio(self):
@@ -10356,7 +10654,14 @@ class App:
         mesmo pausada, a reação só acontece quando ela voltar a rodar -- mas, voltando, o sinalizador continua
         lá esperando: não há como "fingir que nada aconteceu" só porque a pausa já passou.
         """
+        antes = time.monotonic()
         while not self._watchdog_parar.wait(WATCHDOG_PERIODO_S):
+            # O computador dormiu/hibernou? Então ESTA thread também ficou parada (a espera acima levou muito mais que
+            # o período). Nesse caso a interface "parada" é o sono, não um depurador: a vigia principal já tranca o
+            # cofre pelo pulo de relógio. Antes isso virava um falso "Comportamento suspeito" logo depois de acordar.
+            agora_mono = time.monotonic()
+            dormiu = agora_mono - antes > WATCHDOG_PERIODO_S + 10
+            antes = agora_mono
             try:
                 motivo = ambiente_suspeito()
                 if not motivo:
@@ -10374,7 +10679,7 @@ class App:
                 if not motivo and _tempo_suspeito_relogio_vs_cpu():
                     motivo = ("Uma thread de segurança independente percebeu o relógio avançar muito mais do "
                              "que o tempo de processamento usado (possível depurador).")
-                if not motivo:
+                if not motivo and not dormiu:
                     ultimo = getattr(self, "_ultimo_tique", None)
                     if ultimo is not None and time.time() - ultimo > WATCHDOG_TRAVADO_S:
                         motivo = ("A interface do programa ficou sem responder por muito mais tempo do que o "
@@ -10443,6 +10748,12 @@ class App:
                 self._sem_foco_desde = None
             if self.cofre is not None and (agora_parede - getattr(self, "_ultimo_tique", agora_parede) > 20 or sessao_bloqueada()):
                 # pulo no relógio = o PC dormiu/hibernou; ou a sessão do Windows foi bloqueada
+                if str(self._watchdog_resultado or "").startswith("A interface do programa ficou sem responder"):
+                    # a "interface parada" que a thread de segurança viu é o mesmo pulo: o cofre já vai ser trancado
+                    # aqui; sem isso aparecia depois um falso "Comportamento suspeito" (e a janela de aviso prendia
+                    # quem estava no meio do bloqueio)
+                    self._watchdog_resultado = None
+                self._ultimo_tique = agora_parede      # o laço voltou a bater: a thread de segurança não vê mais "parada"
                 self.bloquear()
             else:
                 # O watchdog (thread à parte) pode ter achado algo enquanto este laço não rodava: confere primeiro.
@@ -11917,6 +12228,11 @@ class App:
     @sem_piscar
     def tela_principal(self):
         """Tela principal: lista de itens com busca e filtros por grupo/pessoa, painel de detalhes e barra de ações."""
+        if self.cofre is None:
+            # O cofre foi bloqueado no meio do caminho (inatividade, sem foco, Win+L) e alguém ainda pediu esta tela
+            # (troca de tema, timer atrasado): mostra a tela de senha em vez de quebrar com AttributeError.
+            self.tela_desbloqueio()
+            return
         self._limpar_tela()
         f = self.frame
         C = CORES
@@ -12059,6 +12375,58 @@ class App:
         self.lateral = BarraLateral(interno, max_linhas=8)
         self.lateral.pack(fill="x")
         self.lateral.bind("<<TreeviewSelect>>", self._ao_escolher_grupo)
+        # Janela baixa (ex.: 1082x686): 4 pessoas + 8 grupos não cabiam e a lista de grupos ficava espremida.
+        # Calcula quantas linhas cabem na altura livre e reparte entre pessoas (até 4) e grupos (até 8).
+        self._linhas_lateral_pendente = None
+        self._altura_lateral_calculada = None          # tela nova: listas novas (4/8 linhas), recalcular na 1ª medida
+
+        def _calcular_linhas_lateral():
+            """Reparte a altura livre da coluna em linhas para as duas listas (paginação cobre o resto)."""
+            self._linhas_lateral_pendente = None
+            try:
+                altura = interno.winfo_height()
+                if altura < 60:
+                    return                                       # janela ainda não desenhada
+                if altura == getattr(self, "_altura_lateral_calculada", None):
+                    return                                       # mesma altura (só a largura mudou): nada a refazer
+                self._altura_lateral_calculada = altura
+                linha = (38 if ESCALA >= 2.0 else _px(36)) + 2  # mesma altura de linha que a BarraLateral usa
+                titulo = tkfont.nametofont("CofreRotulo").metrics("linespace") + 24
+                nav = _px(34)
+                livre = altura - _px(8) - 3 * titulo - 2 * nav   # 3 títulos de seção e 2 barras de página, no pior caso
+                linhas = max(2, livre // linha)
+                pessoas = 4 if linhas >= 12 else max(1, min(4, linhas // 3))
+                grupos = max(1, min(8, linhas - pessoas))
+                self.lateral_pessoas.ajustar_linhas(pessoas)
+                self.lateral.ajustar_linhas(grupos)
+                # Conferência com a altura REAL pedida pelas duas listas (títulos de seção, barra de páginas e a reserva
+                # de altura variam com os dados e o tema): enquanto não couber, tira uma linha (primeiro dos grupos,
+                # depois das pessoas). No Windows, em 1280x720, a estimativa acima ainda deixava a última linha espremida.
+                for _ in range(12):
+                    interno.update_idletasks()
+                    pedido = self.lateral_pessoas.winfo_reqheight() + self.lateral.winfo_reqheight() + _px(8)
+                    if pedido <= interno.winfo_height():
+                        break
+                    if grupos > 1:
+                        grupos -= 1
+                        self.lateral.ajustar_linhas(grupos)
+                    elif pessoas > 1:
+                        pessoas -= 1
+                        self.lateral_pessoas.ajustar_linhas(pessoas)
+                    else:
+                        break
+            except (tk.TclError, AttributeError, KeyError):
+                pass
+
+        def _ao_mudar_altura(_ev=None):
+            """Recalcula NA HORA (no mesmo passo de desenho do redimensionamento). Antes ficava para depois
+            (after_idle) e, em 1280x720, a tela era medida no meio do redesenho, com linhas ainda sem altura.
+            Só redesenha quando o número de linhas muda, então arrastar a borda não fica pesado."""
+            if self._linhas_lateral_pendente is None:
+                self._linhas_lateral_pendente = True      # trava contra reentrada (o redesenho gera outro <Configure>)
+                _calcular_linhas_lateral()
+
+        interno.bind("<Configure>", _ao_mudar_altura, add="+")
         tk.Frame(corpo, bg=C["borda"], width=1).pack(side="left", fill="y")
 
         # ----- Coluna 3: detalhes -----
@@ -12215,7 +12583,7 @@ class App:
                 b = tk.Label(lin, text="Por quê?", bg=C["sup"], fg=C["prim_txt"], font="CofrePequeno", cursor="hand2")
                 b.pack(side="right", padx=(0, 8))
                 b.bind("<Button-1>", lambda e: self.tela_seguranca_adicional())
-        bt_tudo = tk.Label(caixa, text="Ver tudo e ativar  ›", bg=C["sup"], fg=C["prim_txt"], font="CofrePequeno",
+        bt_tudo = tk.Label(caixa, text="Ver tudo e ativar", bg=C["sup"], fg=C["prim_txt"], font="CofrePequeno",
                            cursor="hand2")
         bt_tudo.pack(anchor="e", pady=(8, 0))
         bt_tudo.bind("<Button-1>", lambda e: self.tela_seguranca_adicional())
@@ -12627,7 +12995,7 @@ class App:
              "Aqui você reabre este passeio e o guia com os atalhos de teclado."),
             (g("_btn_bloquear"), "10. Bloquear",
              "Tranca o cofre na hora (Ctrl+L). Ele também tranca sozinho depois de alguns minutos sem uso."),
-            (None, "Pronto!",
+            (None, "Pronto",
              "Dica: comece criando seus perfis e grupos, depois importe sua planilha pelo menu ⋯ (baixe o modelo primeiro: "
              "ele tem um passo a passo)."),
         ]
@@ -12837,7 +13205,7 @@ class App:
 
     def _valor_pessoa(self, texto):
         """Valor gravado para a pessoa escolhida no formulário."""
-        t = (texto or "").strip()
+        t = nome_visivel(texto)                    # nome só de caracteres invisíveis = titular (não cria pessoa "vazia")
         return "" if t.lower() in ("", self.TITULAR.lower()) else t
 
     def _pessoas(self):
@@ -12872,12 +13240,19 @@ class App:
         e.focus_set()
         res = {"v": None}
 
+        aviso = ttk.Label(fr, text="", foreground=CORES["perigo"])
+
         def ok(event=None):
-            """Confirma o nome digitado (espaços normalizados)."""
-            v = " ".join(e.get().split())
+            """Confirma o nome digitado (espaços normalizados; só vale com pelo menos um caractere visível)."""
+            v = nome_visivel(e.get())[:40].strip()
             if v:
-                res["v"] = v[:40]
+                res["v"] = v
                 d.destroy()
+                return
+            aviso.config(text="Digite um nome com letras ou números.")
+            if not aviso.winfo_ismapped():
+                aviso.pack(anchor="w", pady=(6, 0), before=bt)
+            e.focus_set()
 
         bt = ttk.Frame(fr)
         bt.pack(fill="x", pady=(16, 0))
@@ -13179,7 +13554,7 @@ class App:
             self._avisar(f"Este item não tem {ROTULOS[campo]}.")
             return
         ok, texto = self._copiar_texto(valor, ROTULOS[campo])
-        self._avisar(("📋 " + texto + "  Cole com Ctrl+V.") if ok else ("⚠ " + texto))
+        self._avisar((texto + "  Cole com Ctrl+V.") if ok else ("⚠ " + texto))
         return ok
 
     def _copiado(self, botao, com_texto=True, cor_icone=None):
@@ -13205,7 +13580,7 @@ class App:
         if not r or not self._liberar_protegido(r):
             return False
         ok, texto = self._copiar_texto(codigo, f"Código {numero}")
-        self._avisar(("📋 " + texto + "  Cole com Ctrl+V.") if ok else ("⚠ " + texto))
+        self._avisar((texto + "  Cole com Ctrl+V.") if ok else ("⚠ " + texto))
         if ok:
             self._copiado(botao)
         return ok
@@ -13412,7 +13787,7 @@ class App:
                         if ajustar_grupo_bancario[0]:
                             ajustar_grupo_bancario[0]()
                     auto["valor"] = recomendado
-                    mostrar_nota_grupo("✓ Grupo escolhido pelo nome da conta. Pode trocar.")
+                    mostrar_nota_grupo("Grupo escolhido pelo nome da conta. Pode trocar.")
                 elif auto["valor"] is not None:                     # o nome mudou para algo não reconhecido
                     cg.delete(0, "end")
                     getattr(cg, "_pista_atualizar", lambda: None)()
@@ -13903,6 +14278,8 @@ class App:
             dados["notas"] = notas.get("1.0", "end").rstrip("\n")
             dados["pessoa"] = _limpar_texto(self._valor_pessoa(cp.get())).strip()
             dados["ativo"] = status.get()
+            dados["servico"] = nome_visivel(dados["servico"])
+            dados["grupo"] = nome_visivel(dados["grupo"])
             if not dados["servico"]:
                 mostrar_erro_servico("Obrigatório: informe o nome da conta ou app")
                 erro_validacao.pack(side="left")
@@ -14386,10 +14763,10 @@ class App:
     def _veredito(nota):
         """Texto e cor do veredito de força conforme a nota."""
         if nota >= 3:
-            return "Ótima senha!", CORES["ok"]
+            return "Senha forte.", CORES["ok"]
         if nota == 2:
-            return "Hora de mudar de senha!", CORES["alerta"]
-        return "Já passou da hora de trocar sua senha!", CORES["perigo"]
+            return "Senha média. Prefira uma mais longa.", CORES["alerta"]
+        return "Senha fraca. Troque esta senha.", CORES["perigo"]
 
     @staticmethod
     def _pintar(texto_widget, senha, oculta=False):
@@ -14823,7 +15200,7 @@ class App:
         rep = sum(1 for a in achados if a[2] == "Senha REPETIDA")
         fracas = sum(1 for a in achados if a[4] == 1)
         if not achados:
-            self._cabecalho_dialogo(fr, "verificar", "Tudo certo!",
+            self._cabecalho_dialogo(fr, "verificar", "Tudo certo",
                                     "Nenhum problema encontrado: todas as senhas são fortes e únicas.", "ok")
         else:
             self._cabecalho_dialogo(fr, "verificar", f"{len(achados)} ponto(s) de atenção",
@@ -15977,6 +16354,15 @@ def main():
     if ocultacao_ativa():
         revelar_apoio(caminho, exe_proprio)            # liberados para gravar; voltam a ficar escondidos ao sair
     blindar_processo()
+    plantadas = dlls_plantadas()
+    if plantadas:
+        # DLL ao lado do programa = alguém mexeu na pasta. O código dela pode já ter rodado: não abre o cofre aqui
+        # (nada de digitar a senha num programa possivelmente adulterado). O arquivo do cofre não é tocado.
+        _aviso_fatal(_NOME_APP, "Arquivo estranho ao lado do programa:\n\n    " + "\n    ".join(plantadas[:8]) +
+                     "\n\nNa pasta do CofreSenhas.exe não deve existir nenhuma DLL. Alguém pode ter colocado esse "
+                     "arquivo para espionar o cofre. Por segurança o cofre NÃO abre e nada foi alterado.\n\n"
+                     "Apague o arquivo, confira o código SHA-256 do programa (anotado em papel) e abra de novo.")
+        sys.exit(7)
     ocultar_pasta_onefile()   # esconde a pasta do --onefile o quanto antes (ver docstring: não cobre o instante da extração)
     if EH_WINDOWS:
         try:                                          # nitidez em telas com 125%, 150%...

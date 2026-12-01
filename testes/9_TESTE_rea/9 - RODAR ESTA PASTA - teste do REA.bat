@@ -21,6 +21,11 @@ set "PYTHONIOENCODING=utf-8"
 set "PY=python"
 where py >nul 2>nul
 if not errorlevel 1 set "PY=py -3.13"
+rem Qual .exe testar: se ninguem passou (nem o "2 - TESTAR TUDO" nem um caminho como 1o argumento), o _achar_exe.bat
+rem lista TODOS os CofreSenhas.exe achados (compilacao, PC, pendrive) e PERGUNTA qual; sem resposta usa o mais novo.
+if /i "%~x1"==".exe" set "COFRE_EXE=%~f1"
+if not defined COFRE_EXE if not defined COFRE_PULAR_EXE call "%~dp0..\7_TESTE_de_compilacao\_achar_exe.bat"
+if defined COFRE_EXE echo Testando: %COFRE_EXE%
 %PY% 9_rea_exe_engenharia_reversa.py %*
 set "COD=%errorlevel%"
 if not "%COD%"=="0" (

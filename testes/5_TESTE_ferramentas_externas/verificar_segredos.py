@@ -14,6 +14,7 @@ PULAR = {
     ".git", "pacotes_NAO_MEXER", "ambiente_virtual_ferramentas (NAO MEXER)", "__pycache__", "resultados", "CACHE", "CACHE_PROJETO_NAO_MEXER", "logs_de_compilacao",
     ".mypy_cache", ".pytest_cache", ".ruff_cache", "_build",
     "graphify-out",   # mapa gerado pelo graphify: esta no .gitignore e nunca e publicado (so impressoes digitais)
+    "backup_revisao",  # copias de antes de cada revisao (documentacao/backup_revisao): esta no .gitignore e nunca e publicada
 }
 
 
@@ -45,7 +46,7 @@ def main():
         achados.append("falha operacional: git ls-files nao pode ser executado")
     try:
         r = subprocess.run([sys.executable, "-m", "detect_secrets", "scan", "--all-files",
-                            "--exclude-files",                                                         r"(?:^|[/\\])(?:pacotes_NAO_MEXER|ambiente_virtual_ferramentas(?:[^/\\]*)|_venv[^/\\]*|venv[^/\\]*|\.venv|resultados|CACHE|CACHE_PROJETO_NAO_MEXER|logs_de_compilacao|\.mypy_cache|\.pytest_cache|\.ruff_cache|_build|\.git|graphify-out)(?:[/\\]|$)"],
+                            "--exclude-files",                                                         r"(?:^|[/\\])(?:pacotes_NAO_MEXER|ambiente_virtual_ferramentas(?:[^/\\]*)|_venv[^/\\]*|venv[^/\\]*|\.venv|resultados|CACHE|CACHE_PROJETO_NAO_MEXER|logs_de_compilacao|\.mypy_cache|\.pytest_cache|\.ruff_cache|_build|\.git|graphify-out|backup_revisao)(?:[/\\]|$)"],
                            cwd=raiz, capture_output=True, text=True, timeout=600)
         if r.returncode != 0:
             achados.append("falha operacional: detect-secrets scan retornou erro")

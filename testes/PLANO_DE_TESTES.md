@@ -191,3 +191,11 @@ Achados: (1) barra lateral (contador à direita espremido por nomes longos): cor
 - **Bateria 3:** perfil do Tkinter plantado, módulo plantado na pasta do programa e variáveis de ambiente contra o `.exe` (simulados em Python).
 - **Bateria 1:** limpeza do texto decifrado e vazamento na lista de processos.
 - **Pendente no Windows:** recompilar; conferir que o `.exe` abre normalmente; soltar um `.Tk.py` inofensivo na pasta do programa e confirmar que nada acontece; rodar as baterias 2, 7, 9 e 10.
+
+## Acréscimos de 2026-12-01 (tarde)
+
+- Novos: `1_teste_hibp_ambiente_hostil.py`, `1_teste_zerar_texto_com_acento.py`, `2_teste_gui_grupos_janela_minima.py`.
+- `2_teste_gui_desempenho_usabilidade.py`: o tempo do "Novo item" é medido com o `tracemalloc` desligado (ligado, ele media o próprio medidor); a memória continua medida com 10 aberturas a mais. Limite de 850 ms mantido.
+- Baterias 9 e 10: se ninguém passar o caminho, `7_TESTE_de_compilacao/_escolher_exe.ps1` lista todos os `CofreSenhas.exe` (compilação do projeto, `%USERPROFILE%\CofreSenhas`, pendrives) e pergunta qual; sem resposta em 60 s usa o mais novo.
+- "2 - TESTAR TUDO": pastas 8, 9 e 10 não pedem mais ENTER. No fim, `6_TESTE_ferramentas_dos_testes/encerrar_cofres_dos_testes.py` fecha os cofres abertos pelos testes (pede só o direito de encerrar, o único que a blindagem aceita).
+- Se o antivírus segurar o `.exe` novo, as baterias 7 e 10 recebem "Acesso negado": libere o arquivo no antivírus e rode de novo.

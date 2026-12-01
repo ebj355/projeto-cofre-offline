@@ -282,6 +282,21 @@ def verificar_edicao_bloqueada(dll, pasta):
         marcar("aviso", "permissoes da pasta temporaria: nao consegui conferir", str(ex)[:120])
 
 
+def _encerrar_so_com_terminate(pid):
+    """Abre o processo pedindo SÓ o direito de encerrar (0x0001) e encerra. True se conseguiu."""
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.windll.kernel32
+    k32.OpenProcess.restype = wintypes.HANDLE
+    h = k32.OpenProcess(0x0001, False, int(pid))
+    if not h:
+        return False
+    try:
+        return bool(k32.TerminateProcess(h, 1))
+    finally:
+        k32.CloseHandle(h)
+
+
 def _encerrar_arvore(proc):
     """Fecha o programa de verdade e deixa o lancador terminar sozinho (ele apaga a pasta temporaria ao perceber que o
     filho saiu). Se o lancador nao terminar, encerra a arvore toda. (terminate() so fecha o lancador e deixaria o
@@ -290,7 +305,10 @@ def _encerrar_arvore(proc):
         return
     try:
         for pid_filho, _nome in _processos_filhos(proc.pid):
-            subprocess.run(["taskkill", "/PID", str(pid_filho), "/F"], capture_output=True, timeout=30)
+            # A blindagem do cofre só deixa outros programas ENCERRÁ-LO (PROCESS_TERMINATE); o taskkill pede mais
+            # direitos e recebia "Acesso negado", deixando a janela do cofre esquecida na tela. Pede só o necessário.
+            if not _encerrar_so_com_terminate(pid_filho):
+                subprocess.run(["taskkill", "/PID", str(pid_filho), "/F"], capture_output=True, timeout=30)
         try:
             proc.wait(15)
             return

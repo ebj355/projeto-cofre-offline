@@ -67,7 +67,9 @@ ok(len([w for w in todos(app.frame) if w.winfo_class() == "TLabel" and w.winfo_i
 def contagem(): return len(list(todos(root))), len(tops(root))
 app.cofre = c.Cofre.abrir(P, senha=SENHA); app.tela_principal(); root.update()
 base_w, base_t = contagem()
-tracemalloc.start(); gc.collect(); m0 = tracemalloc.get_traced_memory()[0]
+# O TEMPO é medido com o tracemalloc DESLIGADO: ligado, ele deixa cada widget criado bem mais lento e a medida
+# virava "custo do medidor de memória", não do formulário (2026-12-01: 913 ms medidos com ele x ~450 ms sem).
+# A memória continua sendo medida logo abaixo, com 10 aberturas a mais e as 30 reconstruções, já com ele ligado.
 # 4 rodadas de 10 aberturas; vale a MENOR média (prática padrão de benchmark: ruído de CPU
 # da máquina de teste só aumenta o tempo, nunca diminui; assim o teste mede o código, não a carga).
 rodadas = []
@@ -79,6 +81,11 @@ for r in range(4):
         root.update()
     rodadas.append((time.perf_counter() - t0) / 10)
 dt = min(rodadas); medir("abrir+fechar 'Novo item' (melhor média de 4x10)", dt, 0.85)
+tracemalloc.start(); gc.collect(); m0 = tracemalloc.get_traced_memory()[0]
+for i in range(10):                                 # mais 10 aberturas, agora medindo a memória
+    app.dialogo_registro(None); root.update()
+    for w in tops(root): w.destroy()
+    root.update()
 # Limite atual 0,85 s. Na bateria de 2026-11-25 (Windows 11, tela nova do formulario com 'Adicionar credencial')
 # a melhor media foi 674 ms e reprovou o limite de 0,65 s por 24 ms; todas as outras medidas passaram com folga.
 # 0,85 s da ~26% de margem sobre o pior valor observado e ainda pega regressao real (reler o cofre/Argon2 a cada
@@ -91,7 +98,7 @@ dt = min(rodadas); medir("abrir+fechar 'Novo item' (melhor média de 4x10)", dt,
 for i in range(30):
     app.tela_principal(); root.update()
 gc.collect(); w1, t1 = contagem(); m1 = tracemalloc.get_traced_memory()[0]
-ok(abs(w1 - base_w) <= 5, f"sem vazamento de widgets após 40 diálogos + 30 reconstruções da tela ({base_w} → {w1})")
+ok(abs(w1 - base_w) <= 5, f"sem vazamento de widgets após 50 diálogos + 30 reconstruções da tela ({base_w} → {w1})")
 ok(t1 == base_t, f"sem janelas sobrando ({t1})")
 ok((m1 - m0) < 25 * 1024 * 1024, f"memória Python estável: +{(m1 - m0)/1024/1024:.1f} MB após os ciclos")
 tracemalloc.stop()

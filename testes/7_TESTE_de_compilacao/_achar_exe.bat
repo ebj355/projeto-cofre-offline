@@ -8,6 +8,18 @@ if defined COFRE_PULAR_EXE set "COFRE_EXE="
 if defined COFRE_PULAR_EXE goto :fim
 if defined COFRE_EXE if exist "%COFRE_EXE%" goto :fim
 set "COFRE_EXE="
+rem Sem caminho dado: lista TODOS os CofreSenhas.exe encontrados (mais novo primeiro) e pergunta qual testar.
+rem No modo automatico (COFRE_AUTO) a pergunta espera 60 s e depois usa o mais novo; com COFRE_NAO_PERGUNTAR nao pergunta.
+if not "%~1"=="" goto :busca_antiga
+set "ESCOLHA_TXT=%TEMP%\cofre_exe_escolhido_%RANDOM%.txt"
+set "SEMPERG="
+if defined COFRE_NAO_PERGUNTAR set "SEMPERG=-SemPergunta"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0_escolher_exe.ps1" -Raiz "%~dp0..\.." -Saida "%ESCOLHA_TXT%" %SEMPERG%
+for /f "usebackq delims=" %%L in ("%ESCOLHA_TXT%") do if not "%%L"=="" set "COFRE_EXE=%%L"
+del /q "%ESCOLHA_TXT%" >nul 2>nul
+if defined COFRE_EXE goto :fim
+if exist "%~dp0_escolher_exe.ps1" goto :fim
+:busca_antiga
 call :tentar "%~1"
 call :tentar "%COFRE_USB_DRIVE%"
 call :tentar "%~dp0"

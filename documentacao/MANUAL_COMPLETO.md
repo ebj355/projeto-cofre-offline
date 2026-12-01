@@ -784,3 +784,5 @@ Cada camada é **independente**: perder uma não abre o cofre (exceto o código 
 ---
 
 Estratégia, riscos e critério Go/No-Go: veja `testes/PLANO_DE_TESTES.md`.
+
+- **2026-12-01 (tarde):** consulta de senha vazada ignora proxy e certificados vindos do ambiente; senhas com acento são apagadas da memória; barra GRUPOS se ajusta à altura da janela; tela de criação mais rápida; textos sem exclamação. Vale depois de recompilar.

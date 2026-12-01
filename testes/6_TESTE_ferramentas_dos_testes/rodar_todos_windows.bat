@@ -214,6 +214,11 @@ exit /b 0
 
 :fim
 rem Fecha o que os testes deixaram aberto (so os CofreSenhas.exe que NAO estavam abertos antes) e apaga as sobras.
+rem Fecha so os cofres abertos pelos testes pedindo apenas o direito de ENCERRAR (a blindagem do cofre recusa o
+rem Stop-Process/taskkill, que pedem mais direitos; antes as janelas ficavam esquecidas). O PowerShell abaixo fica de reserva.
+set "PIDS_ANT="
+for /f "usebackq delims=" %%P in ("%PIDS_ANTES%") do set "PIDS_ANT=%%P"
+py -3 "%~dp0encerrar_cofres_dos_testes.py" --menos "%PIDS_ANT%" 2>nul || python "%~dp0encerrar_cofres_dos_testes.py" --menos "%PIDS_ANT%" 2>nul
 powershell -NoProfile -Command "$a=@((Get-Content -LiteralPath '%PIDS_ANTES%' -ErrorAction SilentlyContinue) -split ',' | Where-Object {$_}); Get-Process CofreSenhas -ErrorAction SilentlyContinue | Where-Object { $a -notcontains [string]$_.Id } | Stop-Process -Force -ErrorAction SilentlyContinue" >nul 2>nul
 del /q "%PIDS_ANTES%" >nul 2>nul
 call :limpar_sobras "%~dp0..\..\"

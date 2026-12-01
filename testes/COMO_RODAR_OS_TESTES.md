@@ -178,3 +178,11 @@ Observação do Linux: `3_teste_pentest_vazamento_memoria.py` (conta cópias de 
 
 - Bateria 1: `1_teste_limpeza_texto_claro.py` e `1_teste_vazamento_processos.py`.
 - Bateria 3: `3_teste_pentest_perfil_tkinter.py`, `3_teste_pentest_modulo_plantado.py`, `3_teste_pentest_variaveis_ambiente.py`. Nenhum precisa de tela nem de cofre real.
+
+## Acréscimos de 2026-12-01 (tarde)
+
+- Novos: `1_teste_hibp_ambiente_hostil.py`, `1_teste_zerar_texto_com_acento.py`, `2_teste_gui_grupos_janela_minima.py`.
+- `2_teste_gui_desempenho_usabilidade.py`: o tempo do "Novo item" é medido com o `tracemalloc` desligado (ligado, ele media o próprio medidor); a memória continua medida com 10 aberturas a mais. Limite de 850 ms mantido.
+- Baterias 9 e 10: se ninguém passar o caminho, `7_TESTE_de_compilacao/_escolher_exe.ps1` lista todos os `CofreSenhas.exe` (compilação do projeto, `%USERPROFILE%\CofreSenhas`, pendrives) e pergunta qual; sem resposta em 60 s usa o mais novo.
+- "2 - TESTAR TUDO": pastas 8, 9 e 10 não pedem mais ENTER. No fim, `6_TESTE_ferramentas_dos_testes/encerrar_cofres_dos_testes.py` fecha os cofres abertos pelos testes (pede só o direito de encerrar, o único que a blindagem aceita).
+- Se o antivírus segurar o `.exe` novo, as baterias 7 e 10 recebem "Acesso negado": libere o arquivo no antivírus e rode de novo.

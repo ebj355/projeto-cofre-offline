@@ -1151,3 +1151,22 @@ O cofre usa bibliotecas de terceiros (lista exata em `requirements.txt`: `crypto
 - **Segredos cifrados na memória:** com o cofre aberto, senhas, PINs, chaves, códigos e notas ficam cifrados na RAM e só são decifrados na hora de usar. A chave dessa cifra fica protegida pelo Windows (`CryptProtectMemory`). Uma cópia da memória feita de fora do programa, o arquivo de paginação e a hibernação levam só dados cifrados.
 - **Auditoria e importação:** a auditoria acha senhas repetidas sem montar uma lista de senhas em texto; o backup que desfaz a importação continua cifrado.
 - **Limite que não muda:** quem tem poder de administrador, ou se injeta dentro do programa, ainda pega a senha no momento em que você a mostra.
+
+### 24.9 Novidades (2026-12-01, tarde)
+
+- Detector de segredos (CI): as listas embaralhadas `*_OFUSC` do `cofre_senhas.py` (nomes de programas espiões e de acesso remoto, não segredos) eram acusadas como "texto de alta entropia". Cada linha agora leva `# pragma: allowlist secret`, com comentário explicando que é falso positivo.
+- Tela "Criar seu cofre" em monitor 1024x768: as duas colunas passavam da janela e cortavam os lados (achado no GitHub Actions). Agora, se não cabem, os textos da coluna da direita quebram linha mais cedo até caber. Teste novo: `2_teste_gui_criar_tela_estreita.py` (falha no código antigo, passa no novo).
+- Teste de bloqueio por inatividade: o relógio de 1,2 s recomeça depois de montar o formulário (no Windows a montagem leva ~0,9 s e o cofre trancava antes da conferência). A verificação continua a mesma.
+- **Consulta de senha vazada blindada:** ignora `SSLKEYLOGFILE`, `SSL_CERT_FILE`/`SSL_CERT_DIR` e proxy do ambiente, não segue redirecionamento e exige TLS 1.2+. No Windows os certificados raiz vêm só do repositório do sistema. Testado com uma consulta real.
+- **Senhas com acento apagadas da memória:** a limpeza agora alcança textos com ç, ã, é, ideogramas e emoji. Ao fechar o cofre, os blocos livres da memória são sobrescritos na hora.
+- **Barra GRUPOS:** em janela baixa, a quantidade de linhas de pessoas e grupos se ajusta à altura; o resto vai para a página seguinte.
+- **Mais rápido:** cartões e sombras da tela de criação são desenhados uma vez só (de ~3,1 s para ~2,5 s).
+- **Textos:** sem pontos de exclamação nem emoji nas mensagens; força da senha diz "Senha forte / média / fraca".
+- **Testes:** baterias 9 e 10 perguntam qual `CofreSenhas.exe` testar (sem resposta em 60 s usam o mais novo); o "2 - TESTAR TUDO" não para mais pedindo ENTER; os cofres abertos pelos testes são fechados no fim.
+- **DLL plantada (achado real):** uma `profapi.dll` falsa colocada ao lado do `CofreSenhas.exe` era carregada pelo lançador do programa. Agora o cofre **não abre** se houver qualquer `.dll`/`.ocx` na pasta do programa ou carregada de lá, e avisa. Teste no `.exe` real: bateria 10, parte 3.
+- **Ambiente hostil no `.exe`:** testado no programa compilado com `TCL_LIBRARY`, `TK_LIBRARY`, perfis `.Tk.py`, `sitecustomize.py`, `PYTHONSTARTUP` etc.: nada disso roda (bateria 10, parte 2).
+- **Variáveis de teste fora do `.exe`:** `COFRE_GUI_TESTS_BACKGROUND` (que jogava a janela para trás das outras) e a `LOCALAPPDATA` (que redirecionaria o segredo do computador autorizado) não valem mais no programa compilado.
+- **Lista de contas:** a barra de páginas ("1 de 7", "60 contas") ficava espremida em 1280x720; corrigido.
+- **Falso "Comportamento suspeito" depois de o PC dormir:** a thread de segurança via a interface "parada" (era o sono) e mostrava o aviso de depurador; às vezes a janela do aviso travava o bloqueio. Agora ela reconhece o sono e a vigia principal só tranca o cofre.
+- **Arquivo danificado no "nome do formato":** um bit trocado podia fazer o cofre atual ser lido como formato antigo, gastando uma tentativa e dizendo "senha incorreta" com a senha certa. Agora diz "arquivo danificado" e não grava nada.
+- **Avast (Modo Estendido):** cada compilação nova gera um `.exe` diferente e o Avast pede de novo a exceção para `CofreSenhas.exe`. Sem assinatura digital isso se repete.
