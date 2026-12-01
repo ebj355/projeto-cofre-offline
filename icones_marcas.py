@@ -1,5 +1,6 @@
 """Ícones locais de marcas e sugestões offline para o Cofre."""
 import hashlib
+import os
 import re
 import unicodedata
 
@@ -438,6 +439,36 @@ def _cor_da_marca(nome, chave):
     return "#{:02X}{:02X}{:02X}".format(*digest[:3]), (str(nome or "").strip()[:1].upper() or "?")
 
 
+def _pasta_do_windows():
+    """Pasta do Windows pela API (NÃO pela variável WINDIR, que qualquer um troca para apontar uma fonte forjada)."""
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(260)
+        if ctypes.windll.kernel32.GetSystemWindowsDirectoryW(buf, 260):
+            return buf.value
+    except (AttributeError, OSError):
+        pass
+    return r"C:\Windows"
+
+
+_FONTES_SIGLA = (
+    os.path.join(_pasta_do_windows(), "Fonts", "arialbd.ttf") if os.name == "nt" else "",
+    os.path.join(_pasta_do_windows(), "Fonts", "segoeuib.ttf") if os.name == "nt" else "",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+)
+_FONTE_SIGLA = []
+
+
+def _fonte_da_sigla():
+    """Primeira fonte negrito que existe neste computador (Arial, Segoe UI, DejaVu...), ou None. Procurada uma vez só."""
+    if not _FONTE_SIGLA:
+        _FONTE_SIGLA.append(next((f for f in _FONTES_SIGLA if f and os.path.isfile(f)), None))
+    return _FONTE_SIGLA[0]
+
+
 def icone(nome, tam=24, master=None):
     """Cria um ícone de marca desenhado localmente e mantém PhotoImage vivo no cache."""
     tamanho = max(1, int(tam))
@@ -464,12 +495,19 @@ def icone(nome, tam=24, master=None):
     draw.rounded_rectangle((0, 0, lado - 1, lado - 1), radius=max(1, lado // 5), fill=rgb + (255,))
     luminancia = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2])
     tinta = (0, 0, 0, 255) if luminancia > 170 else (255, 255, 255, 255)
-    caminho_fonte = r"C:\Windows\Fonts\arialbd.ttf"
+    caminho_fonte = _fonte_da_sigla()
     try:
-        fonte = ImageFont.truetype(caminho_fonte, max(8, int(lado * 0.42)))
+        fonte = ImageFont.truetype(caminho_fonte, max(8, int(lado * 0.42))) if caminho_fonte else None
     except OSError:
         caminho_fonte = None
-        fonte = ImageFont.load_default()
+        fonte = None
+    if fonte is None:
+        # sem fonte TrueType conhecida: a fonte padrão do Pillow em tamanho de verdade (a antiga, sem tamanho, tinha
+        # ~10 px e virava um PONTO no meio do quadrado: o "ícone que não aparece")
+        try:
+            fonte = ImageFont.load_default(size=max(8, int(lado * 0.42)))
+        except TypeError:                     # Pillow antigo (< 10.1) não aceita size
+            fonte = ImageFont.load_default()
     texto = sigla or "?"
     margem = lado * 0.12
     try:

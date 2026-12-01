@@ -38,11 +38,18 @@ ok(ultima <= fundo_coluna + 2, f"grupos não passam do fim da coluna (última li
 ok(len(app.lateral.get_children()) > app.lateral._max_linhas and app.lateral._nav.winfo_ismapped(),
    "grupos que não cabem vão para outra página (botões ‹ › aparecem)")
 # janela grande de novo: volta ao normal (4 pessoas e 8 grupos)
+min_pessoas, min_grupos = app.lateral_pessoas._max_linhas, app.lateral._max_linhas
 root.geometry("1600x1000")
 t0 = time.time()
 while time.time() - t0 < 1.0: root.update(); time.sleep(0.02)
-ok(app.lateral._max_linhas == 8 and app.lateral_pessoas._max_linhas == 4,
-   f"janela grande: 4 pessoas e 8 grupos ({app.lateral_pessoas._max_linhas}/{app.lateral._max_linhas})")
+# O Windows nao deixa a janela passar do tamanho da tela: numa tela baixa (ex.: o servidor do GitHub) ela nao chega a 1000 de altura.
+# So exige 4/8 se a janela realmente ficou grande; senao exige apenas que nao tenha encolhido.
+if root.winfo_height() >= 900:
+    ok(app.lateral._max_linhas == 8 and app.lateral_pessoas._max_linhas == 4,
+       f"janela grande: 4 pessoas e 8 grupos ({app.lateral_pessoas._max_linhas}/{app.lateral._max_linhas})")
+else:
+    ok(app.lateral._max_linhas >= min_grupos and app.lateral_pessoas._max_linhas >= min_pessoas,
+       f"tela baixa (janela {root.winfo_height()} px): o numero de linhas nao diminuiu ({app.lateral_pessoas._max_linhas}/{app.lateral._max_linhas})")
 root.destroy()
 print(f"\n{sum(f)}/{len(f)} verificações passaram")
 sys.exit(0 if all(f) else 1)

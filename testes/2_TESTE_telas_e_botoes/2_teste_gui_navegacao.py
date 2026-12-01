@@ -77,7 +77,7 @@ foto("principal")
 # ---------- 2. filtros e lista ----------
 def filtros():
     for iid in list(app.lateral.get_children()):
-        if app.lateral._itens[iid]["ent"].get("acao"): continue        # "Novo grupo"/"Adicionar pessoa" são botões, não filtros
+        if app.lateral._entradas[app.lateral._indice[iid]].get("acao"): continue        # "Novo grupo"/"Adicionar pessoa" são botões, não filtros
         app.lateral.selection_set(iid); root.update()
     app.campo_busca.insert(0, "nu"); root.update(); app.campo_busca.delete(0, "end"); root.update()
 passo("percorrer grupos e busca", filtros)

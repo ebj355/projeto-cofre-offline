@@ -31,7 +31,8 @@ ok(app._mover_para_nova_pessoa(zeta["id"]) and zeta["pessoa"] == "Pai", "criar p
 ok("p:Pai" in app.lateral_pessoas.get_children(), "perfil novo aparece na barra")
 ok(app._mover_conta(zeta["id"], pessoa="") and zeta["pessoa"] == "", "mover de volta para 'Eu'")
 # soltar sobre alvo (simula posição do mouse sobre a linha 'Adicionar pessoa'/'Pai')
-root.update(); alvo = app.lateral_pessoas._itens["p:Pai"]["linha"]
+app.lateral_pessoas.ajustar_linhas(4); root.update()   # tela baixa (ex.: 1024x768) pagina a lista: a linha "Pai" precisa estar desenhada
+alvo = app.lateral_pessoas._itens["p:Pai"]["linha"]
 x, y = alvo.winfo_rootx() + 5, alvo.winfo_rooty() + 5
 ok(app._alvo_em(x, y) == ("pessoa", "p:Pai"), "alvo sob o mouse identificado")
 app._soltar_conta(zeta["id"], x, y); root.update()

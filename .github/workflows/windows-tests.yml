@@ -63,6 +63,8 @@ jobs:
       - name: Check repository integrity and secrets
         if: ${{ !cancelled() }}   # roda mesmo se a etapa anterior falhou, para ver TODOS os resultados numa so rodada
         shell: pwsh
+        env:
+          COFRE_GITLEAKS_EXTERNO: "1"   # o gitleaks roda no job 'secrets' (Linux); aqui so o detect-secrets
         run: |
           python .\testes\5_TESTE_ferramentas_externas\verificar_integridade_repositorio.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

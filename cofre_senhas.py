@@ -1662,6 +1662,23 @@ def varrer_memoria_livre(blocos_por_tamanho=6000):
         return False
 
 
+def varrer_memoria_tcl(interp):
+    """Melhor esforço, como varrer_memoria_livre, mas no lado do Tcl/Tk. Senha mostrada pelo "olho", PIN copiado ou
+    campo de edição deixam o texto num objeto do Tcl; ao destruir o widget o Tcl LIBERA esse bloco sem apagar, e a
+    senha continuava legível num dump de memória depois de BLOQUEAR (achado com cofre de isca, 2026-12-01). Ocupa e
+    solta muitos blocos de cada tamanho para o alocador do Tcl reaproveitar e sobrescrever. ~50 ms. Não garante nada."""
+    try:
+        interp.eval(
+            "set ::__cofre_varre {}\n"
+            "foreach __n {8 16 24 32 48 64 96 128 192 256 384 512 768 1024 2048 4096} {\n"
+            "  for {set __i 0} {$__i < 3000} {incr __i} { lappend ::__cofre_varre [string repeat { } $__n] }\n"
+            "}\n"
+            "unset ::__cofre_varre __n __i")
+        return True
+    except Exception:                       # noqa: BLE001 — melhor esforço: nunca pode derrubar o bloqueio
+        return False
+
+
 # ----------------------------------------------------------------------------
 # Erros de leitura/gravação (pendrive removido, protegido, cheio, em uso)
 # ----------------------------------------------------------------------------
@@ -3252,6 +3269,10 @@ if EH_WINDOWS:
     _k32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
     _k32.GlobalFree.restype = wintypes.HGLOBAL
     _k32.GlobalFree.argtypes = [wintypes.HGLOBAL]
+    _k32.GlobalSize.restype = ctypes.c_size_t
+    _k32.GlobalSize.argtypes = [wintypes.HGLOBAL]
+    _u32.GetClipboardData.restype = wintypes.HANDLE
+    _u32.GetClipboardData.argtypes = [wintypes.UINT]
 
 
 _MUTEX = None
@@ -3814,7 +3835,7 @@ def _abrir_clipboard(dono="auto"):
 
 def _clipboard_set(formato, dados):
     """Coloca dados na área de transferência no formato indicado."""
-    h = _k32.GlobalAlloc(0x0002, len(dados))                # GMEM_MOVEABLE
+    h = _k32.GlobalAlloc(0x0002, ctypes.sizeof(dados) if isinstance(dados, ctypes.Array) else len(dados))   # GMEM_MOVEABLE
     if not h:
         _anotar_erro_clip("GlobalAlloc")
         return False
@@ -3823,8 +3844,9 @@ def _clipboard_set(formato, dados):
         _anotar_erro_clip("GlobalLock")
         _k32.GlobalFree(h)
         return False
+    tamanho = ctypes.sizeof(dados) if isinstance(dados, ctypes.Array) else len(dados)
     origem = (ctypes.c_ubyte * len(dados)).from_buffer(dados) if isinstance(dados, bytearray) else dados
-    ctypes.memmove(p, origem, len(dados))
+    ctypes.memmove(p, origem, tamanho)
     _k32.GlobalUnlock(h)
     if not _u32.SetClipboardData(formato, h):
         _anotar_erro_clip("SetClipboardData")
@@ -3846,12 +3868,15 @@ def copiar_seguro_windows(texto, dono_alternativo=None):
             continue
         ok = False
         try:
+            _zerar_texto_do_clipboard()
             _u32.EmptyClipboard()
-            dados = bytearray((texto + "\0").encode("utf-16-le"))
+            # direto num buffer do ctypes (UTF-16 com o zero final): sem o texto+"\0" e o .encode() de antes, que
+            # deixavam cópias da senha em UTF-16 soltas na memória (ataque com isca no Windows, 2026-12-01)
+            dados = ctypes.create_unicode_buffer(texto)
             try:
                 ok = _clipboard_set(13, dados)   # CF_UNICODETEXT
             finally:
-                dados[:] = b"\0" * len(dados)
+                ctypes.memset(dados, 0, ctypes.sizeof(dados))
             if ok:
                 zero = struct.pack("<I", 0)
                 for nome in ("ExcludeClipboardContentFromMonitorProcessing",
@@ -3888,10 +3913,30 @@ def sequencia_clipboard():
         return None
 
 
+def _zerar_texto_do_clipboard():
+    """Com a área de transferência ABERTA e prestes a ser esvaziada: apaga (zera) o texto que está nela. O bloco
+    que o cofre entregou ao Windows é memória DESTE processo; o EmptyClipboard só o liberava, sem apagar, e a senha
+    copiada continuava legível na memória (UTF-16) depois de bloquear. Só é chamado logo antes de EmptyClipboard."""
+    try:
+        h = _u32.GetClipboardData(13)                         # CF_UNICODETEXT
+        if not h:
+            return
+        p = _k32.GlobalLock(h)
+        if not p:
+            return
+        try:
+            ctypes.memset(p, 0, _k32.GlobalSize(h))
+        finally:
+            _k32.GlobalUnlock(h)
+    except (AttributeError, OSError, ctypes.ArgumentError):
+        pass
+
+
 def limpar_clipboard_windows():
-    """Esvazia a área de transferência do Windows."""
+    """Esvazia a área de transferência do Windows (apagando o texto antes)."""
     if _abrir_clipboard():
         try:
+            _zerar_texto_do_clipboard()
             _u32.EmptyClipboard()
         finally:
             _u32.CloseClipboard()
@@ -4586,6 +4631,8 @@ class Cofre:
         """Salva o cofre (um salvamento por vez); com forcar_copia, renova também as cópias de segurança.
         Na tela, a gravação (lenta num pendrive FAT32) roda FORA da thread da janela: ela não congela nem
         aparece como 'Não está respondendo'."""
+        # versão dos dados: a tela usa para saber se o item mudou SEM montar texto com os valores secretos
+        self.versao_dados = getattr(self, "versao_dados", 0) + 1
         exec_ = Cofre.executor_salvar
         if exec_ is not None and threading.current_thread() is threading.main_thread():
             return exec_(lambda: self._salvar_travado(forcar_copia))
@@ -7026,6 +7073,39 @@ def icone(nome):
     return reserva, FONTES.get("CofreTexto", ("TkDefaultFont", 11))
 
 
+_CONGELADA = {"n": 0, "hwnd": None}
+
+
+def _congelar_pintura(janela, congelar):
+    """Windows: congela/descongela a pintura da janela INTEIRA (moldura e todos os controles) com LockWindowUpdate.
+    Congelada, a tela continua mostrando o último quadro pintado (a tela antiga, parada); ao descongelar, repinta
+    tudo de uma vez, de forma síncrona. Aninhável (conta as chamadas). True se mexeu. Fora do Windows não faz nada.
+    (WM_SETREDRAW na janela interna não bastava: os controles novos se pintavam por cima da tela antiga.)"""
+    if not EH_WINDOWS:
+        return False
+    try:
+        u32 = ctypes.windll.user32
+        if congelar:
+            _CONGELADA["n"] += 1
+            if _CONGELADA["n"] == 1:
+                hwnd = int(u32.GetAncestor(int(janela.winfo_id()), 2) or 0)       # GA_ROOT: a janela com moldura
+                _CONGELADA["hwnd"] = hwnd
+                if not hwnd or not u32.IsWindowVisible(hwnd) or not u32.LockWindowUpdate(hwnd):
+                    _CONGELADA["hwnd"] = None
+            return True
+        if _CONGELADA["n"] <= 0:
+            return False
+        _CONGELADA["n"] -= 1
+        if _CONGELADA["n"] == 0 and _CONGELADA["hwnd"]:
+            hwnd, _CONGELADA["hwnd"] = _CONGELADA["hwnd"], None
+            u32.LockWindowUpdate(None)
+            # RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME
+            u32.RedrawWindow(wintypes.HWND(hwnd), None, None, 0x0001 | 0x0004 | 0x0080 | 0x0100 | 0x0400)
+        return True
+    except (AttributeError, OSError, ValueError, ctypes.ArgumentError, tk.TclError):
+        return False
+
+
 def barra_titulo_escura(janela):
     """Barra de título escura no Windows 10/11 (combina com o tema)."""
     if not EH_WINDOWS:
@@ -7917,12 +7997,21 @@ def sem_piscar(funcao):
     @functools.wraps(funcao)
     def interno(self, *args, **kwargs):
         """Monta a tela nova fora da janela e publica a troca no fim."""
+        self._montando_tela = getattr(self, "_montando_tela", 0) + 1
+        congelou = _congelar_pintura(self.root, True)      # Windows: a tela antiga fica parada até a nova estar pronta
         try:
             return funcao(self, *args, **kwargs)
         finally:
+            self._montando_tela -= 1
             try:
                 self._publicar_tela()
                 self.root.update_idletasks()
+            except tk.TclError:
+                pass
+            finally:
+                if congelou:
+                    _congelar_pintura(self.root, False)
+            try:
                 self.root.update()
             except tk.TclError:
                 pass
@@ -8077,15 +8166,35 @@ class BarraLateral(tk.Frame if tk else object):
         self._pagina = 0
         self._max_linhas = max(1, int(max_linhas))
         self._assinatura = None
+        # Paginação DISCRETA: "‹ 1/3 ›" pequeno, alinhado à direita como as contagens. Antes eram dois botões ttk de
+        # tamanho normal (~60x40 px cada) que pesavam mais que a própria lista.
         self._nav = tk.Frame(self, bg=CORES["lateral"])
-        self._btn_anterior = ttk.Button(self._nav, text="‹", width=3, command=lambda: self._mudar_pagina(-1))
-        self._btn_anterior.pack(side="left")
-        self._rotulo_pagina = tk.Label(self._nav, bg=CORES["lateral"], fg=CORES["fraco"],
-                                       font="CofrePequeno")
-        self._rotulo_pagina.pack(side="left", expand=True)
-        self._btn_proxima = ttk.Button(self._nav, text="›", width=3, command=lambda: self._mudar_pagina(1))
+        self._btn_proxima = self._seta_pagina("›", 1)
         self._btn_proxima.pack(side="right")
-        self._nav.pack(side="bottom", fill="x", padx=8, pady=(2, 4))
+        self._rotulo_pagina = tk.Label(self._nav, bg=CORES["lateral"], fg=CORES["fraco"], font="CofrePequeno",
+                                       padx=2)
+        self._rotulo_pagina.pack(side="right")
+        self._btn_anterior = self._seta_pagina("‹", -1)
+        self._btn_anterior.pack(side="right")
+        self._nav.pack(side="bottom", fill="x", padx=8, pady=(0, 2))
+
+    def _seta_pagina(self, texto, passo):
+        """Seta pequena de página (rótulo clicável): realça sob o mouse e fica apagada quando não há para onde ir.
+        Aceita config(state=...) e invoke(), como um botão."""
+        C = CORES
+        seta = tk.Label(self._nav, text=texto, bg=C["lateral"], fg=C["suave"], disabledforeground=C["borda"],
+                        activebackground=C["lateral_sel"], activeforeground=C["texto"], font="CofreTexto",
+                        padx=_px(7), pady=0, cursor="hand2")
+
+        def clicar(_ev=None):
+            if str(seta.cget("state")) != "disabled":
+                self._mudar_pagina(passo)
+        seta.invoke = clicar
+        seta.bind("<Button-1>", clicar)
+        seta.bind("<Enter>", lambda _e: seta.configure(
+            bg=C["lateral_sel"] if str(seta.cget("state")) != "disabled" else C["lateral"]))
+        seta.bind("<Leave>", lambda _e: seta.configure(bg=C["lateral"]))
+        return seta
 
     # compatibilidade com ttk.Treeview
     def get_children(self, item=""):
@@ -8187,12 +8296,13 @@ class BarraLateral(tk.Frame if tk else object):
         # antes das linhas na ordem do empacotador (mesmo motivo da ListaContas: senão recebe só a sobra de espaço)
         primeira = next((w for w in self.pack_slaves() if w is not self._nav and w is not self._enchimento), None)
         if primeira is not None:
-            self._nav.pack(side="bottom", fill="x", padx=8, pady=(2, 4), before=primeira)
+            self._nav.pack(side="bottom", fill="x", padx=8, pady=(0, 2), before=primeira)
         else:
-            self._nav.pack(side="bottom", fill="x", padx=8, pady=(2, 4))
+            self._nav.pack(side="bottom", fill="x", padx=8, pady=(0, 2))
         self._rotulo_pagina.config(text=f"{self._pagina + 1}/{total}")
-        self._btn_anterior.config(state="normal" if self._pagina > 0 else "disabled")
-        self._btn_proxima.config(state="normal" if self._pagina + 1 < total else "disabled")
+        for seta, ativa in ((self._btn_anterior, self._pagina > 0), (self._btn_proxima, self._pagina + 1 < total)):
+            seta.config(state="normal" if ativa else "disabled", cursor="hand2" if ativa else "arrow",
+                        bg=CORES["lateral"])
 
     def _mudar_pagina(self, passo):
         """Troca a página sem rolagem."""
@@ -8236,10 +8346,10 @@ class BarraLateral(tk.Frame if tk else object):
                 ic = imagem_icone(self, e.get("icone", "grupo"), e.get("cor_icone") or C["suave"], 16)
             lic = tk.Label(linha, image=ic, bg=C["lateral"], width=22)
             lic.pack(side="left", padx=(9, 6))
-            _t0 = e["texto"] if len(e["texto"]) <= 28 else e["texto"][:27].rstrip() + "…"   # já nasce curto; o ajuste fino vem no <Configure>
+            texto_cheio = e["texto"] if nome_visivel(e["texto"]) else "(sem nome)"   # grupo antigo só de invisíveis
+            _t0 = texto_cheio if len(texto_cheio) <= 28 else texto_cheio[:27].rstrip() + "…"   # já nasce curto; o ajuste fino vem no <Configure>
             ltxt = tk.Label(linha, text=_t0, bg=C["lateral"], fg=e.get("cor_txt") or C["lateral_txt"],
                             font="CofreTexto", anchor="w")
-            texto_cheio = e["texto"]
 
             def _ajustar_texto(_ev=None, lbl=ltxt, t=texto_cheio):
                 """Corta o nome com '…' para caber na largura que o rótulo tem agora (o corte por nº de caracteres
@@ -9318,20 +9428,81 @@ class App:
         self.mostrar_inicio()
 
     # ---------- utilidades ----------
-    def _publicar_tela(self):
-        """Faz a troca de tela: apaga a antiga e mostra a nova de uma vez, sem quadro intermediário vazio."""
+    def _publicar_tela(self, forcar=False):
+        """Faz a troca de tela: apaga a antiga e mostra a nova de uma vez, sem quadro intermediário vazio.
+        Enquanto uma tela @sem_piscar ainda está sendo montada, a 'garantia' (after_idle) NÃO publica: um
+        update_idletasks no meio da montagem a disparava e a tela aparecia pela metade (o painel de proteção e a
+        barra lateral só chegavam depois). Quem publica é o fim do @sem_piscar."""
+        if getattr(self, "_montando_tela", 0) > 0 and not forcar:
+            return
         pendente = getattr(self, "_tela_pendente", None)
         if not pendente:
             return
         self._tela_pendente = None
         novo, antigo = pendente
         try:
-            if antigo is not None and antigo is not novo:
-                antigo.destroy()
-            if novo.winfo_exists():
-                novo.pack(fill="both", expand=True)
+            congelada = False
+            if antigo is not None and antigo is not novo and antigo.winfo_ismapped() and novo.winfo_exists():
+                # Windows: a janela CONGELA a pintura durante a troca (continua mostrando a tela antiga, parada) e
+                # repinta tudo de uma vez no fim. Só o "por baixo" não bastava no Windows: os controles novos se
+                # pintavam por cima da tela antiga e ela aparecia borrada (título e botão duplicados, fotos 19:45).
+                congelada = _congelar_pintura(self.root, True)
+                self._assentar_por_baixo(novo, antigo)
+            try:
+                if antigo is not None and antigo is not novo:
+                    antigo.destroy()
+                if novo.winfo_exists() and novo.winfo_manager() != "pack":
+                    novo.pack(fill="both", expand=True)
+                if novo.winfo_exists():
+                    self.root.update_idletasks()   # mapeada e medida ANTES de voltar ao laço (nenhum quadro vazio)
+            finally:
+                if congelada:
+                    _congelar_pintura(self.root, False)
         except tk.TclError:
             pass
+
+    def _assentar_por_baixo(self, novo, antigo, teto_ms=700):
+        """A tela nova termina de se montar ESCONDIDA atrás da antiga, já no lugar e no tamanho finais: a barra
+        lateral calcula quantas linhas cabem, a lista desenha as contas, o painel de proteção aparece. Só então a
+        antiga sai e a nova surge pronta. Antes a tela principal se desenhava por partes na frente do usuário (~8
+        quadros no Windows: cabeçalho, pessoas, seções, grupos, contas, detalhe, rodapé; fotos de 2026-12-01).
+        Como: a antiga passa a 'place' no MESMO lugar (continua cobrindo tudo), a nova entra no 'pack' normal
+        (pega o espaço certo, inclusive com barras de status na janela) e fica ATRÁS. A troca de gerenciador é
+        feita sem voltar ao laço de eventos, então nenhum quadro intermediário é pintado.
+        Pronta = o tamanho e a posição de todos os controles não mudam por 3 voltas seguidas (ou o teto)."""
+        try:
+            x, y, w, h = antigo.winfo_x(), antigo.winfo_y(), antigo.winfo_width(), antigo.winfo_height()
+            antigo.place(in_=self.root, x=x, y=y, width=w, height=h)
+            novo.pack(fill="both", expand=True)
+            novo.lower(antigo)
+            self.root.update_idletasks()
+        except tk.TclError:
+            return
+
+        def assinatura():
+            pilha, sig = [novo], []
+            while pilha:
+                w = pilha.pop()
+                try:
+                    sig.append((w.winfo_x(), w.winfo_y(), w.winfo_width(), w.winfo_height()))
+                    pilha.extend(w.winfo_children())
+                except tk.TclError:
+                    pass
+            return tuple(sig)
+
+        limite = time.monotonic() + teto_ms / 1000
+        anterior, iguais = None, 0
+        while time.monotonic() < limite and iguais < 3:
+            try:
+                self.root.update()
+            except tk.TclError:
+                return
+            if self._tela_pendente is not None or not novo.winfo_exists():
+                return                         # outra troca de tela começou enquanto esta assentava
+            atual = assinatura()
+            iguais = iguais + 1 if atual == anterior else 0
+            anterior = atual
+            time.sleep(0.012)
 
     def _limpar_tela(self, modo="cheio"):
         """'cheio' = tela inteira; 'centro'/'topo' = cartão centralizado sobre fundo com halo suave."""
@@ -9341,7 +9512,7 @@ class App:
         if rodape_criar is not None:
             rodape_criar.destroy()
             self._rodape_criar = None
-        self._publicar_tela()                              # se havia uma troca pendente, conclui antes
+        self._publicar_tela(forcar=True)                   # se havia uma troca pendente, conclui antes
         self._mostrar_conteudo()
         for nome in ("_timer_busca", "_timer_aviso"):      # atrasos da tela antiga não podem mexer na nova
             t_ = getattr(self, nome, None)
@@ -9577,6 +9748,21 @@ class App:
         rotulo = tk.Label(entrada, text=texto, bg=fundo or CORES["campo"], fg=CORES["fraco"],
                           font="CofreTexto", anchor="w", padx=2, bd=0, cursor="xterm")
 
+        def recolorir():
+            """A dica acompanha o fundo do campo em cada estado. O campo é desenhado por imagem e clareia sob o mouse
+            (sup2); a dica ficava com o fundo escuro de repouso e aparecia como um retângulo preto dentro do campo."""
+            try:
+                if entrada.instate(["disabled"]):
+                    cor = CORES["sup"]
+                elif entrada.instate(["hover"]) and not entrada.instate(["focus"]):
+                    cor = CORES["sup2"]
+                else:
+                    cor = fundo or CORES["campo"]
+                if str(rotulo.cget("bg")) != cor:
+                    rotulo.configure(bg=cor)
+            except tk.TclError:
+                pass
+
         def atualizar(event=None):
             """Exibe a dica enquanto o campo estiver vazio."""
             try:
@@ -9585,13 +9771,17 @@ class App:
                 else:
                     rotulo.place(x=_px(8), rely=0.5, anchor="w")
                     rotulo.lift()
+                    entrada.after_idle(recolorir)        # depois do Tk marcar o estado (hover/foco) do campo
             except tk.TclError:
                 pass
 
         entrada._pista_atualizar = atualizar
         rotulo.bind("<Button-1>", lambda e: entrada.focus_set())
-        for evento in ("<FocusIn>", "<FocusOut>", "<KeyRelease>", "<<Paste>>", "<<Clear>>", "<Configure>"):
+        for evento in ("<FocusIn>", "<FocusOut>", "<KeyRelease>", "<<Paste>>", "<<Clear>>", "<Configure>",
+                       "<Enter>", "<Leave>"):
             entrada.bind(evento, atualizar, add="+")
+        # o mouse sobre a própria dica também é "sobre o campo" (senão o campo apagava o realce ao passar por ela)
+        rotulo.bind("<Enter>", lambda e: (entrada.state(["hover"]), atualizar()), add="+")
         atualizar()
         return atualizar
 
@@ -11580,11 +11770,53 @@ class App:
                 preparar()                 # tamanho final decidido ANTES de aparecer
             self._centralizar(d)
             anterior_teste = _primeiro_plano_de_teste()   # so em teste
+            # No Windows a janela aparecia VAZIA e ia se pintando por 3 ou 4 quadros (fotos quadro a quadro,
+            # 2026-12-01): cada controle ganha a sua janela nativa e é pintado numa volta do laço de eventos.
+            # Aparece transparente e só fica opaca quando o Tk termina de pintar (ocioso duas vezes seguidas).
+            invisivel = EH_WINDOWS and self._alfa(d, 0.0)
             d.deiconify()
             d.update_idletasks()
             _reforcar_segundo_plano_de_teste(d, anterior_teste)   # so em teste: dialogo nao rouba o foco
+            if invisivel:
+                self._opaca_quando_pintada(d)
             if getattr(d, "_quer_grab", False):
                 _grab_seguro(d)
+        except tk.TclError:
+            pass
+
+    @staticmethod
+    def _alfa(janela, valor):
+        """Transparência da janela (0 = invisível, 1 = normal). False se o sistema não aceitar."""
+        try:
+            janela.attributes("-alpha", valor)
+            return True
+        except tk.TclError:
+            return False
+
+    def _opaca_quando_pintada(self, janela, teto_ms=350):
+        """Deixa a janela opaca só depois de pintada. No Windows a pintura dos controles vem como mensagens
+        (WM_PAINT -> Expose -> desenho no ocioso) espalhadas por várias voltas do laço; "esperar o ocioso" não
+        bastava (fotos 19:45: o formulário ainda aparecia vazio por 3-4 quadros). Aqui: força a pintura síncrona
+        (RedrawWindow UPDATENOW), processa os eventos de exposição algumas voltas e só então deixa opaca. Teto de
+        tempo: nunca fica invisível."""
+        limite = time.monotonic() + teto_ms / 1000
+        voltas = 0
+        try:
+            while time.monotonic() < limite and voltas < 5 and janela.winfo_exists():
+                if EH_WINDOWS:
+                    try:
+                        ctypes.windll.user32.RedrawWindow(wintypes.HWND(int(janela.winfo_id())), None, None,
+                                                          0x0001 | 0x0080 | 0x0100)   # INVALIDATE|ALLCHILDREN|UPDATENOW
+                    except (AttributeError, OSError, ctypes.ArgumentError):
+                        pass
+                janela.update()
+                voltas += 1
+                time.sleep(0.008)
+        except tk.TclError:
+            pass
+        try:
+            if janela.winfo_exists():
+                self._alfa(janela, 1.0)
         except tk.TclError:
             pass
 
@@ -12485,8 +12717,7 @@ class App:
         """Desenha com antecedência (aos poucos, sem travar a tela) os avatares e ícones do painel de
         detalhes, para o primeiro clique em cada conta já ser rápido."""
         C = CORES
-        tarefas = [lambda c=cor: self._imagem_avatar(c, 56) for cor in TONS]
-        tarefas += [lambda n=n, c=c, s=s: imagem_icone(self.root, n, c, s) for n, c, s in (
+        tarefas = [lambda n=n, c=c, s=s: imagem_icone(self.root, n, c, s) for n, c, s in (
             ("copiar", C["suave"], 16), ("ver", C["suave"], 16), ("ocultar", C["suave"], 16),
             ("editar", "#ffffff", 16), ("imprimir", C["texto"], 16), ("excluir", C["perigo"], 16),
             ("cadeado", C["prim_txt"], 14), ("pessoa", C["fraco"], 32))]
@@ -12559,35 +12790,76 @@ class App:
             self._atualizar_indicadores()
         for w in (caixa, topo, escudo, rotulo, seta, faixa) + tuple(faixa.winfo_children()):
             w.bind("<Button-1>", alternar)
-        if not aberto:
+        self._fechar_popover_protecao()
+        if aberto:
+            self._abrir_popover_protecao(caixa, itens_nivel)
+
+    def _fechar_popover_protecao(self):
+        """Some com o quadro flutuante de detalhes da proteção (se estiver aberto)."""
+        pop = getattr(self, "_seg_popover", None)
+        self._seg_popover = None
+        if pop is not None:
+            try:
+                pop.destroy()
+            except tk.TclError:
+                pass
+
+    def _abrir_popover_protecao(self, ancora, itens_nivel):
+        """Detalhes da proteção num quadro FLUTUANTE ao lado da barra lateral, alinhado ao rodapé do cartão.
+        Antes os detalhes abriam DENTRO da barra: com muitas contas, a barra encolhia pessoas e grupos para uma
+        linha só (paginação 1/8, 1/11) e os textos do quadro ficavam cortados nos dois lados. Flutuando, nada na
+        tela se mexe. Fecha clicando no cartão de novo, no X, com Esc ou trocando de tela (o quadro é filho dela)."""
+        C = CORES
+        tela = self.frame
+        try:
+            if not tela.winfo_exists():
+                return
+        except tk.TclError:
             return
-        tk.Label(caixa, text="O QUE AUMENTA A PROTEÇÃO", bg=C["sup"], fg=C["fraco"], font="CofrePequeno").pack(
-            anchor="w", pady=(10, 0))
-        for rot, pt, ativo, acao in itens_nivel:
-            lin = tk.Frame(caixa, bg=C["sup"])
-            lin.pack(fill="x", pady=(4, 0))
-            tk.Label(lin, image=_ponto_img(self.root, C["ok"] if ativo else C["fraco"], 6), bg=C["sup"]).pack(
-                side="left", padx=(5, 9))
-            tk.Label(lin, text=rot, bg=C["sup"], fg=C["texto"] if ativo else C["suave"], font="CofrePequeno",
-                     wraplength=_px(170), justify="left").pack(side="left")
-            tk.Label(lin, text=f"+{pt}" if not ativo else "✓", bg=C["sup"], fg=C["fraco"] if not ativo else C["ok"],
-                     font="CofrePequeno").pack(side="right")
-            if acao and not ativo:
-                b = tk.Label(lin, text="Ativar", bg=C["sup"], fg=C["prim_txt"], font="CofrePequeno", cursor="hand2")
-                b.pack(side="right", padx=(0, 8))
-                b.bind("<Button-1>", lambda e, a=acao: self.gerenciar_computadores() if a == "pc" else self.gerenciar_fido())
-            elif not ativo:
-                # Sem "acao" (hoje só a chave de acesso, quando não escolhida ao criar o cofre): não dá para
-                # ligar na hora, mas clicar não pode continuar sem fazer NADA (achado do usuário 2026-11-13) —
-                # abre a tela "Segurança adicional", que explica o porquê e o caminho possível.
-                b = tk.Label(lin, text="Por quê?", bg=C["sup"], fg=C["prim_txt"], font="CofrePequeno", cursor="hand2")
-                b.pack(side="right", padx=(0, 8))
+        pop = tk.Frame(tela, bg=C["sup"], highlightthickness=1, highlightbackground=C["borda"], padx=_px(16),
+                       pady=_px(12))
+        self._seg_popover = pop
+        cab = tk.Frame(pop, bg=C["sup"])
+        cab.pack(fill="x")
+        tk.Label(cab, text="O que aumenta a proteção", bg=C["sup"], fg=C["texto"], font="CofreForte").pack(
+            side="left")
+        fechar = tk.Label(cab, text="✕", bg=C["sup"], fg=C["fraco"], font="CofreTexto", cursor="hand2", padx=4)
+        fechar.pack(side="right")
+
+        def recolher(_e=None):
+            self._seg_aberto = False
+            self._atualizar_indicadores()
+        fechar.bind("<Button-1>", recolher)
+        grade = tk.Frame(pop, bg=C["sup"])
+        grade.pack(fill="x", pady=(8, 0))
+        grade.columnconfigure(1, weight=1)
+        for i, (rot, pt, ativo, acao) in enumerate(itens_nivel):
+            tk.Label(grade, image=_ponto_img(self.root, C["ok"] if ativo else C["fraco"], 6), bg=C["sup"]).grid(
+                row=i, column=0, sticky="n", padx=(0, 10), pady=(_px(7), 0))
+            tk.Label(grade, text=rot, bg=C["sup"], fg=C["texto"] if ativo else C["suave"], font="CofrePequeno",
+                     wraplength=_px(220), justify="left", anchor="w").grid(row=i, column=1, sticky="w", pady=3)
+            if ativo:
+                tk.Label(grade, text="✓", bg=C["sup"], fg=C["ok"], font="CofrePequeno").grid(
+                    row=i, column=2, sticky="e", padx=(12, 0))
+                continue
+            direita = tk.Frame(grade, bg=C["sup"])
+            direita.grid(row=i, column=2, sticky="e", padx=(12, 0))
+            if acao:
+                b = tk.Label(direita, text="Ativar", bg=C["sup"], fg=C["prim_txt"], font="CofrePequeno",
+                             cursor="hand2")
+                b.bind("<Button-1>", lambda e, a=acao: self.gerenciar_computadores() if a == "pc"
+                       else self.gerenciar_fido())
+            else:
+                # Sem "acao" (hoje só a chave de acesso, quando não escolhida ao criar o cofre): não dá para ligar
+                # na hora, mas clicar não pode ficar sem fazer NADA (achado do usuário 2026-11-13): abre a tela
+                # "Segurança adicional", que explica o porquê e o caminho possível.
+                b = tk.Label(direita, text="Por quê?", bg=C["sup"], fg=C["prim_txt"], font="CofrePequeno",
+                             cursor="hand2")
                 b.bind("<Button-1>", lambda e: self.tela_seguranca_adicional())
-        bt_tudo = tk.Label(caixa, text="Ver tudo e ativar", bg=C["sup"], fg=C["prim_txt"], font="CofrePequeno",
-                           cursor="hand2")
-        bt_tudo.pack(anchor="e", pady=(8, 0))
-        bt_tudo.bind("<Button-1>", lambda e: self.tela_seguranca_adicional())
-        tk.Frame(caixa, bg=C["borda"], height=1).pack(fill="x", pady=(8, 0))
+            b.pack(side="left")
+            tk.Label(direita, text=f"+{pt}", bg=C["sup"], fg=C["fraco"], font="CofrePequeno").pack(
+                side="left", padx=(8, 0))
+        tk.Frame(pop, bg=C["borda"], height=1).pack(fill="x", pady=(10, 6))
         linhas = [("Captura de tela bloqueada" if self.protegido else "Captura de tela livre", self.protegido)]
         if EH_WINDOWS:
             linhas.append(("Memória trancada", "memoria" in BLINDAGEM))
@@ -12599,11 +12871,41 @@ class App:
                        bool(pcs)))
         linhas.append((f"Bloqueio automático: {self._inatividade_ms() // 60000} min", True))
         for texto, bom in linhas:
-            lin = tk.Frame(caixa, bg=C["sup"])
-            lin.pack(fill="x", pady=(5, 0))
+            lin = tk.Frame(pop, bg=C["sup"])
+            lin.pack(fill="x", pady=2)
             tk.Label(lin, image=_ponto_img(self.root, C["ok"] if bom else C["fraco"], 6), bg=C["sup"]).pack(
-                side="left", padx=(5, 9))
-            tk.Label(lin, text=texto, bg=C["sup"], fg=C["suave"], font="CofrePequeno").pack(side="left")
+                side="left", padx=(0, 10))
+            tk.Label(lin, text=texto, bg=C["sup"], fg=C["suave"], font="CofrePequeno", anchor="w").pack(
+                side="left", fill="x")
+        bt_tudo = tk.Label(pop, text="Ver tudo e ativar", bg=C["sup"], fg=C["prim_txt"], font="CofrePequeno",
+                           cursor="hand2")
+        bt_tudo.pack(anchor="e", pady=(10, 0))
+        bt_tudo.bind("<Button-1>", lambda e: self.tela_seguranca_adicional())
+
+        def posicionar(_e=None):
+            """Encosta o quadro à direita da barra lateral, com o rodapé alinhado ao do cartão (sem sair da tela)."""
+            try:
+                tela.update_idletasks()
+                x = ancora.winfo_rootx() - tela.winfo_rootx() + ancora.winfo_width() + _px(16)
+                y_base = ancora.winfo_rooty() - tela.winfo_rooty() + ancora.winfo_height()
+                alt = pop.winfo_reqheight()
+                y = max(_px(8), min(y_base - alt, tela.winfo_height() - alt - _px(8)))
+                pop.place(x=x, y=y, width=max(pop.winfo_reqwidth(), _px(340)))
+                pop.lift()
+            except tk.TclError:
+                pass
+        posicionar()
+        if not getattr(self, "_esc_popover_ligado", False):        # liga UMA vez só (não empilha a cada abertura)
+            self._esc_popover_ligado = True
+
+            def esc_fecha(_e=None):
+                if getattr(self, "_seg_popover", None) is not None:
+                    self._seg_aberto = False
+                    self._atualizar_indicadores()
+            try:
+                self.root.bind("<Escape>", esc_fecha, add="+")
+            except tk.TclError:
+                pass
 
     def _ponto(self, grupo):
         """Bolinha com a cor do grupo."""
@@ -12823,10 +13125,13 @@ class App:
             filhos = self.detalhe.winfo_children()
         except tk.TclError:
             return
-        # nada mudou (mesmo item, mesmos dados, mesmos campos à mostra): não remonta
-        chave = None if not r else hashlib.sha256(repr((
+        # nada mudou (mesmo item, mesma versão dos dados, mesmos campos à mostra): não remonta.
+        # A chave NÃO pode conter os valores: antes era repr() do item inteiro (senha, PIN, códigos...) num texto
+        # só, e esse texto ficava solto na memória depois de bloquear (ataque com isca no Windows, 2026-12-01).
+        # Agora: id + campos revelados + versão dos dados (sobe a cada gravação) + identidade do dicionário.
+        chave = None if not r else (
             r["id"], tuple(sorted(cp for (i, cp) in self._revelados if i == r["id"])),
-            tuple(sorted((k, str(v)) for k, v in r.items())))).encode("utf-8", "replace")).digest()
+            getattr(self.cofre, "versao_dados", 0), id(r))
         if filhos and chave is not None and chave == getattr(self, "_detalhe_chave", None):
             return
         self._detalhe_chave = chave
@@ -12843,16 +13148,16 @@ class App:
 
         topo = ttk.Frame(d, style="C.TFrame")
         topo.pack(fill="x")
+        # o MESMO ícone da linha da lista (cor e letra da marca), só que maior: antes o detalhe mostrava outro
+        # desenho (monograma "AM" num quadrado roxo) e a conta parecia outra ao ser aberta
         av = tk.Canvas(topo, width=_px(56), height=_px(56), bg=C["sup"], highlightthickness=0)
-        marca = marca_servico(r.get("servico", ""), r.get("grupo", ""))
-        av._img = self._imagem_avatar(C["prim_fundo"] if marca else C["sup3"], 56)
+        av._img = icone_marca(r.get("servico", ""), _px(52), master=av)
         av.create_image(_px(28), _px(28), image=av._img)
-        av.create_text(_px(28), _px(28), text=marca or (r.get("servico", "?").strip()[:1] or "?").upper(),
-                       fill=C["texto"], font="CofreTitulo")
         av.pack(side="left", padx=(0, 14))
         tit = ttk.Frame(topo, style="C.TFrame")
         tit.pack(side="left", fill="x", expand=True)
-        ttk.Label(tit, text=r.get("servico", ""), style="C.H2.TLabel", font="CofreTitulo",
+        nome_tit = r.get("servico", "") if nome_visivel(r.get("servico", "")) else "(sem nome)"
+        ttk.Label(tit, text=nome_tit, style="C.H2.TLabel", font="CofreTitulo",
                   wraplength=_px(280)).pack(anchor="w")
         chips = ttk.Frame(tit, style="C.TFrame")
         chips.pack(anchor="w", pady=(4, 0))
@@ -13679,7 +13984,19 @@ class App:
         C = CORES
         if self.cofre is None:             # o cofre acabou de bloquear: não abre formulário sobre um cofre fechado
             return None
+        # duplo clique (ou cliques repetidos) em "Novo item"/"Editar" ANTES de o formulário aparecer abria um
+        # formulário por clique (4 cliques = 4 janelas, teste de combinações 2026-12-01): o que já existe ganha o foco
+        for w in self.root.winfo_children():
+            try:
+                if getattr(w, "_formulario_item", False) and w.winfo_exists():
+                    w.lift()
+                    if str(w.state()) != "withdrawn":
+                        w.focus_force()
+                    return None
+            except tk.TclError:
+                pass
         d = self._nova_janela("Editar item" if reg else "Novo item")
+        d._formulario_item = True
         self._modal(d)
         rodape = ttk.Frame(d, padding=(_px(26), _px(8), _px(26), _px(16)))
         rodape.pack(side="bottom", fill="x")          # Salvar/Cancelar ficam SEMPRE visíveis (fora da rolagem)
@@ -13876,7 +14193,7 @@ class App:
         # ---------- Senha e credenciais (cada campo secreto tem o PRÓPRIO olho; não existe "Mostrar" geral) ----------
         credenciais = ttk.Frame(fr, style="Card.TFrame", padding=(_px(14), _px(12)))
         credenciais.pack(fill="x", pady=(12, 0))
-        ttk.Label(credenciais, text="SENHA", style="C.Campo.TLabel").pack(anchor="w", pady=(0, 6))
+        ttk.Label(credenciais, text="ACESSO", style="C.Campo.TLabel").pack(anchor="w", pady=(0, 6))   # o campo já se chama "Senha"
         ORDEM_EXTRA = ("senha_extra", "pin", "chave", "numero_conta", "agencia", "codigos")
         rotulos_extra = {
             "codigos": "Códigos de recuperação",
@@ -13896,19 +14213,19 @@ class App:
         def criar_bloco_secreto(chave):
             """Um campo secreto completo: rótulo, olho, teclado virtual, (Gerar), (Copiar) e medidor de força."""
             principal = chave == "senha"
-            bloco = ttk.Frame(credenciais if principal else area_extras, style="S2.TFrame")
-            cab_campo = ttk.Frame(bloco, style="S2.TFrame")
+            bloco = ttk.Frame(credenciais if principal else area_extras, style="C.TFrame")
+            cab_campo = ttk.Frame(bloco, style="C.TFrame")
             cab_campo.pack(fill="x")
             ttk.Label(cab_campo, text=(rotulos_extra.get(chave) or ROTULOS[chave]).upper(),
-                      style="S2.Campo.TLabel").pack(side="left")
+                      style="C.Campo.TLabel").pack(side="left")
             if not principal:
                 bt_remover = ttk.Button(cab_campo, text="✕ Remover", style="Icone.TButton",
                                         command=lambda k=chave: remover_credencial(k))
                 bt_remover.pack(side="right")
                 self._dica(bt_remover, "Tira este campo do formulário. Se houver algo digitado, o cofre pergunta antes.")
-            linha = ttk.Frame(bloco, style="S2.TFrame")
+            linha = ttk.Frame(bloco, style="C.TFrame")
             linha.pack(fill="x", pady=(4, 0))
-            caixa, ent_ = self._linha_secreta(linha, 30, olho=True, pref="S2.")
+            caixa, ent_ = self._linha_secreta(linha, 30, olho=True, pref="C.")
             caixa.pack(side="left", fill="x", expand=True)
             if reg:
                 ent_.insert(0, reg.get(chave, ""))
@@ -13932,7 +14249,7 @@ class App:
                            if chave == "senha" else "Gerar um valor forte (escolha o tipo e o tamanho)")
                 med = self._medidor(bloco, ent_, pin=(chave == "pin"),
                                     dicas_lbl=dicas_item if chave == "senha" else None,     # um painel de dicas SÓ da Senha
-                                    pref="S2.", titulo=rotulos_extra.get(chave) or ROTULOS[chave])
+                                    pref="C.", titulo=rotulos_extra.get(chave) or ROTULOS[chave])
                 med.pack(anchor="w", pady=(6, 0))
             blocos[chave] = bloco
             return bloco
@@ -13945,42 +14262,42 @@ class App:
         campos["senha"].event_generate("<<AtualizarJa>>")      # painel de força já pronto no 1º quadro
 
         # barra de UM clique para acrescentar credenciais
-        barra_add = ttk.Frame(credenciais, style="S2.TFrame")
+        barra_add = ttk.Frame(credenciais, style="C.TFrame")
         barra_add.pack(fill="x", pady=(14, 0))
         for col_ in range(3):
             barra_add.columnconfigure(col_, weight=1, uniform="chip")
-        ttk.Label(barra_add, text="ADICIONAR AO ITEM", style="S2.Campo.TLabel").grid(
+        ttk.Label(barra_add, text="ADICIONAR AO ITEM", style="C.Campo.TLabel").grid(
             row=0, column=0, columnspan=3, sticky="w")
         chips = {}
         for chave in ORDEM_EXTRA:
             chips[chave] = ttk.Button(barra_add, text="＋ " + nomes_botao[chave], style="Pequeno.TButton",
                                       command=lambda k=chave: adicionar_credencial(k))
-        dica_banco = ttk.Label(barra_add, style="S2.Fraco.TLabel", wraplength=_px(620), justify="left",
+        dica_banco = ttk.Label(barra_add, style="C.Fraco.TLabel", wraplength=_px(620), justify="left",
                                text="Conta de banco? Use “Nº da conta” e “Agência” (protegidos pela senha mestra).")
         # criada DEPOIS da senha e da barra: o Tab segue a ordem de criação (Senha → botões → campos extras → Notas)
-        area_extras = ttk.Frame(credenciais, style="S2.TFrame")
+        area_extras = ttk.Frame(credenciais, style="C.TFrame")
         area_extras.pack(fill="x")
 
         # códigos de recuperação: caixa multilinha com olho PRÓPRIO (independente de qualquer outro campo)
-        bloco_cod = ttk.Frame(area_extras, style="S2.TFrame")
-        cab_cod = ttk.Frame(bloco_cod, style="S2.TFrame")
+        bloco_cod = ttk.Frame(area_extras, style="C.TFrame")
+        cab_cod = ttk.Frame(bloco_cod, style="C.TFrame")
         cab_cod.pack(fill="x")
-        ttk.Label(cab_cod, text=ROTULOS["codigos"].upper(), style="S2.Campo.TLabel").pack(side="left")
+        ttk.Label(cab_cod, text=ROTULOS["codigos"].upper(), style="C.Campo.TLabel").pack(side="left")
         bt_rem_cod = ttk.Button(cab_cod, text="✕ Remover", style="Icone.TButton",
                                 command=lambda: remover_credencial("codigos"))
         bt_rem_cod.pack(side="right")
-        bt_olho_cod = ttk.Button(cab_cod, style="S2.Quadrado.TButton", takefocus=0,
+        bt_olho_cod = ttk.Button(cab_cod, style="C.Quadrado.TButton", takefocus=0,
                                  image=imagem_icone(self.root, "ver", C["suave"], 18), compound="image")
         bt_olho_cod.pack(side="right", padx=(0, 6))
         self._dica(bt_olho_cod, "Mostrar ou ocultar os códigos.\nVolta a esconder sozinho depois de 30 segundos "
                                 "sem você mexer.")
-        fc = ttk.Frame(bloco_cod, style="S2.TFrame")
+        fc = ttk.Frame(bloco_cod, style="C.TFrame")
         fc.pack(fill="x", pady=(4, 0))
         codigos = self._texto_multilinha(fc, 6, mono=True)
         atualizar_pista_codigos = self._pista_texto(codigos, "Um código de recuperação por linha")
-        barra_cod = ttk.Frame(fc, style="S2.TFrame")
-        cont_cod = ttk.Label(barra_cod, text="", style="S2.Fraco.TLabel")
-        oculto = ttk.Label(fc, text="", style="S2.Fraco.TLabel")
+        barra_cod = ttk.Frame(fc, style="C.TFrame")
+        cont_cod = ttk.Label(barra_cod, text="", style="C.Fraco.TLabel")
+        oculto = ttk.Label(fc, text="", style="C.Fraco.TLabel")
         estado_cod = {"visivel": True, "timer": None}
 
         def quantos_codigos():
@@ -16183,7 +16500,19 @@ class App:
             self.root.update_idletasks()    # desenha a tela de desbloqueio ANTES da varredura de memória (que pode
         except tk.TclError:                 # demorar): sem isto a tela ficava com restos da anterior / pela metade
             pass
+        varrer_memoria_tcl(self.root.tk)    # restos de senhas mostradas/copiadas que o Tcl liberou sem apagar
         varrer_memoria_livre()              # sobrescreve restos de textos descartados (melhor esforço)
+
+        def segunda_varredura():
+            """O que o Tk solta DEPOIS (tela antiga destruída no ocioso, ciclos do coletor) escapava da primeira
+            varredura: a isca do teste de ataque ainda aparecia às vezes. Uma segunda passada, curta, ~0,4 s depois."""
+            if self.cofre is None:            # só se continuar bloqueado (se já desbloqueou, não há o que limpar)
+                varrer_memoria_tcl(self.root.tk)
+                varrer_memoria_livre(2000)
+        try:
+            self.root.after(400, segunda_varredura)
+        except tk.TclError:
+            pass
 
     def _ao_perigo(self):
         """Suspensão/hibernação, Win+L ou desligamento: apaga as chaves da memória AGORA (antes de o Windows

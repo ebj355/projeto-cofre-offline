@@ -37,6 +37,19 @@ rotulo_senha = next(w for w in todos(d) if w.winfo_class() == "TLabel"
                      and str(w.cget("text")) == "SENHA")
 ok(str(rotulo_senha.cget("style")) == "C.Campo.TLabel",
    "rótulo SENHA usa o fundo do cartão onde está (Card.TFrame)")
+faixas = sorted({str(w.cget("style")) for w in todos(d) if w.winfo_class() in ("TFrame", "TLabel")
+                 and str(w.cget("style")).startswith("S2.")})
+ok(not faixas, f"nada do formulário com o fundo de outro tom dentro dos cartões (faixas claras) {faixas[:3]}")
+ok(not any(w.winfo_class() == "TLabel" and str(w.cget("text")) == "SENHA" and str(w.master.cget("style")) == "Card.TFrame"
+           for w in todos(d)), "o cartão da senha não repete 'SENHA' no título (título 'ACESSO', campo 'Senha')")
+# a dica cinza dentro do campo acompanha o fundo do campo sob o mouse (antes virava um retângulo preto)
+campo_s = next(w for w in todos(d) if w.winfo_class() == "TEntry" and str(w.cget("show")) == "•")
+dica_s = next((w for w in campo_s.winfo_children() if w.winfo_class() == "Label" and w.winfo_ismapped()), None)
+if dica_s is not None:
+    campo_s.state(["hover"]); campo_s.event_generate("<Enter>"); root.update(); root.update()
+    ok(str(dica_s.cget("bg")).lower() == str(c.CORES["sup2"]).lower(), "dica do campo de senha clareia junto com o campo")
+    campo_s.state(["!hover"]); campo_s.event_generate("<Leave>"); root.update(); root.update()
+    ok(str(dica_s.cget("bg")).lower() != str(c.CORES["sup2"]).lower(), "e volta ao fundo de repouso ao sair")
 status = next((w for w in todos(d) if w.winfo_class() == "TButton"
                and str(w.cget("text")) in ("Status: Ativa", "Status: Desativada") and w.winfo_ismapped()), None)
 ok(status is None, "item NOVO não mostra botão de estado (nasce Ativa; só a edição permite desativar)")

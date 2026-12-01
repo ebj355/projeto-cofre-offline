@@ -9,7 +9,8 @@ Cenarios:
   1) item completo: conta, grupo, login, pessoa, senha, senha extra, PIN, chave, numero da conta, agencia, codigos de
      recuperacao (varias linhas) e notas (varias linhas, acentos);
   2) so o obrigatorio: as dicas cinzas ("Ex.: ...") NAO podem virar texto gravado;
-  3) validacao: conta vazia ou so espacos nao grava, mostra o aviso, e depois de preencher grava;
+  3) validacao: conta vazia, so espacos ou so caracteres invisiveis nao grava, mostra o aviso, e depois de
+     preencher grava;
   4) Enter salva; Cancelar nao grava;
   5) textos hostis: formula de planilha, RLO, HTML, 10 mil caracteres, emoji;
   6) falha de disco ao salvar: a janela continua aberta, a memoria volta ao que era, nada duplica ao tentar de novo;
@@ -212,7 +213,9 @@ def principal():
         rel.secao("3) validacao: Conta/App obrigatoria")
         antes = list(ids_atuais(app))
         f = Formulario(app)
-        for tentativa in ("", "   ", "\t "):
+        # nomes só com caracteres que NÃO aparecem na tela (preenchimento coreano, braile vazio, espaço de largura zero,
+        # junção de palavras): viravam contas "sem nome" na lista
+        for tentativa in ("", "   ", "\t ", "\u3164", "\u2800 \u2800", "\u200b\u200b", "\u2060", "\uffa0\u115f"):
             f.preencher(servico=tentativa, login="ninguem")
             f.apertar_salvar()
             rel.verifica(f.aberto, f"conta {tentativa!r}: o formulario continua aberto")
