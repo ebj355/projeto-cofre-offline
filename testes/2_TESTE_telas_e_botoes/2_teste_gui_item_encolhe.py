@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Interface: no formulário de item, adicionar e depois remover as credenciais extras devolve a janela ao tamanho
 original (antes ela só crescia e ficava com espaço vazio); a recomendação de grupo funciona para marcas como X, Xbox Live e PS Plus."""
 import os as _os, sys as _sys, tempfile as _tf

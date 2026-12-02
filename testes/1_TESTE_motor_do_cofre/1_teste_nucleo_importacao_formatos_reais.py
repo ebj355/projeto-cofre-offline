@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Importação com arquivos no formato REAL de outros programas (lacuna "importação de exportações reais").
 
 Os testes 1_teste_importacao.py e 1_teste_fuzz_importacao.py usam dados gerados pelo próprio projeto. Aqui os arquivos

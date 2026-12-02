@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Interface: tela "Novo item / Editar item" - nada se perde nem se grava por acidente.
 
 Prova, no formulario de verdade:

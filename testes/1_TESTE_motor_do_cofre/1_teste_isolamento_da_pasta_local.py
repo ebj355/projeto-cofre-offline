@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Os TESTES nunca podem tocar na pasta local VERDADEIRA do cofre (%LOCALAPPDATA%\\CofreSenhas: segredo do computador
 autorizado e preferências). Rodando o .py, o cofre tem de obedecer a LOCALAPPDATA que o teste define; só o .exe
 compilado pergunta ao Windows (para outro programa não conseguir redirecionar a pasta).

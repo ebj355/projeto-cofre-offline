@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Mudança de relógio e de fuso horário durante o uso (lacuna "relógio/fuso" do PLANO_DE_TESTES.md).
 
 PCs antigos com pilha da BIOS fraca, ajuste manual de hora, correção por NTP e viagem entre fusos mexem no

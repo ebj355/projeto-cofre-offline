@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 param([Parameter(Mandatory = $true)][string]$Executavel)
 $ErrorActionPreference = 'Stop'
 

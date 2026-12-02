@@ -1,4 +1,3 @@
-<!-- ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt -->
 # 🔐 Arca — Cofre de Segurança
 
 **Produto da Arca Sistemas.** A Arca é um cofre de segurança e gerenciador de senhas **100% local** para Windows. É um único programa, sem nuvem nem conta e sem conexões automáticas. A verificação online de senhas vazadas é opcional e só ocorre quando solicitada. Ele tem:
@@ -523,7 +522,6 @@ CofreSenhas-Instalador/  (= cofre-de-senhas/ no GitHub)
 ├── requirements-test-lock.txt    # lock gerado, com dependencias transitivas e hashes
 ├── baixar_pacotes_offline.ps1 # prepara o wheelhouse completo para testes e instalacao
 ├── consolidar_logs_compilacao.ps1 # junta o log de cada compilação nos logs completos
-├── MARCA_ARCA.txt           # explica os marcadores internos de identificação (não é assinatura digital)
 ├── LICENSE                  # licença de uso pessoal e estudo
 ├── ruff.toml                # só a pasta de cache do Ruff
 ├── .gitignore
@@ -786,3 +784,6 @@ Cada camada é **independente**: perder uma não abre o cofre (exceto o código 
 Estratégia, riscos e critério Go/No-Go: veja `testes/PLANO_DE_TESTES.md`.
 
 - **2026-12-01 (tarde):** consulta de senha vazada ignora proxy e certificados vindos do ambiente; senhas com acento são apagadas da memória; barra GRUPOS se ajusta à altura da janela; tela de criação mais rápida; textos sem exclamação. Vale depois de recompilar.
+
+- **2026-12-01 (noite):** nomes invisíveis recusados (contas antigas assim aparecem como "(sem nome)"); detalhes de "Proteção parcial" num quadro flutuante (Esc fecha); setas de página pequenas ("‹ 1/3 ›"); ícones com fonte de reserva; "Novo item" mais limpo e sem abrir em dobro; telas e janelas aparecem prontas; criar cofre cabe em 1024x768; ao bloquear, o cofre também limpa restos do Tcl/Tk e da área de transferência.
+- **2026-12-02:** a tela "Criar seu cofre" não corta mais embaixo em monitor 1024x768 (janela um pouco mais alta e campos de senha que começam mais estreitos). Vale depois de recompilar.

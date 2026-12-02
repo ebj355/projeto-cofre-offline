@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Etapa 1 dos segredos cifrados na memória: a base (SegredosEmRAM). Ainda não está ligada à interface."""
 import os
 import sys

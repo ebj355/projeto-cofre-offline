@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Computadores autorizados (fator extra): autorizar 1, 2, 3 ... ate 8 computadores e conferir que funciona direito.
 
 Como "troca de computador" sem ter 8 computadores: o teste substitui identidades_do_pc() (o MachineGuid/SMBIOS lidos

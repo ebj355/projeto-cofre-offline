@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Apoio dos testes de interface novos (temas, Novo item, computadores autorizados, telas fixas).
 
 NAO e um teste (o nome comeca com "_", entao o executor nao o roda sozinho). Fica junto dos testes que o usam.

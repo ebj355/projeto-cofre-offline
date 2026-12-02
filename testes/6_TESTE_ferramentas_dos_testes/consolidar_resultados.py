@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Junta os resultados individuais (testes/resultados/resultado_*.txt) em quatro relatórios, para ler tudo de uma vez:
   - resumo_testes.md     : tabela legível (um teste por linha, com contagem de [OK]/[FALHOU] e as linhas que falharam);
   - resumo_testes.json   : o mesmo em formato de máquina (para comparar uma rodada com a outra);

@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """LIMPEZA DO TEXTO ABERTO NA MEMÓRIA: ao abrir e ao salvar, o cofre decifrado (todas as senhas em texto) é copiado em
 variáveis temporárias que precisam ser sobrescritas com zeros.
 

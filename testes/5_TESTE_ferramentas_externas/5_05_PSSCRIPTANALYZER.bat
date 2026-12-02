@@ -1,4 +1,3 @@
-@rem ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 @echo off
 rem PSScriptAnalyzer: lint dos .ps1 do projeto (instalador, baixar pacotes, testes). Modulo vem de pacotes_NAO_MEXER\powershell-modules.
 rem Codigos de saida: 0 = nada encontrado | 1 = ha achados para revisar | 9 = modulo nao baixado (pulado)

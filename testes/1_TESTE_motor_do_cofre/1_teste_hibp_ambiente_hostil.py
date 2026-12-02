@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Consulta de senha vazada com ambiente HOSTIL: um programa na mesma conta define SSLKEYLOGFILE (para gravar as chaves
 da conexão), SSL_CERT_FILE (autoridade falsa) e HTTPS_PROXY (intermediário). O cofre tem de ignorar os três, não seguir
 redirecionamentos e exigir TLS 1.2+ com certificado e nome conferidos. Não usa a rede."""

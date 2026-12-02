@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Tela "Computadores autorizados": autorizar 1, 2, 3 ... ate 8 computadores pelos botoes de verdade.
 
 O teste do motor (1_TESTE_motor_do_cofre/1_teste_nucleo_pcs_autorizados_1_a_8.py) cobre as regras e o arquivo.

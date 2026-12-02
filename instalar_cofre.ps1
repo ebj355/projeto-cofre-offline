@@ -1,5 +1,4 @@
-﻿# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
-# ============================================================================
+﻿# ============================================================================
 #  INSTALADOR AUTOMÁTICO DO ARCA — COFRE DE SEGURANÇA
 #  Faz tudo sozinho:
 #   1. confere cofre_senhas.py e icones_marcas.py ao lado deste instalador (SHA-256 combinado digitado por você)

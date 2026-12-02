@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Barra lateral (PESSOAS + GRUPOS) na janela mínima 1082x686: nenhuma linha pode ficar espremida
 nem sair da coluna. Com muitas pessoas e grupos, a paginação tem de cobrir o resto."""
 import os, sys, tempfile, time

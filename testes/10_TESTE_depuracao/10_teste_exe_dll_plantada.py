@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """BATERIA 10 (parte 3): DLL PLANTADA ao lado do CofreSenhas.exe. Quem consegue gravar na pasta do programa (pendrive
 emprestado, pasta de Downloads) pode colocar ali uma DLL com o nome de uma DLL do sistema; se o Windows carregar a
 DLL falsa em vez da verdadeira, o código dela roda DENTRO do cofre e lê a senha.

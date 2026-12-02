@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Engenharia reversa ESTATICA do CofreSenhas.exe compilado, com o REA (Reverse Engineer Anything,
 https://github.com/morluto/rea, licenca MIT). O exe NUNCA e executado nem alterado: o REA so le os cabecalhos e tabelas do
 arquivo. Nao precisa de Ghidra, Hopper nem IDA.

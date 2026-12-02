@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Teste VISUAL BRUTO da interface: travadas, animacao truncada, glitch de tela, bugs e erros ao escolher opcoes.
 
 O que ele faz (tudo num cofre descartavel; nada do cofre real e tocado):

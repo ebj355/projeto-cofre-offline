@@ -1,5 +1,4 @@
-﻿# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
-# Roda o instalar_cofre.ps1 SEM ALTERÁ-LO, respondendo as perguntas dele por um "Read-Host" substituto, para o
+﻿# Roda o instalar_cofre.ps1 SEM ALTERÁ-LO, respondendo as perguntas dele por um "Read-Host" substituto, para o
 # assistente recompilar enquanto o dono está fora (ele só consegue clicar, não digitar). Regras das respostas:
 #  - instala/atualiza no PENDRIVE (1 = portátil, letra $Letra), MANTENDO o cofre, as cópias e as chaves;
 #  - nunca responde APAGAR nem apaga pasta nenhuma; a opção NTFS fica como já estava;

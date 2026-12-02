@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Cofre destruido por tentativas erradas: a tela inicial que nasce depois tem de ser IGUAL a de um programa novo.
 
 Defeito relatado: ao errar a senha ate o limite, o cofre e apagado e a tela inicial (criar novo cofre) nascia quebrada.

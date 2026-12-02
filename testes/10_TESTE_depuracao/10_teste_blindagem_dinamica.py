@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """
 BATERIA 10 - Blindagem dinamica do CofreSenhas.exe compilado.
 

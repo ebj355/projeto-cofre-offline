@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Interface: dados bancários (número da conta / agência) no formulário de item.
 Verifica que os campos aparecem ao marcar as caixas, salvam e sobrevivem a fechar/reabrir o cofre (cifrados),
 e que a camada extra de proteção (pedir a senha mestra de novo) vale para itens bancários mesmo com a

@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """NOMES INVISÍVEIS: conta, grupo ou pessoa com nome feito só de caracteres que não aparecem na tela (preenchimento
 coreano U+3164, braile vazio U+2800, espaço de largura zero, junção de palavras U+2060...) virava uma linha "sem nome"
 na lista. O núcleo (nome_visivel) recusa esses nomes e a importação de planilha troca por um nome de verdade.

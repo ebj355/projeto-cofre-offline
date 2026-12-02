@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Desempenho e usabilidade da interface (Linux/xvfb). Mede tempos, vazamento de janelas/widgets/timers e memória em
 ciclos repetidos, paginação/busca/ordenação com milhares de contas, e confere critérios de usabilidade: foco inicial,
 Enter/Esc, contraste (WCAG AA), tamanho mínimo de fonte, botões com texto ou dica, número de cliques para as tarefas

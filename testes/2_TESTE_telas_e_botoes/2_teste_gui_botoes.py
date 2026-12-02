@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Bateria de interface: cada tela é montada, cada botão do cabeçalho e cada item do menu '⋯' é acionado; confere que
 nenhum evento levanta exceção, que não sobram janelas, que os textos fixos da tela são CURTOS (o resto vai no '?'),
 que os 3 modos de abertura (só senha / senha+chave / senha ou chave) mostram os campos certos e que o

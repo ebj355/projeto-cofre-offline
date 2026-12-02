@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """VAZAMENTO DE MEMÓRIA na lista de processos do Windows (usada ao abrir/criar o cofre e pelo monitor anti-espião).
 
 Defeito que este teste pega: se a estrutura do Windows (PROCESSENTRY32W) for declarada DENTRO da função, cada chamada

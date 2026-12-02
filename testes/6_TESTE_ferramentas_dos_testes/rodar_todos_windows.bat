@@ -1,4 +1,3 @@
-@rem ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 @echo off
 rem Roda as SETE baterias de teste do Windows real, UMA VEZ cada, uma depois da outra, chamando o .bat
 rem de CADA UMA (nucleo, instalador, nativo, interface, pentest, ferramentas externas). Cada bateria grava o seu PROPRIO resultado,

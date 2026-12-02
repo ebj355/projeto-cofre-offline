@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Teste SEM RASTRO: depois de arrastar/redimensionar uma janela, a imagem tem de ficar IGUAL a de uma janela nova do mesmo tamanho.
 
 Por que existe: o teste visual bruto so confere a tela principal e so volta ao tamanho original; ele nao pega rastro

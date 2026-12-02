@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """BATERIA 10 (parte 2): ataque ao CofreSenhas.exe COMPILADO pelo ambiente, como um programa malicioso na mesma conta
 faria antes de você abrir o cofre. Liga o .exe de verdade com:
   - TCL_LIBRARY / TK_LIBRARY / TCLLIBPATH apontando para uma pasta com um init.tcl / tk.tcl / pkgIndex.tcl falsos;

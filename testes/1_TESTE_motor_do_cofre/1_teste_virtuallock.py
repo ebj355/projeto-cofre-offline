@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Testa o VirtualLock da dek e da _ks (adendo 28, ponto 4). Usa um Windows FALSO (mock): nada é travado de
 verdade, só se confere que o programa pede para travar/destravar na hora certa e que uma falha não derruba nada.
 Rodar: python -m unittest teste_virtuallock -v   (na pasta do projeto)"""

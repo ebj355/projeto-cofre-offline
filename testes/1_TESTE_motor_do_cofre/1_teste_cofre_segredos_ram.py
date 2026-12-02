@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Etapa 2b: o Cofre usa ItemSelado/ListaSelada quando SEGREDOS_EM_RAM_LIGADO = True.
 Colocar em testes/1_TESTE_motor_do_cofre/. Usa pasta temporária e dados falsos."""
 import copy

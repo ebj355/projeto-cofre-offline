@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Vetores PUBLICADOS (known-answer tests) de AES-256-GCM, ChaCha20-Poly1305, HKDF-SHA256 e Argon2id.
 
 Fecha a lacuna "vetores publicados AES/ChaCha/Argon2" do PLANO_DE_TESTES.md. O 1_teste_nucleo_vetores_criptograficos.py

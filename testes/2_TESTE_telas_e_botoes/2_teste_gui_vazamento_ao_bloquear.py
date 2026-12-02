@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Vazamento ao bloquear: bloquear e desbloquear MUITAS vezes seguidas, pela tela de verdade, e conferir que nada
 cresce: cada Cofre antigo e apagado e destruido (no maximo 1 vivo), os widgets, imagens e janelas do Tk voltam ao mesmo
 numero, e (no Windows) as alcas do processo e as threads nao aumentam. O teste do bloqueio por inatividade ja prova

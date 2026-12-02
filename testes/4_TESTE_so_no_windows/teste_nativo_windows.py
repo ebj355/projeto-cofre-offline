@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Teste NATIVO no Windows real: confirma o que os testes em Linux só puderam simular.
 Cobre: atributos de arquivo (oculto/sistema/somente leitura), ACL NTFS (icacls do instalador), leitura do SMBIOS
 (comparada com o PowerShell), DPAPI (criar/ler/adulterar o segredo local), fator "computador autorizado" de ponta a

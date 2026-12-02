@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """TELA DE CRIAÇÃO EM MONITOR ESTREITO: em 1024x768 a janela do cofre fica com ~957 px de largura e as duas colunas da
 tela "Criar seu cofre" (1007 px) passavam da janela, cortando os dois lados (achado pelo GitHub Actions, cuja tela é
 1024x768). Aqui a janela é forçada para várias larguras e nenhum controle visível pode sair dela. Linux e Windows."""

@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Teste estatico (nao abre janela): todo wraplength numerico deve passar por _px().
 
 Um wraplength escrito como numero puro (ex.: wraplength=440) nao acompanha a escala do Windows (125%, 150%, 200%):

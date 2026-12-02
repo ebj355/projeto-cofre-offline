@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 # Versões FIXAS, as mesmas testadas com este cofre. O instalador instala exatamente estas, com hash
 # (pip --require-hashes), e inclui também as dependências indiretas abaixo.
 cryptography==50.0.2

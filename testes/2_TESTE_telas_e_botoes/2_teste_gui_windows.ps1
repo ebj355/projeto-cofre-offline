@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 # Bateria de testes de INTERFACE (GUI) no Windows REAL. As janelas de teste ficam atrás do aplicativo em uso
 # e não roubam o foco; não precisa clicar em nada, é tudo automático.
 # Não cria cofre de verdade na pasta do usuário (cada teste usa sua própria pasta temporária, apagada ao final).

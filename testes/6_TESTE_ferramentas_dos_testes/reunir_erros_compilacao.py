@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Reune todos os erros da rodada em logs_de_compilacao/erros de compilação."""
 import datetime
 import os
@@ -36,7 +35,7 @@ def principal():
     agora = datetime.datetime.now().isoformat(timespec="seconds")
     consolidado = os.path.join(DESTINO, "TODOS_OS_ERROS.txt")
     with open(consolidado, "w", encoding="utf-8", newline="\n") as saida:
-        saida.write("ARCA SISTEMAS - TODOS OS ERROS DA BATERIA\n")
+        saida.write("COFRE DE SENHAS - TODOS OS ERROS DA BATERIA\n")
         saida.write("Gerado em: %s\n" % agora)
         saida.write("Arquivos com erro encontrados: %d\n\n" % len(encontrados))
         for nome, caminho in encontrados:

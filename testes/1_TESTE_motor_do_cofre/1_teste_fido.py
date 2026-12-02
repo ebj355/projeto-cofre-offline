@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Chaves FIDO2 (com uma YubiKey simulada): cadastro, várias chaves, código de recuperação, remoção.
 Uso:  python testes/1_teste_fido.py"""
 import os, sys, tempfile

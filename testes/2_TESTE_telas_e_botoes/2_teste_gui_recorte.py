@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Recorte de texto e de botões: em vários tamanhos de janela, nenhuma tela nem janela pode ter rótulo/botão/campo
 CORTADO (largura/altura real menor que a pedida) nem widget fora da área visível da janela. Roda no Windows ou no
 Linux (xvfb-run -a)."""

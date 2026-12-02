@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Etapa 2a dos segredos cifrados na memória: ItemSelado tem de se comportar como um dicionário comum
 (o resto do programa não pode notar a diferença), mas guardar os campos secretos cifrados."""
 import copy

@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Auxiliar dos testes (não é um teste): faz o teste gravar o SEU PRÓPRIO arquivo de resultado em
 testes/resultados/resultado_<nome-do-teste>.txt, além de mostrar tudo na tela como sempre.
 

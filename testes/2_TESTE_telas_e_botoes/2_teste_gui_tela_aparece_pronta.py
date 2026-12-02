@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """TELA APARECE PRONTA: no momento em que a tela nova substitui a antiga (desbloquear -> tela principal, bloquear ->
 desbloqueio), ela já tem de estar no TAMANHO e na POSIÇÃO finais de todos os controles. Antes a tela principal se
 desenhava por partes na frente do usuário (no Windows ~8 quadros: cabeçalho, pessoas, seções, grupos, contas,

@@ -1,4 +1,3 @@
-@rem ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 @echo off
 rem Roda verificacoes que dependem do CofreSenhas.exe compilado.
 rem COFRE_EXE pode apontar para o executavel; sem ele, as verificacoes dependentes serao marcadas como puladas.

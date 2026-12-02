@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Teste da conferencia dos arquivos extraidos (cofre_senhas.conferir_arquivos_extraidos). Roda em qualquer sistema:
 monta um 'exe' falso (arquivos colados um depois do outro, como o --onefile sem compressao) e uma pasta extraida falsa,
 e confere se a comparacao percebe: tudo igual, byte trocado, DLL plantada, arquivo apagado, link, formato diferente."""

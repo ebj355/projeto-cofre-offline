@@ -1,5 +1,4 @@
-﻿# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
-# Procura TODOS os CofreSenhas.exe conhecidos (compilação do projeto, instalação no PC e na raiz ou na pasta
+﻿# Procura TODOS os CofreSenhas.exe conhecidos (compilação do projeto, instalação no PC e na raiz ou na pasta
 # CofreSenhas de cada unidade/pendrive), mostra a lista do mais novo para o mais antigo e PERGUNTA qual testar.
 # Sem resposta em $Espera segundos, usa o primeiro (o mais novo): assim o "2 - TESTAR TUDO" nunca fica parado.
 # Escreve o caminho escolhido em $Saida (uma linha) ou deixa o arquivo vazio para "pular".

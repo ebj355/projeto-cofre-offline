@@ -1,4 +1,3 @@
-@rem ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 @echo off
 rem Windows Defender (MpCmdRun): varre SO o CofreSenhas.exe para ver se vira falso positivo. Nunca envie cofre.dat/.key a nenhum scanner.
 rem Codigos de saida: 0 = limpo | 1 = ameaca ou erro na varredura | 9 = exe ou Defender indisponivel (pulado)

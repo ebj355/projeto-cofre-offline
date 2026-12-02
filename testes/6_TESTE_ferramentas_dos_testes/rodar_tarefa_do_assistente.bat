@@ -1,4 +1,3 @@
-@rem ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 @echo off
 rem Tarefa temporaria do assistente: fotografa a abertura das telas com um cofre de demonstracao (diagnostico visual).
 chcp 65001 >nul

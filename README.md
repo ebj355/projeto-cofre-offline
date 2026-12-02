@@ -1,4 +1,3 @@
-<!-- ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt -->
 # 🔐 Arca — Cofre de Segurança (offline)
 
 ![Arca — Cofre de Segurança, produto da Arca Sistemas](<imagens visuais para campanha/arca_capa_1600x300.png>)
@@ -579,7 +578,7 @@ Transparência faz parte da segurança. O quadro abaixo resume o [`documentacao/
 - **A autodestruição não é garantida em SSD e pendrive** (o nivelamento de desgaste pode manter blocos antigos fora do alcance do programa).
 - **Backups e Cópias de Sombra do Volume (VSS) antigos** continuam abrindo com a senha e a chave que valiam quando foram feitos; contra eles não há contador, e só a senha forte protege.
 - **Remover uma chave FIDO não troca o segredo interno dela.** Se a chave foi roubada (e não só perdida), troque também a senha mestra e gere nova chave de acesso.
-- **Memória (melhor esforço, medido):** ao bloquear, o cofre sobrescreve com zeros as chaves, os textos ASCII dos itens e a memória livre do Python. Sobram textos não-ASCII, cópias internas do Tcl/Tk e o que o Windows já gravou em `pagefile.sys`/`hiberfil.sys`. Use BitLocker no C: e desligue a hibernação (`powercfg /h off`, como administrador).
+- **Memória (melhor esforço, medido):** ao bloquear, o cofre sobrescreve com zeros as chaves, os textos ASCII dos itens e a memória livre do Python. Também sobrescreve a memória livre do Tcl/Tk e zera a área de transferência. No Windows pode sobrar 1 cópia temporária do segredo mostrado (desenho de texto), além do que o Windows já gravou em `pagefile.sys`/`hiberfil.sys`. Use BitLocker no C: e desligue a hibernação (`powercfg /h off`, como administrador).
 - **Pendrive FAT32/exFAT** não guarda permissões de arquivo: o programa e o instalador alertam e exigem confirmação.
 - **Arquivos ocultos** são discrição, não controle de acesso: quem ligar "mostrar arquivos ocultos" os vê.
 
@@ -859,7 +858,6 @@ projeto-cofre-offline/
 ├── ruff.toml              # mantém os caches em CACHE_PROJETO_NAO_MEXER
 ├── .gitignore
 ├── LICENSE                # licença de uso pessoal e estudo
-├── MARCA_ARCA.txt         # explica os marcadores internos de identificação (não é assinatura digital)
 ├── SECURITY.md            # escopo de proteção e contato para relatos privados
 ├── .github/
 │   └── workflows/
@@ -938,7 +936,6 @@ Quem vai ler ou manter a implementação pode começar pelo [guia técnico do c�
 | [`documentacao/HISTORICO_relatorio_final_de_13-11.md`](documentacao/HISTORICO_relatorio_final_de_13-11.md) | Retrato de 13/11/2026: resultados, red team e o que um atacante com ferramentas de engenharia reversa consegue. |
 | [`documentacao/HISTORICO_sha256_do_programa.txt`](documentacao/HISTORICO_sha256_do_programa.txt) | Hashes SHA-256 de uma versão anterior dos arquivos (registro histórico). |
 | [`testes/COMO_RODAR_OS_TESTES.md`](testes/COMO_RODAR_OS_TESTES.md) e [`testes/PLANO_DE_TESTES.md`](testes/PLANO_DE_TESTES.md) | Como rodar, status do Windows e o que os testes cobrem. |
-| [`MARCA_ARCA.txt`](MARCA_ARCA.txt) | Explica os marcadores internos de identificação do produto; deixa claro que não são assinatura digital nem prova de autoria. |
 | [`SECURITY.md`](SECURITY.md) | Limites de segurança e como relatar um problema sem expor dados reais. |
 | [`.github/workflows/windows-tests.yml`](.github/workflows/windows-tests.yml) | Bateria automatizada em `windows-latest` a cada push e pull request. |
 | `ferramentas_windows_opcionais/` e `pacotes_NAO_MEXER/LEIA-ME.txt` | Instruções de cada extra e dos pacotes offline. |
@@ -1165,6 +1162,7 @@ O cofre usa bibliotecas de terceiros (lista exata em `requirements.txt`: `crypto
 - **Detalhe da conta e área de transferência (Windows):** o painel de detalhe montava um texto com TODOS os campos do item (senha, PIN, códigos) só para saber se ele tinha mudado, e esse texto ficava solto na memória; agora a conferência usa o id e a versão dos dados. Ao copiar ou limpar a área de transferência, o texto que o cofre entregou ao Windows é zerado antes de ser liberado, e a cópia é montada direto num buffer (sem cópias UTF-16 soltas). Risco que sobra: o próprio desenho de texto do Windows/Tk pode deixar 1 cópia UTF-16 temporária.
 - **Restos na memória depois de bloquear:** ataque com isca mostrou o PIN ainda legível na memória depois de bloquear (bloco do Tcl liberado sem apagar). Agora `varrer_memoria_tcl()` e uma 2ª varredura 0,4 s depois. Teste: `3_teste_pentest_isca_interface.py`.
 - Tela "Criar seu cofre" em monitor 1024x768: as duas colunas passavam da janela e cortavam os lados (achado no GitHub Actions). Agora, se não cabem, os textos da coluna da direita quebram linha mais cedo até caber. Teste novo: `2_teste_gui_criar_tela_estreita.py` (falha no código antigo, passa no novo).
+- Tela "Criar seu cofre" cortada EMBAIXO em 1024x768 (GitHub, `2_teste_gui_tela_inicial_apos_destruir.py`): a janela ficava com ~631 px e a tela pedia ~700. Agora a janela garante até 700 px de altura quando a tela comporta (monitores de 1080 px ou mais não mudam) e os campos de senha começam mais estreitos (20 caracteres, crescem se sobrar espaço), o que deixa a coluna da direita mais larga e mais baixa. Atenção: era a tela de criação em si, não a destruição; um programa recém-aberto também cortava.
 - Teste de bloqueio por inatividade: o relógio de 1,2 s recomeça depois de montar o formulário (no Windows a montagem leva ~0,9 s e o cofre trancava antes da conferência). A verificação continua a mesma.
 - **Consulta de senha vazada blindada:** ignora `SSLKEYLOGFILE`, `SSL_CERT_FILE`/`SSL_CERT_DIR` e proxy do ambiente, não segue redirecionamento e exige TLS 1.2+. No Windows os certificados raiz vêm só do repositório do sistema. Testado com uma consulta real.
 - **Senhas com acento apagadas da memória:** a limpeza agora alcança textos com ç, ã, é, ideogramas e emoji. Ao fechar o cofre, os blocos livres da memória são sobrescritos na hora.

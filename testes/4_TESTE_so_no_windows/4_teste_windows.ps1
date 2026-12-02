@@ -1,5 +1,4 @@
-﻿# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
-# Teste de fumaça (do INSTALADOR/SO, não do núcleo) no Windows REAL. Não cria cofre e não mexe no pendrive. Cria um
+﻿# Teste de fumaça (do INSTALADOR/SO, não do núcleo) no Windows REAL. Não cria cofre e não mexe no pendrive. Cria um
 # ambiente Python TEMPORÁRIO ao lado deste arquivo (apagado no fim) para instalar as bibliotecas do cofre; não altera
 # o Python do sistema. A bateria do núcleo tem seu próprio teste separado: testes\1_TESTE_motor_do_cofre\1 - RODAR ESTA PASTA - testes do motor do cofre.bat.
 # Escreve o resultado em resultados\resultado_teste_windows.txt (uma pasta acima, junto com o de todos os outros testes).

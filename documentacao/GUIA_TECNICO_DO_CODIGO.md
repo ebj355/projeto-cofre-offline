@@ -1,4 +1,3 @@
-<!-- ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt -->
 # Guia técnico para ler o código
 
 Este guia ajuda quem vai ler, manter ou testar a implementação da **Arca**, produto da **Arca Sistemas**. O programa foi mantido intencionalmente em um único arquivo, `cofre_senhas.py`; por isso, as partes são organizadas por seções e funções, não por módulos separados.
@@ -140,3 +139,20 @@ Onde entra no `Cofre`: `__init__` (cria a sessão e a `ListaSelada`, apaga o tex
 - `_pasta_onefile_extraida()` usa `__file__` ou o PID; não lê variável de ambiente.
 - `_tipo_pe32()`: o molde `ctypes` é criado uma vez só (criar por chamada vazava memória).
 - `_decifrar_dados` e `_json_do_cofre` zeram com `permitir_compartilhado=True` (sem isso a limpeza era recusada).
+
+## Revisão de 2026-12-01 (noite)
+| Símbolo | Para que serve |
+|---|---|
+| `nome_visivel(texto)` | Recusa nome sem letra, número, pontuação ou símbolo visível (`_INVISIVEIS`). Usado no formulário, em `_pedir_nome`, `_valor_pessoa` e na importação. |
+| `_abrir_popover_protecao` / `_fechar_popover_protecao` | Quadro flutuante com os detalhes de "Proteção parcial"; não mexe na barra lateral. |
+| `_seta_pagina()` | Setas pequenas da paginação da barra lateral. |
+| `_encaixar_colunas_na_largura()` | Empilha colunas quando a tela é estreita (criar cofre em 1024x768). |
+| `_formulario_item` | Impede dois formulários "Novo item"/"Editar" ao mesmo tempo. |
+| `_montando_tela` + `_publicar_tela(forcar)` | A garantia não publica a tela no meio da montagem. |
+| `_assentar_por_baixo(novo, antigo)` | A tela nova termina atrás da antiga, no tamanho final; só então a antiga sai. |
+| `_congelar_pintura()` | `LockWindowUpdate` no Windows durante a troca de tela (contador aninhável). |
+| `_opaca_quando_pintada()` | Diálogo nasce transparente e fica opaco depois de pintado. |
+| `versao_dados` | Contador em `Cofre`; chave do detalhe sem segredos. |
+| `varrer_memoria_tcl(interp)` | Sobrescreve blocos livres do alocador do Tcl ao bloquear (chama comando pelo nome, sem `eval`). |
+| `_zerar_texto_do_clipboard()` | Zera o texto da área de transferência antes de esvaziá-la. |
+| `varrer_pilha_livre()` | Zera a pilha livre da thread (Windows x64). **Ainda não ligada.** |

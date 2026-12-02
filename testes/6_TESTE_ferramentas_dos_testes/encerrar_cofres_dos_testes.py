@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Fecha CofreSenhas.exe abertos pelos TESTES (nunca os que já estavam abertos antes, se a lista for passada).
 
 Por que existe: a blindagem do cofre tranca o processo e só deixa outros programas VER que ele existe e FECHÁ-LO

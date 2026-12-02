@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Um bit trocado no 'nome do formato' de um cofre ATUAL ('COFRE05' virando 'COFRE01') não pode fazer o cofre ser lido
 como o formato antigo v1: antes isso GASTAVA uma tentativa (escrevendo no lugar errado do arquivo) e dizia 'senha
 incorreta' com a senha certa. Agora: ArquivoCorrompido, arquivo intacto, nenhuma tentativa gasta.

@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Telas estaticas: ao escolher outra opcao, o que e fixo NAO pode mexer, e nada pode ficar cortado.
 
 A) Regioes fixas: tamanho da janela, cabecalho, barra lateral, painel de detalhes, coluna da lista e rodape medidos

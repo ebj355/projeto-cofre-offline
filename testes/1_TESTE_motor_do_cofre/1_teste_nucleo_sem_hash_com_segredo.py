@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Reprova qualquer uso de hash "cru" (SHA-2, SHA-1, MD5, SHA-3) misturando um SEGREDO com outros dados.
 
 Por que existe: SHA-256(segredo + dados) permite ataque de extensão de comprimento (length extension): quem conhece

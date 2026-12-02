@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Investigação temporária do assistente: FOTOGRAFA quadro a quadro, no Windows de verdade, a abertura das telas do
 cofre (tela principal, quadro de proteção, Novo item, detalhe, troca de pessoa) com um cofre de DEMONSTRAÇÃO temporário
 (60 contas, 6 pessoas, 8 grupos; nada do cofre real). Só para ver defeitos de desenho; a proteção contra captura é

@@ -1,4 +1,3 @@
-@rem ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 @echo off
 rem Define COFRE_EXE. Procura, nesta ordem: variavel COFRE_EXE, argumento (arquivo ou pasta), COFRE_USB_DRIVE,
 rem a PROPRIA pasta deste script (testes\7_TESTE_de_compilacao), a raiz do projeto, a raiz do drive e as pastas

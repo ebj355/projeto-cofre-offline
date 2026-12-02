@@ -1,4 +1,3 @@
-@rem ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 @echo off
 rem Inicia uma instancia de teste temporaria do CofreSenhas.exe, confere TCP/UDP e fecha so o PID criado.
 rem Codigos de saida: 0 = nenhuma conexao | 1 = processo/rede inesperados | 9 = exe ou execucao indisponivel (pulado)

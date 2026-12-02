@@ -1,4 +1,3 @@
-@rem ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 @echo off
 rem Bateria 5 (ferramentas externas) SEM menu e SEM pausas: ferramentas automaticas (01, 02, 04, 05 e 08 a 10, 12 e 13).
 rem E o que o rodar_todos_windows.bat chama. O pytest (03) fica so no menu, porque repete as baterias 1 e 2.

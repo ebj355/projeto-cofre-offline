@@ -1,4 +1,3 @@
-@rem ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 @echo off
 rem Pasta 8: testes EXTRAS, com atalho PROPRIO. O "2 - TESTAR TUDO" TAMBEM chama esta pasta, por ultimo.
 rem   1) 8_teste_gui_integridade_ao_entrar.py: a janela de integridade abre sozinha ao desbloquear (roda sempre).

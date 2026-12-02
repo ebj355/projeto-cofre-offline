@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 # Keep this workflow under .github/workflows at the repository root; GitHub only discovers workflows there.
 name: Windows tests
 

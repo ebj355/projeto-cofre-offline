@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """ESQUEMA HOSTIL DENTRO DO COFRE: itens com formato errado depois de decifrados.
 
 O arquivo é autenticado (ninguém de fora o altera), mas um item pode chegar torto de uma versão antiga, de uma

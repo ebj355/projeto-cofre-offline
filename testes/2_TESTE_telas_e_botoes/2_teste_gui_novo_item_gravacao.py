@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Tela "Novo item": tudo que o usuario preenche precisa ser gravado direito (memoria E disco).
 
 Para cada cenario o teste abre o formulario de verdade, preenche os campos, aperta "Salvar item" (ou Enter,

@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """ATAQUE COM ISCA PELA INTERFACE: cofre FALSO (pasta temporária) com o item "minha mãe" (senha "123", PIN e código de
 recuperação de isca) e um segundo item com senha de isca. O teste usa a TELA de verdade: abre o cofre, seleciona cada
 conta, aperta todos os botões do painel (olho, copiar), abre "Editar" e aperta o olho do formulário; depois BLOQUEIA.
@@ -179,6 +178,30 @@ for nome_isca in ("PIN", "código"):
         except Exception:
             pass
     del _v
+# UTF-16: onde estão (pilha da thread? heap? imagem?) e o que há em volta
+_lo, _hi = ctypes.c_size_t(), ctypes.c_size_t()
+try:
+    ctypes.windll.kernel32.GetCurrentThreadStackLimits(ctypes.byref(_lo), ctypes.byref(_hi))
+except Exception:
+    pass
+print("PILHA da thread principal:", hex(_lo.value), "-", hex(_hi.value), flush=True)
+for nome_isca in ("PIN", "código", "senha"):
+    alvo16 = _claro(ISCAS[nome_isca]).encode("utf-16-le")
+    for base0, tam0 in list(_regioes()):
+        if tam0 > 400 * 2 ** 20:
+            continue
+        try:
+            bl = _ler(base0, tam0)
+        except Exception:
+            continue
+        i = bl.find(alvo16)
+        while i >= 0:
+            end = base0 + i
+            onde = "PILHA" if _lo.value <= end < _hi.value else "outro"
+            ctx = bl[max(0, i - 96): i + len(alvo16) + 48].replace(alvo16, b"<ISCA16>")
+            print("CTX16", nome_isca, onde, hex(base0), hex(tam0), "off", hex(i), ctx, flush=True)
+            i = bl.find(alvo16, i + 1)
+        del bl
 for nome_isca in ("PIN", "código"):
     alvo = _claro(ISCAS[nome_isca]).encode()
     for base0, tam0 in list(_regioes()):

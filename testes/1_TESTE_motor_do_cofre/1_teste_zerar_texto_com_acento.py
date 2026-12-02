@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """zerar_objeto() apaga da memória também textos COM ACENTO (ç, ã, é), ideogramas e emoji -- antes só apagava ASCII e
 uma senha como "coração-azul" ficava inteira na RAM depois de fechar o cofre. Confere também que nunca escreve em
 texto compartilhado (curto ou "internado" pelo Python)."""

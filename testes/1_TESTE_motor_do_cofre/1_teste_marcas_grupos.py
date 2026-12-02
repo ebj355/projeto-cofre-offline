@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Marcas e grupos: toda marca sugerida tem grupo, nenhuma é repetida (Twitter = X), o nome sugerido volta para a
 mesma marca, e textos comuns não viram marca por engano (um 'x' no meio de 'Alexa')."""
 import os, sys

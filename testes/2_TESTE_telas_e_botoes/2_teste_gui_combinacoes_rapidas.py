@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """COMBINAÇÕES E CLIQUES RÁPIDOS (o que ninguém pensou em testar), com 60 contas, 6 pessoas e 8 grupos:
   1) "Proteção parcial" aberta + trocar de pessoa/grupo clicando rápido + paginar: o quadro continua inteiro na janela;
   2) duplo clique e clique repetido no mesmo botão (Novo item, Proteção): no máximo UM formulário e UM quadro;

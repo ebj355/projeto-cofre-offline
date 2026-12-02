@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Queda de energia e acesso simultâneo: mata (SIGKILL) o programa no meio de gravações repetidas e confere que o cofre
 SEMPRE abre com tudo que já tinha sido confirmado; duas instâncias gravando no mesmo arquivo nunca o corrompem; e a
 checagem de memória livre recusa o Argon2 sem gastar tentativa. Roda no Linux (e no Windows, com Python)."""

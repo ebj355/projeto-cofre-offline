@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Verificacao de integridade ao entrar: ao desbloquear o cofre pela tela de desbloqueio, a janela
 "Verificar integridade do cofre" deve abrir SOZINHA, antes de o uso comecar, e so LER (nunca gravar).
 

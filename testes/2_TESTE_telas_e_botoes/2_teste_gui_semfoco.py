@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Teste de interface: fora do programa por 20 s bloqueia e apaga as chaves; voltar antes disso não bloqueia."""
 import os as _os, sys, tkinter as tk, tempfile, time
 _RAIZ = _os.path.abspath(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))

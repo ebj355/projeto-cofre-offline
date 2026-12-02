@@ -1,5 +1,4 @@
-﻿# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
-# Testes unitários (Pester) das funções auxiliares do instalar_cofre.ps1: hash, arquitetura, sistema de arquivos,
+﻿# Testes unitários (Pester) das funções auxiliares do instalar_cofre.ps1: hash, arquitetura, sistema de arquivos,
 # espaço em disco, certificado, limpeza de caminhos e log. Roda com Pester 3, 4 ou 5 (só usa Describe/It/BeforeAll e 'throw').
 # Como rodar:  powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-Pester -Path .\4_instalador.Tests.ps1"
 # (o 4 - A - testar o instalador.bat já roda isto sozinho se o Pester existir no Windows)

@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Gera o INDICE.md de cada pasta de testes: uma linha por arquivo dizendo PARA QUE SERVE
 (primeira linha do texto de abertura de cada .py; descrição escrita à mão para .bat/.ps1/.md) e POR QUE está naquela pasta.
 Arquivo novo SEM descrição aparece como 'FALTA DESCRIÇÃO' e o programa sai com erro: assim nenhum arquivo fica sem explicação.

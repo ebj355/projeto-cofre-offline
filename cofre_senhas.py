@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """
 Arca — Cofre de Segurança, produto da Arca Sistemas.
 Gerenciador de senhas 100% local, criptografado, com autodestruição.
@@ -1660,6 +1659,50 @@ def varrer_memoria_livre(blocos_por_tamanho=6000):
         return True
     except Exception:
         return False
+
+
+def varrer_pilha_livre(margem=64 * 1024):
+    """Windows, melhor esforço: zera a parte NÃO USADA da pilha da thread atual (abaixo do ponteiro de pilha, com
+    uma margem). Ao desenhar texto, o Tk converte o que está na tela para UTF-16 num buffer local (na pilha); a
+    senha mostrada pelo "olho" ficava ali, legível num dump de memória, depois de bloquear (ataque com isca,
+    2026-12-01). Abaixo do ponteiro de pilha nada está em uso (o x64 do Windows não tem "zona vermelha"); só as
+    páginas já reservadas E comprometidas são tocadas (nunca a página de guarda). Devolve os bytes zerados."""
+    if not EH_WINDOWS or ctypes.sizeof(ctypes.c_void_p) != 8:
+        return 0
+    try:
+        k32 = ctypes.windll.kernel32
+        baixo, alto = ctypes.c_size_t(0), ctypes.c_size_t(0)
+        k32.GetCurrentThreadStackLimits(ctypes.byref(baixo), ctypes.byref(alto))
+        ctx = ctypes.create_string_buffer(1232 + 16)              # CONTEXT do x64 (alinhado em 16)
+        endereco = (ctypes.addressof(ctx) + 15) & ~15
+        k32.RtlCaptureContext(ctypes.c_void_p(endereco))
+        rsp = ctypes.c_uint64.from_address(endereco + 0x98).value  # CONTEXT.Rsp
+        if not (baixo.value < rsp <= alto.value):
+            return 0
+        fim = (rsp - margem) & ~0xFFF
+        if fim <= baixo.value:
+            return 0
+
+        class MBI(ctypes.Structure):
+            _fields_ = [("BaseAddress", ctypes.c_void_p), ("AllocationBase", ctypes.c_void_p),
+                        ("AllocationProtect", ctypes.c_uint32), ("PartitionId", ctypes.c_uint16),
+                        ("RegionSize", ctypes.c_size_t), ("State", ctypes.c_uint32), ("Protect", ctypes.c_uint32),
+                        ("Type", ctypes.c_uint32)]
+        m = MBI()
+        k32.VirtualQuery.argtypes = [ctypes.c_void_p, ctypes.POINTER(MBI), ctypes.c_size_t]
+        k32.VirtualQuery.restype = ctypes.c_size_t
+        if not k32.VirtualQuery(ctypes.c_void_p(fim - 1), ctypes.byref(m), ctypes.sizeof(m)):
+            return 0
+        # a região que contém o ponto logo abaixo da margem: comprometida, gravável e SEM guarda
+        if m.State != 0x1000 or (m.Protect & 0x100) or not (m.Protect & 0x04):   # MEM_COMMIT, PAGE_GUARD, PAGE_READWRITE
+            return 0
+        inicio = max(int(m.BaseAddress or 0), baixo.value)
+        if inicio >= fim:
+            return 0
+        ctypes.memset(inicio, 0, fim - inicio)
+        return fim - inicio
+    except (AttributeError, OSError, ValueError, ctypes.ArgumentError):
+        return 0
 
 
 def varrer_memoria_tcl(interp):
@@ -9390,7 +9433,10 @@ class App:
                 pass
         # nunca maior que a área útil da tela (o piso de 640 escalado passava da tela em escalas altas)
         larg = min(_px(1500), max(_px(640), area_larg - _px(64)), max(1, area_larg - _px(16)))
-        alt = min(_px(960), max(1, area_alt - _px(132)))
+        # Altura: deixa uma folga de 132 px na tela, MAS garante até 700 px quando a tela comporta (monitor de 768 px de
+        # altura). Antes, em 1024x768 a janela ficava com ~596-631 px e a tela de criação (cerca de 670 px) saía cortada
+        # embaixo. Em monitores maiores (1080 px ou mais) nada muda: a folga de 132 px já dá mais que 700 px.
+        alt = min(_px(960), max(1, area_alt - _px(132), min(area_alt - _px(56), _px(700))))
         x = area_x + max(0, (area_larg - larg - _px(16)) // 2)
         y = area_y + max(0, (area_alt - alt - _px(48)) // 2)
         root.geometry(f"{larg}x{alt}+{x}+{y}")
@@ -10115,7 +10161,9 @@ class App:
         self._rotulo_campo(esq, f"Nova senha  (mínimo {MIN_SENHA} caracteres)").pack(anchor="w")
         l1fr = ttk.Frame(esq, style="C.TFrame")
         l1fr.pack(fill="x", pady=(4, 0))
-        l1, s1 = self._linha_secreta(l1fr, 30, "C.", placeholder="Crie uma senha longa")
+        # largura MÍNIMA de 20 caracteres (o campo cresce com fill="x"): com 30, em 1024x768 a coluna da senha ficava
+        # larga demais, espremia a coluna da direita e a tela de criação passava da altura da janela
+        l1, s1 = self._linha_secreta(l1fr, 20, "C.", placeholder="Crie uma senha longa")
         l1.pack(side="left", fill="x", expand=True)
         bg = ttk.Button(l1fr, text="Gerar…", image=imagem_icone(self.root, "gerar", C["texto"]), compound="left",
                         style="C.Fino.TButton",
@@ -10127,7 +10175,7 @@ class App:
                                          vazio="A análise aparece quando você digitar a senha.")
         self._medidor(esq, s1, dicas_lbl=self._dicas_mestra, pref="C.").pack(anchor="w", pady=(8, 0))
         self._rotulo_campo(esq, "Confirme a senha").pack(anchor="w", pady=(14, 0))
-        l2, s2 = self._linha_secreta(esq, 30, "C.", placeholder="Repita a senha mestra")
+        l2, s2 = self._linha_secreta(esq, 20, "C.", placeholder="Repita a senha mestra")
         l2.pack(fill="x", pady=(4, 0))
         confere = ttk.Label(esq, text="", style="C.TLabel")
         confere.pack(anchor="w", pady=(6, 0))

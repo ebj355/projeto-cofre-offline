@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Executa TODOS os testes do cofre e mostra um resumo.
 
 Uso (na pasta do projeto):

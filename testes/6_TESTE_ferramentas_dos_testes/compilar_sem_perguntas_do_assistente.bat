@@ -1,4 +1,3 @@
-@rem ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 @echo off
 rem Recompila e atualiza o cofre em %USERPROFILE%\CofreSenhas (no computador) sem perguntas (ver o .ps1 ao lado). Log em logs_de_compilacao\.
 chcp 65001 >nul

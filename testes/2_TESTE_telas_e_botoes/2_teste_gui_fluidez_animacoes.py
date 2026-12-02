@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Testes de FLUIDEZ e GLITCHES visuais (Linux/xvfb): janelas que deviam fechar antes de mexer no campo por baixo,
 textos com destaque/tamanho dinâmico, ajuste do diálogo sem rolagem, e arraste do cartão do
 passeio guiado. Cada teste aqui é a REGRESSÃO de um glitch relatado de verdade pelo usuário (2026-11-13), não um

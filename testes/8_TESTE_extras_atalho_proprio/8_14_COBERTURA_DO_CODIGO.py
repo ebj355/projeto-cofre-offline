@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Cobertura local: quanto do cofre_senhas.py os testes do NUCLEO realmente executam.
 
 Roda cada teste de testes\\1_TESTE_motor_do_cofre\\teste_*.py sob o `coverage` (que ja esta no

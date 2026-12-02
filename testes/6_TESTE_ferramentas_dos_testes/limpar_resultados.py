@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Apaga os resultados da bateria ANTERIOR (testes/resultados/) e guarda cada coisa na pasta certa.
 Roda sozinho no começo do Testar_Tudo / rodar_todos: bateria nova SUBSTITUI a antiga (nunca mistura 'ontem' com 'hoje').
 Uso: python testes/6_TESTE_ferramentas_dos_testes/limpar_resultados.py"""

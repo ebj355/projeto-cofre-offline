@@ -1,4 +1,3 @@
-@rem ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 @echo off
 rem BATERIA 9 - REA (Reverse Engineer Anything): engenharia reversa ESTATICA do CofreSenhas.exe compilado. O exe NAO e
 rem executado nem alterado; o REA so le os cabecalhos e as tabelas dele. Confere ASLR e DEP (obrigatorios), CFG, assinatura,

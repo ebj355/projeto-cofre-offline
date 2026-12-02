@@ -1,4 +1,3 @@
-@rem ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 @echo off
 rem Bateria 10 (depuracao): liga o CofreSenhas.exe compilado, tenta anexar um depurador (a blindagem deve reagir)
 rem e le o programa real com o Ghidra (so leitura). Compile o exe primeiro. Nao abre cofre nem digita senha.

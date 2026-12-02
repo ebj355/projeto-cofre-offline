@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Procura arquivos de cofre/chave/copias e segredos em texto antes de enviar o projeto ao GitHub.
 Uso: python verificar_segredos.py [pasta]  |  Saida: 0 = limpo | 1 = achados ou falha da auditoria."""
 import fnmatch

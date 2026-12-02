@@ -1,4 +1,3 @@
-<!-- ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt -->
 # Plano de testes — Arca (por risco, ISO 25010 / ISTQB)
 
 ## QA1 — Revisão do recurso (testes estáticos)
@@ -199,3 +198,10 @@ Achados: (1) barra lateral (contador à direita espremido por nomes longos): cor
 - Baterias 9 e 10: se ninguém passar o caminho, `7_TESTE_de_compilacao/_escolher_exe.ps1` lista todos os `CofreSenhas.exe` (compilação do projeto, `%USERPROFILE%\CofreSenhas`, pendrives) e pergunta qual; sem resposta em 60 s usa o mais novo.
 - "2 - TESTAR TUDO": pastas 8, 9 e 10 não pedem mais ENTER. No fim, `6_TESTE_ferramentas_dos_testes/encerrar_cofres_dos_testes.py` fecha os cofres abertos pelos testes (pede só o direito de encerrar, o único que a blindagem aceita).
 - Se o antivírus segurar o `.exe` novo, as baterias 7 e 10 recebem "Acesso negado": libere o arquivo no antivírus e rode de novo.
+
+## Acréscimos de 2026-12-01 (noite)
+
+- Novos: `1_teste_nomes_visiveis.py`, `2_teste_gui_criar_tela_estreita.py`, `2_teste_gui_tela_aparece_pronta.py`, `2_teste_gui_combinacoes_rapidas.py` (22 checagens de cliques e combinações), `3_teste_pentest_isca_interface.py` (cofre falso; procura a isca na memória depois de bloquear).
+- Ajustados sem afrouxar: `2_teste_gui_novo_item_gravacao.py` (nomes invisíveis), `2_teste_gui_ajustes_ui.py` (quadro de proteção), `2_teste_gui_item_simples.py`, `2_teste_gui_bloqueio_inatividade.py`, `2_teste_gui_navegacao.py`, `2_teste_gui_perfis.py`, `2_teste_gui_grupos_janela_minima.py`, `2_teste_gui_limpeza_ao_bloquear.py`, `2_teste_gui_alerta.py`.
+- Bateria 10 grava `resultados/resultado_10_blindagem_dinamica.txt`, `resultado_10_ambiente_hostil.txt` e `resultado_10_dll_plantada.txt` (a janela do TESTAR TUDO fecha e o resultado se perdia).
+- Pode falhar no Windows por limite conhecido: `3_teste_pentest_isca_interface.py` (1 cópia UTF-16; ver MODELO_DE_AMEACAS, adendo 32) e o tempo do "Novo item" (822–856 ms, limite 850).

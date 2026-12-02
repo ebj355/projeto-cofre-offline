@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Tarefa temporária do assistente: roda NO WINDOWS, em sequência, os testes novos desta rodada (isca na memória,
 tela aparece pronta, combinações rápidas, criar em tela estreita, formulário, proteção flutuante) e depois a sessão de
 fotos quadro a quadro (tarefa_fotos_do_assistente.py) para conferir que as telas não se desenham mais na frente."""

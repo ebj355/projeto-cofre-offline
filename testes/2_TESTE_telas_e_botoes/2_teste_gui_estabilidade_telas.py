@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Estabilidade visual das telas: "clicou e a tela se mexeu".
 
 Regra medida (vale para qualquer tela ou dialogo):

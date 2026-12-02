@@ -1,4 +1,3 @@
-# ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 """Trocar cores e aparencia do cofre: depois de CADA troca, tudo precisa continuar respondendo.
 
 Defeito relatado: ao trocar as cores/aparencia, funcoes do cofre param de funcionar.
