@@ -31,8 +31,11 @@ app.cofre.registros.append(reg)
 app.tela_principal(); root.update()
 app.tree.selection_set(reg["id"]); root.update(); app._montar_detalhe(); root.update()
 app._alternar_revelar("senha"); root.update()
-ok(app._detalhe_chave is not None and not isinstance(app._detalhe_chave, tuple), "chave do detalhe é só um hash")
-ok(ISCA.encode() not in app._detalhe_chave, "hash do detalhe não contém o segredo")
+# Desde 2026-12-01 a chave do detalhe é uma tupla (id, campos revelados, versão dos dados, id do dicionário) e não mais
+# um hash. O que este teste protege continua igual: a chave NÃO pode conter senha, código nem outro segredo.
+ok(app._detalhe_chave is not None, "o painel de detalhe tem uma chave de comparação")
+_txt_chave = repr(app._detalhe_chave)
+ok(ISCA not in _txt_chave and "CODIGO-" not in _txt_chave, "a chave do detalhe não contém senha, código nem outro segredo")
 app.bloquear(); root.update(); gc.collect()
 ok(not hasattr(app, "tree") or app.tree is None, "tree solto ao bloquear")
 ok(not hasattr(app, "lateral") or app.lateral is None, "lateral solto ao bloquear")

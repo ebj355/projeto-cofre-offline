@@ -27,7 +27,7 @@ jobs:
 
   test:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 100   # a rodada normal leva ~55 min (testes de tela e soak sao longos); 60 estourava com qualquer teste lento
     env:
       PYTHONUTF8: "1"
       PYTHONIOENCODING: "utf-8"

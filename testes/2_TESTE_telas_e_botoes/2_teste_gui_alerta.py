@@ -62,7 +62,7 @@ def p1():
 def p2():
     e = ents(); e[0].insert(0, SENHA); e[1].insert(0, K)
     achar(app.frame, "Desbloquear").invoke(); root.after(4000, p3)
-def p3():
+def p3_corpo():
     al = [x for x in log if x[0] == "ALERTA"]
     ok(app.cofre is not None, "abriu pela tela")
     ok(al and "Houve 3 tentativa" in al[0][2], "alerta mostra as 3 tentativas de OUTRA pessoa (o seu erro desta vez não conta)")
@@ -88,8 +88,11 @@ def p3():
     d.destroy(); root.update()
     # desligar pela tela de ajuste (⋯ → Segurança → Proteção extra), igual o usuário faria
     app.configurar_protecao_extra(); root.update()
-    dp = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+    tops = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+    dp = next((w for w in tops if w.title() == "Proteção extra"), tops[-1])   # pelo título: não depende de ser a última janela
     chk = achar(dp, "Pedir a senha mestra", ("TCheckbutton",))
+    if chk is None:
+        print("   [diagnóstico] janelas abertas:", [(w.title(), w.winfo_viewable()) for w in tops])
     ok(chk is not None and "selected" in chk.state(), "tela de proteção extra mostra a caixa marcada (está ligada)")
     chk.invoke(); achar(dp, "Salvar").invoke(); root.update()
     ok(not app._protecao_global(), "desmarcar e salvar na tela de ajuste desliga a proteção extra")
@@ -106,6 +109,15 @@ def p3():
     app._ultimo_tique = time.time() - 120; app._vigiar_sistema(); root.update()
     ok(app.cofre is None, "PC dormiu (salto de relógio) -> cofre bloqueado")
     app.sair()
+def p3():
+    """Se algo quebrar no meio, mostra o erro, marca FALHOU e fecha: antes o teste ficava preso 7 minutos até estourar o tempo."""
+    try:
+        p3_corpo()
+    except Exception:
+        import traceback; traceback.print_exc()
+        ok(False, "o teste quebrou no meio (veja o erro acima)")
+        try: app.sair()
+        except Exception: root.quit()
 root.after(800, p1); root.mainloop()
 for x in (P, P + ".tmp"):
     if os.path.exists(x): os.remove(x)

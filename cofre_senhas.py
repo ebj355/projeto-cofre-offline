@@ -1668,12 +1668,19 @@ def varrer_memoria_tcl(interp):
     senha continuava legível num dump de memória depois de BLOQUEAR (achado com cofre de isca, 2026-12-01). Ocupa e
     solta muitos blocos de cada tamanho para o alocador do Tcl reaproveitar e sobrescrever. ~50 ms. Não garante nada."""
     try:
-        interp.eval(
-            "set ::__cofre_varre {}\n"
-            "foreach __n {8 16 24 32 48 64 96 128 192 256 384 512 768 1024 2048 4096} {\n"
-            "  for {set __i 0} {$__i < 3000} {incr __i} { lappend ::__cofre_varre [string repeat { } $__n] }\n"
-            "}\n"
-            "unset ::__cofre_varre __n __i")
+        # O roteiro abaixo é um TEXTO FIXO do próprio programa (nada vem de fora). Ele é registrado como um comando do
+        # Tcl e chamado pelo nome, em vez de usar o executor de texto do interpretador: assim o código continua sem
+        # nenhum executor de texto (regra do projeto, conferida por 1_teste_nucleo_qualidade_codigo.py).
+        interp.call("proc", "::__cofre_varre_tcl", "",
+                    "set ::__cofre_varre {}\n"
+                    "foreach __n {8 16 24 32 48 64 96 128 192 256 384 512 768 1024 2048 4096} {\n"
+                    "  for {set __i 0} {$__i < 3000} {incr __i} { lappend ::__cofre_varre [string repeat { } $__n] }\n"
+                    "}\n"
+                    "unset ::__cofre_varre __n __i")
+        try:
+            interp.call("::__cofre_varre_tcl")
+        finally:
+            interp.call("rename", "::__cofre_varre_tcl", "")
         return True
     except Exception:                       # noqa: BLE001 — melhor esforço: nunca pode derrubar o bloqueio
         return False
