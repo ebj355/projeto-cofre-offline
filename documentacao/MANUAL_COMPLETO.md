@@ -787,3 +787,4 @@ Estratégia, riscos e critério Go/No-Go: veja `testes/PLANO_DE_TESTES.md`.
 
 - **2026-12-01 (noite):** nomes invisíveis recusados (contas antigas assim aparecem como "(sem nome)"); detalhes de "Proteção parcial" num quadro flutuante (Esc fecha); setas de página pequenas ("‹ 1/3 ›"); ícones com fonte de reserva; "Novo item" mais limpo e sem abrir em dobro; telas e janelas aparecem prontas; criar cofre cabe em 1024x768; ao bloquear, o cofre também limpa restos do Tcl/Tk e da área de transferência.
 - **2026-12-02:** a tela "Criar seu cofre" não corta mais embaixo em monitor 1024x768 (janela um pouco mais alta e campos de senha que começam mais estreitos). Vale depois de recompilar.
+- **2026-12-02 (madrugada):** ao bloquear e ao limpar a área de transferência, o cofre apaga também as cópias da senha copiada que o próprio Windows guardava na memória. Vale depois de recompilar.

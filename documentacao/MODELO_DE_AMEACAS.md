@@ -444,3 +444,12 @@ Pedido do dono do projeto: reforçar a defesa contra engenharia reversa do `.exe
 4. **Risco que sobra (honestidade):** no Windows ainda pode sobrar 1 cópia UTF-16 do segredo mostrado, feita pelo desenho de texto do Tk/Windows (pilha ou heap do C). O teste de isca não foi afrouxado e pode falhar no Windows por isso. `varrer_pilha_livre()` existe, mas ainda não está ligada: falta confirmar onde a cópia fica.
 5. **Interface:** nomes feitos só de caracteres invisíveis (U+3164, U+2800, U+200B, U+2060…) eram aceitos e criavam contas/grupos "sem nome" (corrigido com `nome_visivel()`); 4 cliques rápidos em "Novo item" abriam 4 formulários (corrigido com `_formulario_item`); telas e diálogos aparecem prontos (sem desenho parcial na frente do usuário).
 6. **Segredos cifrados (adendo 29):** a chamada real de `CryptProtectMemory` rodou no Windows (testes de tela e de isca com o cofre aberto, mostrando e copiando) sem erro; a lacuna do item 8 do adendo 29 fica fechada para o `.py`. Falta repetir no `.exe` recompilado.
+
+## Adendo 2026-12-02 (33): cópias UTF-16 deixadas pelo Windows ao copiar — fecha o risco 4 do adendo 32
+
+1. **Diagnóstico (Windows, cofre falso):** ligando e desligando cada passo, só o botão **Copiar** deixava a isca em UTF-16 depois de bloquear; mostrar (olho) e editar não deixavam. As cópias estavam no **heap** (não na pilha), então `varrer_pilha_livre()` continua desligada (não é necessária).
+2. **Origem:** o próprio Windows guarda o texto copiado em UTF-16 dentro do processo: parte em blocos que ele libera sem apagar, parte num bloco que continua em uso (às vezes criado um instante depois da cópia).
+3. **Correção:** ao limpar a área de transferência e ao bloquear, `varrer_heap_windows()` (pede blocos já zerados ao heap padrão do processo e devolve) e `apagar_texto_utf16_na_memoria()` (procura cada texto copiado na sessão na memória privada e gravável do processo e o zera, só via `ReadProcessMemory`/`WriteProcessMemory`). O cofre não lê mais a área de transferência de volta ao limpar (usa o número de sequência do Windows).
+4. **Medição corrigida:** o teste de isca soltava cópias da própria régua (um `bytes` novo por região e a cópia de cada região lida), contadas às vezes como vazamento. Agora lê num `bytearray` e zera depois. O controle (achar a isca com o cofre aberto) continua valendo. Resultado no Windows: 9/9 sem sobra.
+5. **Limite (honestidade):** é melhor esforço. Outro programa que leia a área de transferência nos segundos em que a senha está nela continua podendo copiá-la; isso não muda.
+

@@ -155,4 +155,6 @@ Onde entra no `Cofre`: `__init__` (cria a sessão e a `ListaSelada`, apaga o tex
 | `versao_dados` | Contador em `Cofre`; chave do detalhe sem segredos. |
 | `varrer_memoria_tcl(interp)` | Sobrescreve blocos livres do alocador do Tcl ao bloquear (chama comando pelo nome, sem `eval`). |
 | `_zerar_texto_do_clipboard()` | Zera o texto da área de transferência antes de esvaziá-la. |
-| `varrer_pilha_livre()` | Zera a pilha livre da thread (Windows x64). **Ainda não ligada.** |
+| `varrer_pilha_livre()` | Zera a pilha livre da thread (Windows x64). **Desligada de propósito:** o diagnóstico de 2026-12-02 mostrou que as cópias ficam no heap, não na pilha. |
+| `varrer_heap_windows()` | Zera blocos livres do heap padrão do processo (Windows) ao limpar a área de transferência e ao bloquear. |
+| `apagar_texto_utf16_na_memoria(texto)` | Procura o texto copiado em UTF-16 na memória gravável do processo e o zera (Windows; só via Read/WriteProcessMemory). |

@@ -1705,6 +1705,116 @@ def varrer_pilha_livre(margem=64 * 1024):
         return 0
 
 
+def varrer_heap_windows(por_tamanho=1500):
+    """Windows, melhor esforço: sobrescreve blocos LIVRES do heap do processo (o heap padrão do Windows, que também
+    serve o malloc do C). Ao copiar uma senha, o próprio Windows faz cópias internas do texto em UTF-16 nesse heap
+    (ao entregar o texto à área de transferência e ao lê-lo de volta) e as libera SEM apagar; nem a varredura do
+    Python nem a do Tcl alcançam esse heap. Diagnóstico de 2026-12-02: só o botão "Copiar" deixava a cópia UTF-16
+    que o teste de isca acha depois de bloquear. Aqui cada tamanho é pedido muitas vezes JÁ ZERADO
+    (HEAP_ZERO_MEMORY) e devolvido em seguida: os blocos livres reaproveitados ficam zerados. Só usa o heap padrão
+    do processo (sempre com trava interna); heaps de outras bibliotecas não são tocados. ~0,1 s. Devolve quantos
+    blocos foram usados (0 fora do Windows ou se algo falhar)."""
+    if not EH_WINDOWS:
+        return 0
+    try:
+        k32 = ctypes.windll.kernel32
+        k32.GetProcessHeap.restype = ctypes.c_void_p
+        k32.HeapAlloc.restype = ctypes.c_void_p
+        k32.HeapAlloc.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_size_t]
+        k32.HeapFree.restype = ctypes.c_int
+        k32.HeapFree.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p]
+        heap = k32.GetProcessHeap()
+        if not heap:
+            return 0
+        usados = 0
+        # tamanhos pequenos (textos de senha, PIN, códigos) em passos de 16 (a granularidade do heap); depois alguns
+        # maiores, com menos blocos, para não gastar memória
+        for tam, qtd in [(t, por_tamanho) for t in range(16, 1025, 16)] + \
+                        [(t, max(50, por_tamanho // 10)) for t in range(1088, 16385, 512)]:
+            blocos = []
+            try:
+                for _ in range(qtd):
+                    b = k32.HeapAlloc(heap, 0x00000008, tam)        # HEAP_ZERO_MEMORY
+                    if not b:
+                        break
+                    blocos.append(b)
+            finally:
+                for b in blocos:
+                    k32.HeapFree(heap, 0, b)
+            usados += len(blocos)
+        return usados
+    except (AttributeError, OSError, ValueError, ctypes.ArgumentError):
+        return 0
+
+
+def apagar_texto_utf16_na_memoria(texto, limite_regiao=64 * 2 ** 20):
+    """Windows, melhor esforço: procura o texto em UTF-16 na memória GRAVÁVEL e PRIVADA deste processo e o
+    sobrescreve com zeros. Diagnóstico com isca (2026-12-02): ao copiar, o próprio Windows guarda o texto em UTF-16
+    num bloco do heap que continua EM USO depois de esvaziar a área de transferência (por isso nenhuma varredura de
+    blocos livres o alcança). Como o cofre sabe exatamente o que copiou, apaga cada ocorrência onde estiver.
+    Segurança da operação: só lê e grava com ReadProcessMemory/WriteProcessMemory (falham sem derrubar o programa
+    se a página mudar no meio), só toca páginas PAGE_READWRITE privadas e já comprometidas, e só textos com 8 ou
+    mais caracteres (evita apagar algo por coincidência). As cópias de leitura também são zeradas. Devolve quantas
+    ocorrências foram apagadas (0 fora do Windows ou se algo falhar)."""
+    if not EH_WINDOWS or not isinstance(texto, str) or len(texto) < 8:
+        return 0
+    agulha = bytearray(texto.encode("utf-16-le"))
+    apagadas = 0
+    try:
+        from ctypes import wintypes
+
+        class MBI(ctypes.Structure):
+            _fields_ = [("BaseAddress", ctypes.c_void_p), ("AllocationBase", ctypes.c_void_p),
+                        ("AllocationProtect", wintypes.DWORD), ("PartitionId", wintypes.WORD),
+                        ("RegionSize", ctypes.c_size_t), ("State", wintypes.DWORD), ("Protect", wintypes.DWORD),
+                        ("Type", wintypes.DWORD)]
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.VirtualQuery.argtypes = [ctypes.c_void_p, ctypes.POINTER(MBI), ctypes.c_size_t]
+        k32.VirtualQuery.restype = ctypes.c_size_t
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        k32.ReadProcessMemory.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
+                                          ctypes.POINTER(ctypes.c_size_t)]
+        k32.WriteProcessMemory.argtypes = k32.ReadProcessMemory.argtypes
+        proc = k32.GetCurrentProcess()
+        endereco_agulha = ctypes.addressof((ctypes.c_char * len(agulha)).from_buffer(agulha))
+        zeros = (ctypes.c_char * len(agulha))()
+        m, addr = MBI(), 0
+        while addr < (1 << 47) and k32.VirtualQuery(ctypes.c_void_p(addr), ctypes.byref(m), ctypes.sizeof(m)):
+            base, tam = m.BaseAddress or 0, m.RegionSize
+            addr = base + tam
+            # MEM_COMMIT, MEM_PRIVATE, PAGE_READWRITE sem guarda
+            if m.State != 0x1000 or m.Type != 0x20000 or m.Protect != 0x04 or tam > limite_regiao:
+                continue
+            buf = bytearray(tam)                       # lido direto aqui (sem cópias): dá para zerar no fim
+            lidos = ctypes.c_size_t(0)
+            achados = []
+            try:
+                destino = (ctypes.c_char * tam).from_buffer(buf)
+                ok_leitura = k32.ReadProcessMemory(proc, ctypes.c_void_p(base), destino, tam, ctypes.byref(lidos))
+                del destino
+                if not ok_leitura:
+                    continue
+                i = buf.find(agulha, 0, lidos.value)
+                while i >= 0 and len(achados) < 64:
+                    achados.append(i)
+                    i = buf.find(agulha, i + 1, lidos.value)
+            finally:
+                buf[:] = bytes(len(buf))               # a leitura também tinha o texto: apaga
+                del buf
+            for i in achados:
+                alvo = base + i
+                if alvo == endereco_agulha:
+                    continue
+                escritos = ctypes.c_size_t(0)
+                if k32.WriteProcessMemory(proc, ctypes.c_void_p(alvo), zeros, len(agulha), ctypes.byref(escritos)):
+                    apagadas += 1
+    except (AttributeError, OSError, ValueError, MemoryError, ctypes.ArgumentError):
+        pass
+    finally:
+        agulha[:] = bytes(len(agulha))
+    return apagadas
+
+
 def varrer_memoria_tcl(interp):
     """Melhor esforço, como varrer_memoria_livre, mas no lado do Tcl/Tk. Senha mostrada pelo "olho", PIN copiado ou
     campo de edição deixam o texto num objeto do Tcl; ao destruir o widget o Tcl LIBERA esse bloco sem apagar, e a
@@ -12207,8 +12317,17 @@ class App:
                 self.root.update_idletasks()
             except tk.TclError:
                 return False, f"NÃO copiado ({descricao}): a área de transferência não respondeu. Tente de novo."
+        anterior = getattr(self, "_clip_valor", None)
         self._clip_valor = valor
         self._clip_seq = sequencia_clipboard() if (EH_WINDOWS or ok) else None
+        if EH_WINDOWS and anterior is not None and anterior != valor:
+            # o texto copiado antes foi substituído: as cópias UTF-16 que o Windows fez dele não servem mais. Apaga já
+            # e guarda para apagar de novo na limpeza final: o Windows às vezes cria a cópia um instante DEPOIS (ao
+            # avisar os outros programas), e ela escapava da primeira passada (diagnóstico com isca, 2026-12-02)
+            apagar_texto_utf16_na_memoria(anterior)
+            if not hasattr(self, "_clip_anteriores"):
+                self._clip_anteriores = []
+            self._clip_anteriores.append(anterior)
         if self._timer_clip:
             self.root.after_cancel(self._timer_clip)
         self._timer_clip = self.root.after(self.LIMPAR_CLIPBOARD_MS, self._limpar_clip)
@@ -12221,10 +12340,16 @@ class App:
         self._timer_clip = None
         valor, self._clip_valor = self._clip_valor, None
         seq, self._clip_seq = getattr(self, "_clip_seq", None), None
-        try:
-            atual = self.root.clipboard_get()
-        except tk.TclError:
-            atual = None
+        atual = None
+        # Só lê a área de transferência de volta quando NÃO dá para saber pelo número de sequência do Windows se o
+        # conteúdo ainda é o nosso. Ler de volta faz o Windows criar mais uma cópia UTF-16 do texto dentro deste
+        # processo, que fica legível depois de bloquear (diagnóstico com isca, 2026-12-02: era a última cópia que
+        # sobrava, sempre do último item copiado).
+        if seq is None or not EH_WINDOWS:
+            try:
+                atual = self.root.clipboard_get()
+            except tk.TclError:
+                atual = None
         # Se ninguém mexeu na área de transferência desde a nossa cópia (número de sequência do Windows igual),
         # o conteúdo ainda é a senha, mesmo que o Tk não consiga lê-lo: apaga assim mesmo.
         ainda_nosso = valor is not None and seq is not None and sequencia_clipboard() == seq
@@ -12240,6 +12365,15 @@ class App:
                 self.status.config(text="Área de transferência limpa.")
         except tk.TclError:
             pass
+        anteriores, self._clip_anteriores = getattr(self, "_clip_anteriores", []), []
+        if EH_WINDOWS and (valor is not None or anteriores):
+            varrer_heap_windows(500)   # o Windows deixa cópias UTF-16 do texto copiado no heap do processo, sem apagar
+            for texto_copiado in [valor] + anteriores:
+                if texto_copiado is not None:
+                    apagar_texto_utf16_na_memoria(texto_copiado)   # cópia num bloco que ele ainda usa: apaga onde estiver
+        for texto_copiado in anteriores:
+            zerar_objeto(texto_copiado)
+        del anteriores
         zerar_objeto(valor)          # a cópia Python do que foi copiado (senha/nota) não precisa mais ficar na RAM
         zerar_objeto(atual)          # idem para a cópia lida de volta da área de transferência, se houver
 
@@ -16557,6 +16691,7 @@ class App:
             pass
         varrer_memoria_tcl(self.root.tk)    # restos de senhas mostradas/copiadas que o Tcl liberou sem apagar
         varrer_memoria_livre()              # sobrescreve restos de textos descartados (melhor esforço)
+        varrer_heap_windows()               # cópias UTF-16 que o Windows fez ao copiar e liberou sem apagar
 
         def segunda_varredura():
             """O que o Tk solta DEPOIS (tela antiga destruída no ocioso, ciclos do coletor) escapava da primeira
@@ -16564,6 +16699,7 @@ class App:
             if self.cofre is None:            # só se continuar bloqueado (se já desbloqueou, não há o que limpar)
                 varrer_memoria_tcl(self.root.tk)
                 varrer_memoria_livre(2000)
+                varrer_heap_windows(500)
         try:
             self.root.after(400, segunda_varredura)
         except tk.TclError:
