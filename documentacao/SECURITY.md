@@ -1,0 +1,68 @@
+ARCA SISTEMAS
+
+# Segurança: limites de proteção e como relatar um problema
+
+Este arquivo explica duas coisas: o que o cofre protege (e o que não protege) e como avisar se você achar uma falha.
+
+## 1. Situação do projeto
+
+- O cofre é um gerenciador de senhas **offline** para Windows. Ele não tem servidor nem conta online.
+- O projeto **não passou por auditoria de segurança independente**. Os testes são feitos pela própria Arca Sistemas.
+- Use por sua conta e risco e **mantenha sempre um backup** do cofre, da chave de acesso e do código de recuperação, em locais diferentes (veja a seção 24 do README).
+
+## 2. Versões que recebem correção
+
+Só a **versão mais recente** deste repositório recebe correções de segurança. Se você achou uma falha numa versão antiga, confira antes se ela continua na versão atual.
+
+## 3. O que o cofre protege e o que não protege
+
+| Situação | Proteção |
+|---|---|
+| Cofre fechado, arquivo copiado por outra pessoa | O arquivo continua ilegível sem a senha mestra. |
+| Tentativas de adivinhar a senha | Limite de tentativas erradas e autodestruição. |
+| Alguém olhando as teclas digitadas | Teclado virtual embaralhado e chave FIDO (mitiga). |
+| Malware no seu usuário lendo a memória do programa | **Parcial (melhor esforço).** Segredos cifrados na memória, memória trancada, e limpeza dos textos copiados ao esvaziar a área de transferência e ao bloquear. Não impede um malware determinado nem quem copia a senha da área de transferência enquanto ela está lá. |
+| Malware no seu usuário com o cofre aberto | **Parcial.** Não impede um malware determinado. |
+| Captura de tela ou do mouse por malware com a janela aberta | **Não coberto.** |
+| Malware com administrador ou kernel | **Não defendido.** |
+| Computador comprometido | O elo mais fraco é o computador onde o cofre é usado. Num PC comprometido, nenhuma defesa de software vence. |
+
+A "aparência discreta" (título e ícone da janela) é só discrição visual, **não é proteção**. O que o programa faz com os seus dados está em `documentacao/POLITICA_DE_PRIVACIDADE_E_TERMOS.md` (nada sai do computador; única exceção: consulta opcional de senha vazada, que envia só 5 caracteres de um código).
+
+A tabela completa e a lista de decisões estão no `README.md` e em `documentacao/MODELO_DE_AMEACAS.md`.
+
+## 4. Como relatar uma falha de segurança
+
+**Não abra uma issue pública** com detalhes de uma vulnerabilidade. Avise em particular antes, por um destes caminhos:
+
+- **Relato privado do GitHub:** na página do repositório, aba **Security**, botão **Report a vulnerability** (se estiver ativado).
+- **Contato direto com a Arca Sistemas:** [PREENCHER: e-mail ou canal oficial]
+
+Para ajudar a resolver mais rápido, conte:
+
+1. A versão do programa (aparece no instalador e no código, em `VERSAO_PROGRAMA`).
+2. O que você fez, passo a passo.
+3. O que aconteceu e o que você esperava que acontecesse.
+4. O que um atacante conseguiria com isso.
+
+## 5. Regras para quem testa
+
+- Teste **só em cofres de teste**, com dados falsos. Nunca use senhas, arquivos ou cofres reais, seus ou de outras pessoas.
+- **Não envie** senhas reais, cofres reais, chaves ou códigos de recuperação no relato.
+- Não acesse nem tente acessar dados de terceiros.
+- Não divulgue a falha publicamente antes de ela estar corrigida.
+
+## 6. O que esperar depois do relato
+
+- Procuramos confirmar o recebimento em até **7 dias**.
+- Se a falha for confirmada, ela é corrigida, testada e registrada em `documentacao/MODELO_DE_AMEACAS.md`.
+- Se você quiser, o seu nome é citado como quem encontrou o problema.
+
+## 7. Fora do escopo
+
+Estes casos não contam como falha do cofre (e nenhuma defesa aqui é "inquebrável"):
+
+- Ataques que exigem malware com administrador ou kernel (veja a seção 3).
+- Detecção de sandbox ou de antivírus e técnicas de evasão: fora do escopo de um cofre.
+- Falhas nas bibliotecas de terceiros em si (cryptography, argon2-cffi, Pillow e outras): relate aos autores delas. Se uma delas afetar o cofre, avise-nos também.
+- Versões antigas que já foram corrigidas.

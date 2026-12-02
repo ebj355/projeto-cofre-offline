@@ -453,3 +453,22 @@ Pedido do dono do projeto: reforçar a defesa contra engenharia reversa do `.exe
 4. **Medição corrigida:** o teste de isca soltava cópias da própria régua (um `bytes` novo por região e a cópia de cada região lida), contadas às vezes como vazamento. Agora lê num `bytearray` e zera depois. O controle (achar a isca com o cofre aberto) continua valendo. Resultado no Windows: 9/9 sem sobra.
 5. **Limite (honestidade):** é melhor esforço. Outro programa que leia a área de transferência nos segundos em que a senha está nela continua podendo copiá-la; isso não muda.
 
+## Adendo 2026-12-02 (34): aparência discreta não é defesa
+
+1. **O que é:** opção que troca só o título e o ícone da janela (12 aparências genéricas). Serve para discrição visual (quem olha a barra de tarefas de passagem).
+2. **O que NÃO faz:** não esconde o processo, o arquivo nem o `.exe` (continuam CofreSenhas), não muda extensão nem associação de arquivos, não finge outro editor. Contra quem já está no computador (lista de processos, Explorer, antivírus) não protege nada.
+3. **Integridade:** a preferência fica no `preferencias.json` (sem segredo: só o número). Adulterar o arquivo só muda a aparência; valor inválido volta para Normal. Testado: `1_teste_aparencia_discreta.py` (iscas não aparecem no arquivo; 8 valores adulterados) e `2_teste_gui_aparencia_discreta.py` (o cofre abre em todas as aparências e a tela de senha continua dizendo que é o cofre).
+4. **Avast:** conferido em 2026-12-02: o Avast não bloqueou nem listou o `.exe` novo (as notificações dele são só de privacidade). O Eduardo já tinha liberado a exceção para o caminho exato.
+
+## Adendo 2026-12-02 (35): limpeza de memória não pode corromper o heap
+
+1. **Achado (GitHub Actions):** `2_teste_gui_cliques_aleatorios.py` fechou com 0xC0000374 (heap corrompido). A limpeza do adendo 33 zerava o endereço achado depois de uma varredura demorada; nesse intervalo o Windows pode ter liberado o bloco e gravado nele os próprios ponteiros.
+2. **Correção:** trava o heap do processo, relê o alvo e só zera se o texto ainda estiver lá; destrava num `finally`; usa `PyDLL` para não soltar o GIL (sem impasse com outras threads); se não conseguir travar, não grava. A conferência não cria cópia imutável do texto.
+3. **Teste:** `1_teste_apagar_utf16_travado.py` (ordem trava, relê, grava; destrava no finally; sem gravação às cegas). O teste `2_teste_gui_cliques_aleatorios.py` passou 0 erros no Windows depois da correção.
+4. **Limite:** continua melhor esforço; defesa nova não troca segurança por beleza nem é “inquebrável”.
+
+## Adendo 2026-12-02 (36): revisão externa de 18 pontos, conferida no código
+Uma análise genérica apontou 18 riscos. Conferidos no código: a maioria já estava coberta (Argon2id com salt, cabeçalho como dado autenticado no AES-GCM/ChaCha20-Poly1305, gravação por arquivo temporário + `fsync` + `os.replace`, `compare_digest`, `VirtualLock` com retorno checado, `CryptProtectMemory`, flags do clipboard, DLL do diretório atual desativada, quarentena de planilhas que lê o arquivo uma vez e ignora atalhos, logs só com tipo/função/linha). Autodestruição: só senha errada destrói; erro de leitura ou de gravação devolve a tentativa. Threads: só guardam resultado; a tela lê pela thread principal (`after`). `preparar_fontes` só escolhe entre fontes já instaladas, não carrega arquivo de fonte.
+- **Limite aceito: reversão (rollback).** Quem consegue trocar o `cofre.dat` por uma cópia antiga e válida faz o cofre abrir o estado antigo, sem aviso. Não há contador fora do arquivo. Quem troca a senha ou a chave interna (DEK) invalida cópias antigas só para quem não tem a senha antiga. Mitigação do usuário: guardar o cofre em local que só ele altere.
+- **Limite aceito: Python.** `str`/`bytes` imutáveis deixam cópias; o programa reduz isso (varredura do heap, buffers `bytearray`), sem garantir ausência total.
+- Nada disso é garantia contra malware com o mesmo usuário ou administrador.

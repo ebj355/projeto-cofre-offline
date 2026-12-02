@@ -4,7 +4,7 @@ import os
 import re
 import unicodedata
 
-from PIL import Image, ImageDraw, ImageFont, ImageTk
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageTk
 import tkinter as tk
 
 
@@ -670,3 +670,208 @@ class AutocompletarMarcas:
         if foco is not self.campo and foco not in self.botoes:
             self.fechar()
 
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Aparência discreta (opcional): ícones ORIGINAIS e simples para a janela e a barra de tarefas.
+# Só muda o título e o ícone da janela; o programa, o arquivo e o processo continuam se chamando CofreSenhas, e a tela
+# de desbloqueio continua dizendo que ali se digita a senha do cofre. Nenhum nome, logo ou desenho de outra empresa:
+# cada ícone é um quadrado arredondado com degradê e um desenho genérico colorido com sombra, feito aqui com a Pillow.
+# ----------------------------------------------------------------------------------------------------------------------
+APARENCIAS_DISCRETAS = (            # (chave, nome mostrado no título, cor de fundo) -- a posição na lista é o número salvo
+    ("calculadora", "Calculadora", "#334155"),
+    ("notas", "Bloco de Notas", "#a16207"),
+    ("pdf", "Leitor de PDF", "#0f766e"),
+    ("planilha", "Planilha de Contas", "#15803d"),
+    ("agenda", "Agenda", "#7c3aed"),
+    ("cronometro", "Cronômetro", "#c2410c"),
+    ("fotos", "Visualizador de Fotos", "#0e7490"),
+    ("musica", "Player de Música", "#be185d"),
+    ("conversor", "Conversor de Unidades", "#4338ca"),
+    ("tarefas", "Lista de Tarefas", "#4d7c0f"),
+    ("ebooks", "Leitor de E-books", "#7c2d12"),
+    ("gravador", "Gravador de Voz", "#b91c1c"),
+)
+TAMANHOS_ICONE_DISCRETO = (16, 24, 32, 48, 64, 128, 256)
+
+
+def _rgb_hex(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _misturar(h, alvo, t):
+    """Mistura a cor 'h' (#rrggbb) com 'alvo' (tupla RGB) na proporção t (0 a 1)."""
+    a = _rgb_hex(h)
+    return tuple(int(a[i] + (alvo[i] - a[i]) * t) for i in range(3))
+
+
+def _desenho_discreto(chave, d, s, cor):
+    """Desenha o símbolo colorido de cada aparência (num quadro de lado 's', coordenadas em frações de s).
+    'd' desenha numa camada transparente; o brilho e a sombra são acrescentados depois por 'icone_discreto'."""
+    PAPEL, PAPEL2, CINZA, ESCURO = "#fbfbfd", "#dfe3ec", "#9aa3b5", "#1e293b"
+    lw = max(2, s // 16)
+
+    def r(x0, y0, x1, y1, raio=0.04, **kw):
+        d.rounded_rectangle([x0 * s, y0 * s, x1 * s, y1 * s], radius=raio * s, **kw)
+
+    def linha(x0, y0, x1, y1, w=lw, fill=PAPEL):
+        d.line([x0 * s, y0 * s, x1 * s, y1 * s], fill=fill, width=w)
+
+    def bola(x0, y0, x1, y1, **kw):
+        d.ellipse([x0 * s, y0 * s, x1 * s, y1 * s], **kw)
+
+    def poli(*pts, **kw):
+        d.polygon([(x * s, y * s) for x, y in pts], **kw)
+
+    if chave == "calculadora":
+        r(0.24, 0.12, 0.76, 0.88, raio=0.07, fill=PAPEL)
+        r(0.24, 0.70, 0.76, 0.88, raio=0.07, fill=PAPEL2)          # base um pouco mais escura (volume)
+        r(0.24, 0.62, 0.76, 0.80, raio=0.0, fill=PAPEL2)
+        r(0.24, 0.12, 0.76, 0.80, raio=0.07, fill=PAPEL)
+        r(0.30, 0.18, 0.70, 0.33, raio=0.025, fill="#14532d")
+        r(0.34, 0.235, 0.58, 0.275, raio=0.01, fill="#86efac")
+        for i in range(4):
+            for j in range(4):
+                x, y = 0.30 + j * 0.105, 0.40 + i * 0.105
+                r(x, y, x + 0.08, y + 0.075, raio=0.02, fill="#f97316" if j == 3 else "#94a3b8")
+    elif chave == "notas":
+        r(0.22, 0.14, 0.78, 0.88, raio=0.045, fill="#fef08a")
+        r(0.22, 0.14, 0.78, 0.27, raio=0.045, fill="#f59e0b")
+        r(0.22, 0.20, 0.78, 0.27, raio=0.0, fill="#f59e0b")
+        for k in range(4):
+            linha(0.30, 0.40 + k * 0.115, 0.70 - (0.12 if k == 3 else 0), 0.40 + k * 0.115, w=max(1, lw - 1),
+                  fill="#c9b458")
+        for x in (0.32, 0.50, 0.68):
+            bola((x - 0.025), 0.175, (x + 0.025), 0.225, fill="#78350f")
+    elif chave == "pdf":
+        poli((0.24, 0.12), (0.60, 0.12), (0.78, 0.30), (0.78, 0.88), (0.24, 0.88), fill=PAPEL)
+        poli((0.60, 0.12), (0.60, 0.30), (0.78, 0.30), fill=CINZA)
+        r(0.17, 0.50, 0.66, 0.70, raio=0.03, fill="#dc2626")
+        for k in range(3):
+            r(0.23 + k * 0.13, 0.57, 0.31 + k * 0.13, 0.63, raio=0.01, fill=PAPEL)
+        for k in range(2):
+            linha(0.32, 0.77 + k * 0.05, 0.70 - k * 0.12, 0.77 + k * 0.05, w=max(1, lw - 1), fill=CINZA)
+        linha(0.32, 0.36, 0.52, 0.36, w=max(1, lw - 1), fill=CINZA)
+    elif chave == "planilha":
+        r(0.20, 0.16, 0.80, 0.84, raio=0.045, fill=PAPEL)
+        r(0.20, 0.16, 0.80, 0.33, raio=0.045, fill="#16a34a")
+        r(0.20, 0.25, 0.80, 0.33, raio=0.0, fill="#16a34a")
+        for k in (0.47, 0.60, 0.73):
+            linha(0.20, k, 0.80, k, w=max(1, lw - 1), fill=CINZA)
+        for k in (0.40, 0.60):
+            linha(k, 0.33, k, 0.84, w=max(1, lw - 1), fill=CINZA)
+        r(0.42, 0.49, 0.58, 0.58, raio=0.01, fill="#bbf7d0")
+    elif chave == "agenda":
+        r(0.18, 0.20, 0.82, 0.86, raio=0.07, fill=PAPEL)
+        r(0.18, 0.20, 0.82, 0.39, raio=0.07, fill="#ef4444")
+        r(0.18, 0.30, 0.82, 0.39, raio=0.0, fill="#ef4444")
+        for x in (0.33, 0.67):
+            r(x - 0.03, 0.12, x + 0.03, 0.28, raio=0.03, fill=ESCURO)
+        for i in range(2):
+            for j in range(3):
+                x, y = 0.27 + j * 0.17, 0.48 + i * 0.17
+                r(x, y, x + 0.11, y + 0.11, raio=0.025, fill="#f59e0b" if (i, j) == (1, 1) else "#cbd5e1")
+    elif chave == "cronometro":
+        r(0.44, 0.09, 0.56, 0.19, raio=0.02, fill="#cbd5e1")
+        r(0.47, 0.17, 0.53, 0.27, raio=0.0, fill="#94a3b8")
+        bola(0.18, 0.22, 0.82, 0.86, fill="#cbd5e1")
+        bola(0.22, 0.26, 0.78, 0.82, fill=PAPEL)
+        for k in range(12):                                         # marcas das horas
+            import math
+            ang = k * math.pi / 6
+            linha(0.50 + 0.25 * math.sin(ang), 0.54 - 0.25 * math.cos(ang),
+                  0.50 + 0.21 * math.sin(ang), 0.54 - 0.21 * math.cos(ang), w=max(1, lw - 2), fill=CINZA)
+        linha(0.50, 0.54, 0.50, 0.37, w=lw + 1, fill="#334155")
+        linha(0.50, 0.54, 0.64, 0.62, w=lw + 1, fill="#ea580c")
+        bola(0.46, 0.50, 0.54, 0.58, fill="#334155")
+    elif chave == "fotos":
+        r(0.14, 0.20, 0.86, 0.82, raio=0.06, fill=PAPEL)
+        r(0.20, 0.26, 0.80, 0.76, raio=0.03, fill="#7dd3fc")
+        bola(0.58, 0.31, 0.72, 0.45, fill="#fde047")
+        poli((0.20, 0.76), (0.20, 0.62), (0.38, 0.44), (0.56, 0.66), (0.66, 0.54), (0.80, 0.68), (0.80, 0.76),
+             fill="#22c55e")
+        poli((0.20, 0.76), (0.20, 0.66), (0.34, 0.54), (0.50, 0.76), fill="#15803d")
+    elif chave == "musica":
+        bola(0.14, 0.14, 0.86, 0.86, fill="#111827")
+        bola(0.22, 0.22, 0.78, 0.78, outline="#374151", width=max(1, lw - 2))
+        bola(0.30, 0.30, 0.70, 0.70, outline="#374151", width=max(1, lw - 2))
+        bola(0.39, 0.39, 0.61, 0.61, fill="#f472b6")
+        bola(0.475, 0.475, 0.525, 0.525, fill="#111827")
+        d.pieslice([0.14 * s, 0.14 * s, 0.86 * s, 0.86 * s], start=200, end=250, fill="#4b5563")
+    elif chave == "conversor":
+        r(0.20, 0.31, 0.64, 0.45, raio=0.05, fill=PAPEL)
+        poli((0.58, 0.20), (0.82, 0.38), (0.58, 0.56), fill=PAPEL)
+        r(0.36, 0.56, 0.80, 0.70, raio=0.05, fill="#c7d2fe")
+        poli((0.42, 0.45), (0.18, 0.63), (0.42, 0.81), fill="#c7d2fe")
+    elif chave == "tarefas":
+        r(0.22, 0.14, 0.78, 0.88, raio=0.06, fill=PAPEL)
+        r(0.38, 0.09, 0.62, 0.20, raio=0.03, fill="#475569")
+        for k in range(3):
+            y = 0.30 + k * 0.19
+            bola(0.28, y, 0.40, y + 0.12, fill="#22c55e" if k < 2 else "#cbd5e1")
+            if k < 2:
+                d.line([0.305 * s, (y + 0.06) * s, 0.335 * s, (y + 0.095) * s, 0.375 * s, (y + 0.03) * s],
+                       fill="#ffffff", width=max(2, lw - 1))
+            linha(0.46, y + 0.06, 0.70 - k * 0.06, y + 0.06, w=lw, fill=CINZA)
+    elif chave == "ebooks":
+        r(0.10, 0.26, 0.90, 0.84, raio=0.04, fill="#431407")
+        poli((0.14, 0.22), (0.49, 0.30), (0.49, 0.80), (0.14, 0.72), fill=PAPEL)
+        poli((0.86, 0.22), (0.51, 0.30), (0.51, 0.80), (0.86, 0.72), fill=PAPEL2)
+        for k in range(3):
+            linha(0.20, 0.38 + k * 0.11, 0.43, 0.43 + k * 0.11, w=max(1, lw - 2), fill=CINZA)
+            linha(0.57, 0.43 + k * 0.11, 0.80, 0.38 + k * 0.11, w=max(1, lw - 2), fill=CINZA)
+    elif chave == "gravador":
+        r(0.38, 0.12, 0.62, 0.56, raio=0.12, fill="#e5e7eb")
+        for k in range(4):
+            linha(0.41, 0.22 + k * 0.08, 0.59, 0.22 + k * 0.08, w=max(1, lw - 2), fill=CINZA)
+        d.arc([0.28 * s, 0.30 * s, 0.72 * s, 0.70 * s], start=0, end=180, fill=PAPEL, width=lw + 1)
+        linha(0.50, 0.70, 0.50, 0.82, w=lw + 1)
+        r(0.36, 0.80, 0.64, 0.85, raio=0.025, fill=PAPEL)
+    else:
+        raise ValueError(f"Aparência discreta desconhecida: {chave}")
+
+
+def icone_discreto(chave, tam=32):
+    """Imagem (Pillow, RGBA) do ícone da aparência discreta 'chave', no tamanho 'tam' (lado em pixels).
+    Estilo de aplicativo do Windows: quadrado arredondado com degradê, brilho no alto, desenho colorido com sombra
+    suave. Desenha 4x maior e reduz, para bordas suaves em todos os tamanhos (16 a 256)."""
+    cor = next((c for k, _n, c in APARENCIAS_DISCRETAS if k == chave), None)
+    if cor is None:
+        raise ValueError(f"Aparência discreta desconhecida: {chave}")
+    s = max(16, int(tam)) * 4
+    mascara = Image.new("L", (s, s), 0)
+    ImageDraw.Draw(mascara).rounded_rectangle([0, 0, s - 1, s - 1], radius=int(s * 0.22), fill=255)
+    # degradê vertical: mais claro em cima, mais escuro embaixo
+    topo, fundo = _misturar(cor, (255, 255, 255), 0.30), _misturar(cor, (0, 0, 0), 0.32)
+    faixa = Image.new("RGB", (1, s))
+    faixa.putdata([tuple(int(topo[i] + (fundo[i] - topo[i]) * y / (s - 1)) for i in range(3)) for y in range(s)])
+    tile = faixa.resize((s, s)).convert("RGBA")
+    # brilho suave na metade de cima
+    brilho = Image.new("L", (1, s), 0)
+    brilho.putdata([int(60 * max(0.0, 1 - y / (s * 0.55))) for y in range(s)])
+    tile.alpha_composite(Image.merge("RGBA", (*Image.new("RGB", (s, s), (255, 255, 255)).split(),
+                                              brilho.resize((s, s)))))
+    # borda interna clara bem fina
+    borda = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    ImageDraw.Draw(borda).rounded_rectangle([1, 1, s - 2, s - 2], radius=int(s * 0.22), outline=(255, 255, 255, 70),
+                                            width=max(1, s // 64))
+    tile.alpha_composite(borda)
+    # desenho em camada própria + sombra suave por baixo
+    camada = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    _desenho_discreto(chave, ImageDraw.Draw(camada), s, cor)
+    sombra = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    sombra.putalpha(camada.getchannel("A").point(lambda v: int(v * 0.45)))
+    sombra = sombra.filter(ImageFilter.GaussianBlur(s * 0.018))
+    deslocada = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    deslocada.paste(sombra, (0, int(s * 0.02)))
+    tile.alpha_composite(deslocada)
+    tile.alpha_composite(camada)
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    img.paste(tile, (0, 0), mascara)
+    return img.resize((int(tam), int(tam)), Image.LANCZOS)
+
+
+def fotos_discretas(chave, master=None, tamanhos=TAMANHOS_ICONE_DISCRETO):
+    """Lista de PhotoImage (maior primeiro) do ícone discreto, para root.iconphoto (janela e barra de tarefas)."""
+    return [ImageTk.PhotoImage(icone_discreto(chave, t), master=master) for t in sorted(tamanhos, reverse=True)]

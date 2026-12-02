@@ -671,29 +671,39 @@ e0, c0 = len(erros_tk), len(caixas)
 n0 = contar_widgets(root)
 tem_antes = set(janelas_extras(root))
 pior_tempestade, feitas = 0.0, 0
+pior_rotulo = ""
+rotulo_t = ""
 inicio = time.perf_counter()
 for i in range(N_TEMPESTADE):
     estado_principal()
     op = random.random()
     t = time.perf_counter()
     ref_t = set(janelas_extras(root))
+    n_dlg_t = len(dialogos_vistos)
     agenda_t = root.after(500, lambda: vigiar_dialogos(ref_t, f"tempestade[{i}]"))
     try:
         if op < 0.55:
             cand = candidatos(root)
             if cand:
-                apertar(random.choice(cand))
+                alvo_t = random.choice(cand)
+                rotulo_t = f"clique em {alvo_t.winfo_class()} {str(alvo_t)}"
+                apertar(alvo_t)
         elif op < 0.75:
+            rotulo_t = "selecao na lista"
             itens = app.tree.get_children()
             if itens:
                 app.tree.selection_set(random.choice(itens))
                 app.tree.event_generate("<<TreeviewSelect>>")
         elif op < 0.85:
-            tema(random.choice(TEMAS))
+            tema_t = random.choice(TEMAS)
+            rotulo_t = f"troca de tema {tema_t}"
+            tema(tema_t)
         elif op < 0.93:
             w_, h_ = random.choice(tamanhos)
+            rotulo_t = f"troca de tamanho {w_}x{h_}"
             root.geometry(f"{w_}x{h_}")
         else:
+            rotulo_t = "busca"
             app.busca.set(random.choice(["", "a", "conta 1", "xyz", "Servico", "\u00e7"]))
         if random.random() < 0.5:
             root.update()                                  # as vezes deixa desenhar, as vezes empilha o proximo evento
@@ -707,7 +717,11 @@ for i in range(N_TEMPESTADE):
     except tk.TclError:
         pass
     vigiar_dialogos(ref_t, f"tempestade[{i}]")
-    pior_tempestade = max(pior_tempestade, (time.perf_counter() - t) * 1000)
+    dur_t = (time.perf_counter() - t) * 1000
+    if len(dialogos_vistos) > n_dlg_t:
+        rotulo_t += " (abriu dialogo: tempo inclui a espera e a inspecao do proprio teste, medidas na secao 3)"
+    elif dur_t > pior_tempestade:
+        pior_tempestade, pior_rotulo = dur_t, rotulo_t
     feitas += 1
     for extra in [t_ for t_ in janelas_extras(root) if t_ not in tem_antes]:
         try:
@@ -717,7 +731,7 @@ for i in range(N_TEMPESTADE):
 assentar(root, 20)
 for extra in [t_ for t_ in janelas_extras(root) if t_ not in tem_antes]:
     extra.destroy()
-info(f"{feitas} acoes em {time.perf_counter() - inicio:.1f} s; pior acao isolada: {pior_tempestade:.0f} ms")
+info(f"{feitas} acoes em {time.perf_counter() - inicio:.1f} s; pior acao isolada: {pior_tempestade:.0f} ms ({pior_rotulo})")
 ok(len(erros_tk) == e0, f"tempestade: nenhuma excecao de callback/acao ({erros_tk[e0:e0 + 2]})")
 ok(pior_tempestade <= LIMITE_MS * 2, f"tempestade: nenhuma acao congelou a janela por mais de {LIMITE_MS * 2:.0f} ms ({pior_tempestade:.0f} ms)")
 tema(TEMAS[0])

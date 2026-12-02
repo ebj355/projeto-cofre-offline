@@ -22,4 +22,5 @@ ok(not any("igital" in r[0] or "Hello" in r[0] or r[3] == "digital" for r in itm
 ok(all(0 <= c.nivel_protecao(m, mm, fi)[0] <= 100 for m in (0, 1, 2) for mm in (ALTO, MAX) for fi in (None, {"chaves": [ch("a")]})),
    "pontuação sempre entre 0 e 100")
 ok(any(r[3] == "fido" and not r[2] for r in it), "sem FIDO: o ranking oferece 'fido' como próxima ação")
+ok(any(r[3] == "chave" and not r[2] for r in it), "só senha: o ranking oferece 'chave' (dá para adicionar a chave de acesso depois)")
 print("FALHAS:", f.count(False)); sys.exit(1 if False in f else 0)

@@ -58,3 +58,6 @@ _Gerado por `testes/6_TESTE_ferramentas_dos_testes/gerar_indices.py` (não edite
 | `2_teste_gui_visual_varredura.py` | Varredura VISUAL da interface da Arca (Tk real), em varias escalas do Windows e varios tamanhos de janela. O que procura, em cada tela (criar, desbloqueio, principal e a janela "Novo item"): |
 | `2_teste_gui_windows.ps1` | Prepara um ambiente Python temporário e roda a bateria de interface (rodar_todos.py --so gui) no Windows, gravando o resultado. |
 | `2_teste_icones.py` | Verifica ícones de marcas; use --visual para abrir uma grade demonstrativa de 40 marcas. |
+| `2_teste_gui_aparencia_discreta.py` | Aparência discreta pela tela: título e ícone em Normal e nas 12 aparências, tela de senha continua dizendo que é o cofre, o cofre abre, diálogos com o título certo, escolha pela tela. |
+| `2_teste_gui_chave_acesso_textos.py` | Painel 'O que aumenta a proteção': a chave de acesso tem 'Ativar' (sem 'só ao criar'/'Por quê?') e o clique abre a tela que oferece adicioná-la. |
+| `2_teste_gui_tema_claro.py` | Tema claro (Névoa) desenhado de verdade em 1082x686 e 150%: nada cortado, contraste de cada texto, nenhuma cor de tema escuro. |

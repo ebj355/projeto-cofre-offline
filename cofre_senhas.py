@@ -375,6 +375,7 @@ try:
     from icones_marcas import AutocompletarMarcas, icone as icone_marca
     from icones_marcas import normalizar as normalizar_marca
     from icones_marcas import grupo_da_marca
+    from icones_marcas import APARENCIAS_DISCRETAS, fotos_discretas
 except ImportError as e:
     _aviso_fatal(_NOME_APP, "Falta Pillow para desenhar os ícones locais das marcas.\n\n"
                  "Abra o PowerShell e rode:\n    python -m pip install pillow\n\n"
@@ -1775,9 +1776,22 @@ def apagar_texto_utf16_na_memoria(texto, limite_regiao=64 * 2 ** 20):
         k32.ReadProcessMemory.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
                                           ctypes.POINTER(ctypes.c_size_t)]
         k32.WriteProcessMemory.argtypes = k32.ReadProcessMemory.argtypes
+        # PyDLL NÃO solta o GIL durante a chamada: assim, enquanto o heap está travado, nenhuma outra thread do Python
+        # pode ficar presa esperando por ele (sem impasse). Só estas 4 chamadas curtas usam esta via.
+        kp = ctypes.PyDLL("kernel32", use_last_error=True)
+        kp.GetProcessHeap.restype = ctypes.c_void_p
+        kp.HeapLock.argtypes = [ctypes.c_void_p]
+        kp.HeapLock.restype = wintypes.BOOL
+        kp.HeapUnlock.argtypes = [ctypes.c_void_p]
+        kp.HeapUnlock.restype = wintypes.BOOL
+        kp.ReadProcessMemory.argtypes = k32.ReadProcessMemory.argtypes
+        kp.WriteProcessMemory.argtypes = k32.ReadProcessMemory.argtypes
+        heap = kp.GetProcessHeap()
         proc = k32.GetCurrentProcess()
         endereco_agulha = ctypes.addressof((ctypes.c_char * len(agulha)).from_buffer(agulha))
         zeros = (ctypes.c_char * len(agulha))()
+        conferir = bytearray(len(agulha))                # comparação sem criar cópia imutável do texto
+        conferir_c = (ctypes.c_char * len(agulha)).from_buffer(conferir)
         m, addr = MBI(), 0
         while addr < (1 << 47) and k32.VirtualQuery(ctypes.c_void_p(addr), ctypes.byref(m), ctypes.sizeof(m)):
             base, tam = m.BaseAddress or 0, m.RegionSize
@@ -1805,9 +1819,25 @@ def apagar_texto_utf16_na_memoria(texto, limite_regiao=64 * 2 ** 20):
                 alvo = base + i
                 if alvo == endereco_agulha:
                     continue
-                escritos = ctypes.c_size_t(0)
-                if k32.WriteProcessMemory(proc, ctypes.c_void_p(alvo), zeros, len(agulha), ctypes.byref(escritos)):
-                    apagadas += 1
+                # A varredura acima levou um tempo: nesse intervalo o Windows pode ter LIBERADO esse bloco do heap (e
+                # gravado nele os seus próprios ponteiros) ou entregue a outro uso. Zerar às cegas corromperia o heap
+                # (travamento 0xC0000374 visto no GitHub em 2026-12-02). Por isso: trava o heap, CONFERE que o texto
+                # ainda está lá e só então zera, tudo sem soltar o GIL; se não der para travar ou conferir, não grava.
+                travou = bool(heap) and bool(kp.HeapLock(heap))
+                if not travou:
+                    continue
+                try:
+                    escritos = ctypes.c_size_t(0)
+                    lidos2 = ctypes.c_size_t(0)
+                    if (kp.ReadProcessMemory(proc, ctypes.c_void_p(alvo), conferir_c, len(agulha),
+                                             ctypes.byref(lidos2))
+                            and lidos2.value == len(agulha) and conferir == agulha):
+                        if kp.WriteProcessMemory(proc, ctypes.c_void_p(alvo), zeros, len(agulha),
+                                                 ctypes.byref(escritos)):
+                            apagadas += 1
+                finally:
+                    kp.HeapUnlock(heap)
+        conferir[:] = bytes(len(conferir))
     except (AttributeError, OSError, ValueError, MemoryError, ctypes.ArgumentError):
         pass
     finally:
@@ -6385,7 +6415,7 @@ def _fido_cliente(hwnd):
 def nivel_protecao(modo, m, fido, pc=None):
     """Ranking de proteção do cofre (0 a 100) a partir do que está ATIVO: modo, memória do Argon2 e credenciais FIDO.
     Devolve (pontos, nome do nível, itens). Cada item: (rótulo, pontos, ativo, ação), onde 'ação' diz o que o
-    usuário ainda pode ligar ('fido', 'reserva', 'pc') ou None quando não dá para mudar depois de criado."""
+    usuário ainda pode ligar ('chave', 'fido', 'reserva', 'pc') ou None quando não há o que ligar."""
     chaves = (fido or {}).get("chaves", []) if fido else []
     itens = [("Senha mestra", 30, True, None)]
     if modo == MODO_E:
@@ -6393,7 +6423,9 @@ def nivel_protecao(modo, m, fido, pc=None):
     elif modo == MODO_OU:
         itens.append(("Chave de acesso (senha OU chave)", 12, True, None))
     else:
-        itens.append(("Chave de acesso (só se escolhida ao criar o cofre)", 25, False, None))
+        # dá para adicionar depois de criado (tela "Segurança adicional", adicionar_chave_acesso): antes o texto dizia
+        # "só se escolhida ao criar o cofre" e o painel mostrava "Por quê?", contradizendo a tela que oferece adicionar
+        itens.append(("Chave de acesso (senha E chave)", 25, False, "chave"))
     itens.append(("Chave de segurança FIDO (USB/NFC)", 20, bool(chaves), "fido"))
     itens.append(("Segunda chave de reserva", 7, len(chaves) >= 2, "reserva"))
     itens.append(("Computador autorizado (fator extra)", 10, bool(pc), "pc"))
@@ -6721,6 +6753,74 @@ def _definir_tema(nome):
     _PONTOS.clear()
 
 
+def _ler_preferencias():
+    """Conteúdo do preferencias.json como dict (vazio se não existe, se é inválido ou se foi adulterado).
+    Só guarda escolhas visuais SEM segredo: o nome do tema e o número da aparência discreta."""
+    try:
+        with open(_caminho_preferencias(), encoding="utf-8") as f:
+            dados = json.load(f)
+        return dados if isinstance(dados, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _gravar_preferencias(**novos):
+    """Grava o preferencias.json de forma atômica, MANTENDO as outras escolhas já salvas (tema e aparência).
+    Só aceita as chaves conhecidas; qualquer outra coisa que estiver no arquivo é descartada ao regravar."""
+    atuais = _ler_preferencias()
+    dados = {}
+    tema = novos.get("tema", atuais.get("tema"))
+    if isinstance(tema, str) and _nome_do_tema(tema) in PALETAS:
+        dados["tema"] = _nome_do_tema(tema)
+    aparencia = novos.get("aparencia", atuais.get("aparencia"))
+    if isinstance(aparencia, int) and not isinstance(aparencia, bool) and 0 <= aparencia <= len(APARENCIAS_DISCRETAS):
+        dados["aparencia"] = aparencia
+    caminho = _caminho_preferencias()
+    os.makedirs(os.path.dirname(caminho), exist_ok=True)
+    fd, temporario = tempfile.mkstemp(prefix="preferencias-", suffix=".tmp", dir=os.path.dirname(caminho))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(dados, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporario, caminho)
+    except OSError:
+        try:
+            os.unlink(temporario)
+        except OSError:
+            pass
+        raise
+
+
+# ---------- Aparência discreta (opcional): só o título e o ícone da janela mudam ----------
+# 0 = Normal (padrão). 1..12 = posição em APARENCIAS_DISCRETAS (icones_marcas.py). O programa, o arquivo .exe e o
+# processo continuam se chamando CofreSenhas; nada de extensão falsa, associação de arquivos ou editor falso. A tela de
+# desbloqueio continua dizendo que ali se digita a senha do cofre. Adulterar a preferência só muda a aparência.
+APARENCIA_ATUAL = 0
+
+
+def _carregar_aparencia_discreta():
+    """Número da aparência salva (0 = Normal). Valor ausente, inválido ou adulterado volta para 0."""
+    v = _ler_preferencias().get("aparencia", 0)
+    if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= len(APARENCIAS_DISCRETAS):
+        return 0
+    return v
+
+
+def _salvar_aparencia_discreta(numero):
+    """Salva a aparência escolhida (só o número; nenhum segredo)."""
+    if isinstance(numero, bool) or not isinstance(numero, int) or not 0 <= numero <= len(APARENCIAS_DISCRETAS):
+        raise ValueError(f"Aparência desconhecida: {numero!r}")
+    _gravar_preferencias(aparencia=numero)
+
+
+def _titulo_da_janela(padrao):
+    """Título da janela: o nome da aparência discreta escolhida, ou o título normal ('padrao')."""
+    if 1 <= APARENCIA_ATUAL <= len(APARENCIAS_DISCRETAS):
+        return APARENCIAS_DISCRETAS[APARENCIA_ATUAL - 1][1]
+    return padrao
+
+
 def _carregar_preferencia_tema():
     """Lê a única preferência global de aparência; arquivo ausente significa o roxo padrão."""
     caminho = _caminho_preferencias()
@@ -6744,26 +6844,11 @@ def _carregar_preferencia_tema():
 
 
 def _salvar_preferencia_tema(nome):
-    """Salva a aparência global de forma atômica, sem registrar dados do cofre."""
+    """Salva a aparência global de forma atômica, sem registrar dados do cofre (mantém a aparência discreta)."""
     nome = _nome_do_tema(nome)
     if not isinstance(nome, str) or nome not in PALETAS:
         raise ValueError(f"Tema desconhecido: {nome}")
-    caminho = _caminho_preferencias()
-    os.makedirs(os.path.dirname(caminho), exist_ok=True)
-    dados = {"tema": nome}
-    fd, temporario = tempfile.mkstemp(prefix="preferencias-", suffix=".tmp", dir=os.path.dirname(caminho))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(dados, f, ensure_ascii=False)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(temporario, caminho)
-    except OSError:
-        try:
-            os.unlink(temporario)
-        except OSError:
-            pass
-        raise
+    _gravar_preferencias(tema=nome)
 
 
 def apagar_dados_locais(segredo=False):
@@ -7960,7 +8045,7 @@ def _caixa_mensagem(tipo, titulo, mensagem, botoes, padrao, cancelar, icone_nome
         pass
     d = tk.Toplevel(pai)
     d.withdraw()
-    d.title(titulo or _NOME_APP)
+    d.title(_titulo_da_janela(titulo or _NOME_APP))
     d.resizable(False, False)
     try:
         if pai.winfo_viewable():
@@ -9519,14 +9604,9 @@ class App:
         self._clip_valor = None
         self.tema = _carregar_preferencia_tema()
         _definir_tema(self.tema)
-        root.title(_NOME_PRODUTO)
         aplicar_tema(root)
         instalar_caixas_de_mensagem()
-        try:
-            self._icone_janela = [desenhar_marca(n).imagem(root) for n in (64, 32, 16)]
-            root.iconphoto(True, *self._icone_janela)
-        except tk.TclError:
-            pass
+        self._aplicar_aparencia_discreta(_carregar_aparencia_discreta())
         sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
         area_x, area_y, area_larg, area_alt = 0, 0, sw, sh
         if EH_WINDOWS:
@@ -9671,6 +9751,9 @@ class App:
         """'cheio' = tela inteira; 'centro'/'topo' = cartão centralizado sobre fundo com halo suave."""
         if getattr(self, "_tour", None) is not None:
             self._tour.encerrar()
+        if getattr(self, "_seg_popover", None) is not None:      # a janela de proteção não fica aberta ao trocar de tela
+            self._seg_aberto = False
+            self._fechar_popover_protecao()
         rodape_criar = getattr(self, "_rodape_criar", None)
         if rodape_criar is not None:
             rodape_criar.destroy()
@@ -11912,7 +11995,7 @@ class App:
         """Cria uma janela de diálogo no tema do programa, protegida contra captura de tela."""
         d = tk.Toplevel(mestre or self.root)
         d.withdraw()                      # fica escondida enquanto o conteúdo é montado (não aparece "se construindo")
-        d.title(titulo)
+        d.title(_titulo_da_janela(titulo))           # na aparência discreta, os diálogos levam o mesmo nome discreto
         d.transient(mestre or self.root)
         d.resizable(False, False)
         d.configure(bg=CORES["fundo"])
@@ -12740,6 +12823,7 @@ class App:
         self._menu_mais = MenuTema(self, [
             "Uso geral",
             ("Aparência e cores…", "config", self.dialogo_aparencia),
+            ("Aparência discreta…", "config", self.dialogo_aparencia_discreta),
             ("Importar planilha (Excel / CSV)…", "importar", self.importar),
             ("Baixar modelo de planilha…", "documento", self.modelo_planilha),
             ("Gerador e teste de senhas…  (Ctrl+G)", "gerar", lambda: self.dialogo_gerador()),
@@ -12974,79 +13058,83 @@ class App:
                  cursor="hand2", wraplength=_px(160), justify="left").pack(anchor="w", pady=(3, 0))
 
         def alternar(event=None):
-            """Mostra ou esconde os detalhes da proteção (captura de tela, memória, FIDO, bloqueio automático)."""
+            """Abre ou fecha a janela de detalhes da proteção (captura de tela, memória, FIDO, bloqueio automático)."""
             self._seg_aberto = not getattr(self, "_seg_aberto", False)
             self._atualizar_indicadores()
         for w in (caixa, topo, escudo, rotulo, seta, faixa) + tuple(faixa.winfo_children()):
             w.bind("<Button-1>", alternar)
-        self._fechar_popover_protecao()
         if aberto:
-            self._abrir_popover_protecao(caixa, itens_nivel)
-
-    def _fechar_popover_protecao(self):
-        """Some com o quadro flutuante de detalhes da proteção (se estiver aberto)."""
-        pop = getattr(self, "_seg_popover", None)
-        self._seg_popover = None
-        if pop is not None:
-            try:
-                pop.destroy()
-            except tk.TclError:
-                pass
+            self._abrir_popover_protecao(caixa, itens_nivel)     # se a janela já existe, só atualiza o conteúdo
+        else:
+            self._fechar_popover_protecao()
 
     def _abrir_popover_protecao(self, ancora, itens_nivel):
-        """Detalhes da proteção num quadro FLUTUANTE ao lado da barra lateral, alinhado ao rodapé do cartão.
-        Antes os detalhes abriam DENTRO da barra: com muitas contas, a barra encolhia pessoas e grupos para uma
-        linha só (paginação 1/8, 1/11) e os textos do quadro ficavam cortados nos dois lados. Flutuando, nada na
-        tela se mexe. Fecha clicando no cartão de novo, no X, com Esc ou trocando de tela (o quadro é filho dela)."""
+        """Detalhes da proteção numa JANELA própria (a mesma de outros diálogos do programa), não mais num quadro colado
+        na barra lateral. Antes o quadro flutuava ao lado da barra e podia cortar ou sobrepor a lista; como janela, tem
+        tamanho certo, título e botão Fechar. Se a janela já está aberta (a proteção mudou), só refaz o conteúdo, sem
+        piscar. Fecha com Fechar, ✕, Esc, ao bloquear ou ao trocar de tela. 'Ativar' fecha a janela e abre o lugar certo.
+        (O nome _seg_popover continua sendo o da janela, para os testes.)"""
         C = CORES
-        tela = self.frame
+        d = getattr(self, "_seg_popover", None)
         try:
-            if not tela.winfo_exists():
-                return
+            if d is not None and not d.winfo_exists():
+                d = None
         except tk.TclError:
-            return
-        pop = tk.Frame(tela, bg=C["sup"], highlightthickness=1, highlightbackground=C["borda"], padx=_px(16),
-                       pady=_px(12))
-        self._seg_popover = pop
-        cab = tk.Frame(pop, bg=C["sup"])
-        cab.pack(fill="x")
-        tk.Label(cab, text="O que aumenta a proteção", bg=C["sup"], fg=C["texto"], font="CofreForte").pack(
-            side="left")
-        fechar = tk.Label(cab, text="✕", bg=C["sup"], fg=C["fraco"], font="CofreTexto", cursor="hand2", padx=4)
-        fechar.pack(side="right")
+            d = None
+        if d is None:
+            d = self._nova_janela("O que aumenta a proteção")
+            self._seg_popover = d
+
+            def ao_fechar(_e=None):
+                self._seg_aberto = False
+                self._fechar_popover_protecao()
+            d._ao_fechar = ao_fechar                     # os testes chamam direto (tecla exige foco, que o teste não tem)
+            d.protocol("WM_DELETE_WINDOW", ao_fechar)
+            d.bind("<Escape>", ao_fechar)
+            d.bind("<Destroy>", lambda e: setattr(self, "_seg_aberto", False)
+                   if e.widget is d and getattr(self, "_seg_popover", None) is d else None, add="+")
+        for w in d.winfo_children():
+            try:
+                w.destroy()
+            except tk.TclError:
+                pass
+        pop = tk.Frame(d, bg=C["fundo"], padx=_px(20), pady=_px(16))
+        pop.pack(fill="both", expand=True)
 
         def recolher(_e=None):
             self._seg_aberto = False
-            self._atualizar_indicadores()
-        fechar.bind("<Button-1>", recolher)
-        grade = tk.Frame(pop, bg=C["sup"])
-        grade.pack(fill="x", pady=(8, 0))
+            self._fechar_popover_protecao()
+        tk.Label(pop, text="O que aumenta a proteção", bg=C["fundo"], fg=C["texto"], font="CofreForte").pack(anchor="w")
+        grade = tk.Frame(pop, bg=C["fundo"])
+        grade.pack(fill="x", pady=(10, 0))
         grade.columnconfigure(1, weight=1)
+
+        def ativar(acao):
+            recolher()                                           # fecha a janela e abre o lugar certo
+            if acao == "pc":
+                self.gerenciar_computadores()
+            elif acao in ("fido", "reserva"):
+                self.gerenciar_fido()
+            else:
+                self.tela_seguranca_adicional()
         for i, (rot, pt, ativo, acao) in enumerate(itens_nivel):
-            tk.Label(grade, image=_ponto_img(self.root, C["ok"] if ativo else C["fraco"], 6), bg=C["sup"]).grid(
+            tk.Label(grade, image=_ponto_img(self.root, C["ok"] if ativo else C["fraco"], 6), bg=C["fundo"]).grid(
                 row=i, column=0, sticky="n", padx=(0, 10), pady=(_px(7), 0))
-            tk.Label(grade, text=rot, bg=C["sup"], fg=C["texto"] if ativo else C["suave"], font="CofrePequeno",
-                     wraplength=_px(220), justify="left", anchor="w").grid(row=i, column=1, sticky="w", pady=3)
+            tk.Label(grade, text=rot, bg=C["fundo"], fg=C["texto"] if ativo else C["suave"], font="CofrePequeno",
+                     wraplength=_px(300), justify="left", anchor="w").grid(row=i, column=1, sticky="w", pady=3)
             if ativo:
-                tk.Label(grade, text="✓", bg=C["sup"], fg=C["ok"], font="CofrePequeno").grid(
+                tk.Label(grade, text="✓", bg=C["fundo"], fg=C["ok"], font="CofrePequeno").grid(
                     row=i, column=2, sticky="e", padx=(12, 0))
                 continue
-            direita = tk.Frame(grade, bg=C["sup"])
+            direita = tk.Frame(grade, bg=C["fundo"])
             direita.grid(row=i, column=2, sticky="e", padx=(12, 0))
-            if acao:
-                b = tk.Label(direita, text="Ativar", bg=C["sup"], fg=C["prim_txt"], font="CofrePequeno",
-                             cursor="hand2")
-                b.bind("<Button-1>", lambda e, a=acao: self.gerenciar_computadores() if a == "pc"
-                       else self.gerenciar_fido())
-            else:
-                # Sem "acao" (hoje só a chave de acesso, quando não escolhida ao criar o cofre): não dá para ligar
-                # na hora, mas clicar não pode ficar sem fazer NADA (achado do usuário 2026-11-13): abre a tela
-                # "Segurança adicional", que explica o porquê e o caminho possível.
-                b = tk.Label(direita, text="Por quê?", bg=C["sup"], fg=C["prim_txt"], font="CofrePequeno",
-                             cursor="hand2")
-                b.bind("<Button-1>", lambda e: self.tela_seguranca_adicional())
+            # "Ativar" leva direto ao lugar certo: computador autorizado, chaves FIDO ou, para a chave de acesso, a
+            # tela "Segurança adicional" (lá ficam as duas formas: senha E chave / senha OU chave). Item inativo sem
+            # ação não existe hoje; se aparecer, o clique também abre a "Segurança adicional" (nunca fica sem fazer nada).
+            b = tk.Label(direita, text="Ativar", bg=C["fundo"], fg=C["prim_txt"], font="CofrePequeno", cursor="hand2")
+            b.bind("<Button-1>", lambda e, a=acao: ativar(a))
             b.pack(side="left")
-            tk.Label(direita, text=f"+{pt}", bg=C["sup"], fg=C["fraco"], font="CofrePequeno").pack(
+            tk.Label(direita, text=f"+{pt}", bg=C["fundo"], fg=C["fraco"], font="CofrePequeno").pack(
                 side="left", padx=(8, 0))
         tk.Frame(pop, bg=C["borda"], height=1).pack(fill="x", pady=(10, 6))
         linhas = [("Captura de tela bloqueada" if self.protegido else "Captura de tela livre", self.protegido)]
@@ -13060,39 +13148,36 @@ class App:
                        bool(pcs)))
         linhas.append((f"Bloqueio automático: {self._inatividade_ms() // 60000} min", True))
         for texto, bom in linhas:
-            lin = tk.Frame(pop, bg=C["sup"])
+            lin = tk.Frame(pop, bg=C["fundo"])
             lin.pack(fill="x", pady=2)
-            tk.Label(lin, image=_ponto_img(self.root, C["ok"] if bom else C["fraco"], 6), bg=C["sup"]).pack(
+            tk.Label(lin, image=_ponto_img(self.root, C["ok"] if bom else C["fraco"], 6), bg=C["fundo"]).pack(
                 side="left", padx=(0, 10))
-            tk.Label(lin, text=texto, bg=C["sup"], fg=C["suave"], font="CofrePequeno", anchor="w").pack(
+            tk.Label(lin, text=texto, bg=C["fundo"], fg=C["suave"], font="CofrePequeno", anchor="w").pack(
                 side="left", fill="x")
-        bt_tudo = tk.Label(pop, text="Ver tudo e ativar", bg=C["sup"], fg=C["prim_txt"], font="CofrePequeno",
+        rodape = tk.Frame(pop, bg=C["fundo"])
+        rodape.pack(fill="x", pady=(14, 0))
+        bt_tudo = tk.Label(rodape, text="Ver tudo e ativar", bg=C["fundo"], fg=C["prim_txt"], font="CofrePequeno",
                            cursor="hand2")
-        bt_tudo.pack(anchor="e", pady=(10, 0))
-        bt_tudo.bind("<Button-1>", lambda e: self.tela_seguranca_adicional())
+        bt_tudo.pack(side="left")
+        bt_tudo.bind("<Button-1>", lambda e: ativar("tudo"))
+        bt_fechar = tk.Label(rodape, text="Fechar", bg=C["sup"], fg=C["texto"], font="CofrePequeno", cursor="hand2",
+                             padx=_px(14), pady=_px(4), highlightthickness=1, highlightbackground=C["borda"])
+        bt_fechar.pack(side="right")
+        bt_fechar.bind("<Button-1>", recolher)
+        try:
+            d.update_idletasks()
+            if d.winfo_viewable():
+                self._centralizar(d)
+        except tk.TclError:
+            pass
 
-        def posicionar(_e=None):
-            """Encosta o quadro à direita da barra lateral, com o rodapé alinhado ao do cartão (sem sair da tela)."""
+    def _fechar_popover_protecao(self):
+        """Fecha a janela de detalhes da proteção (se estiver aberta)."""
+        pop = getattr(self, "_seg_popover", None)
+        self._seg_popover = None
+        if pop is not None:
             try:
-                tela.update_idletasks()
-                x = ancora.winfo_rootx() - tela.winfo_rootx() + ancora.winfo_width() + _px(16)
-                y_base = ancora.winfo_rooty() - tela.winfo_rooty() + ancora.winfo_height()
-                alt = pop.winfo_reqheight()
-                y = max(_px(8), min(y_base - alt, tela.winfo_height() - alt - _px(8)))
-                pop.place(x=x, y=y, width=max(pop.winfo_reqwidth(), _px(340)))
-                pop.lift()
-            except tk.TclError:
-                pass
-        posicionar()
-        if not getattr(self, "_esc_popover_ligado", False):        # liga UMA vez só (não empilha a cada abertura)
-            self._esc_popover_ligado = True
-
-            def esc_fecha(_e=None):
-                if getattr(self, "_seg_popover", None) is not None:
-                    self._seg_aberto = False
-                    self._atualizar_indicadores()
-            try:
-                self.root.bind("<Escape>", esc_fecha, add="+")
+                pop.destroy()
             except tk.TclError:
                 pass
 
@@ -14102,6 +14187,91 @@ class App:
                     highlightbackground=C["borda2"], highlightcolor=C["prim"], wrap="word")
         self._bloquear_copia(t)
         return t
+
+    def _aplicar_aparencia_discreta(self, numero):
+        """Título e ícone da janela (e da barra de tarefas) conforme a aparência: 0 = Normal, 1..12 = discreta.
+        iconphoto(True, ...) vale também para as janelas filhas (diálogos)."""
+        global APARENCIA_ATUAL
+        APARENCIA_ATUAL = numero if 0 <= numero <= len(APARENCIAS_DISCRETAS) else 0
+        self.root.title(_titulo_da_janela(_NOME_PRODUTO))
+        try:
+            if APARENCIA_ATUAL:
+                self._icone_janela = fotos_discretas(APARENCIAS_DISCRETAS[APARENCIA_ATUAL - 1][0], self.root)
+            else:
+                self._icone_janela = [desenhar_marca(n).imagem(self.root) for n in (64, 32, 16)]
+            self.root.iconphoto(True, *self._icone_janela)
+        except (tk.TclError, ValueError, OSError):
+            pass
+        for w in self.root.winfo_children():                 # diálogos já abertos também mudam de nome
+            if isinstance(w, tk.Toplevel):
+                try:
+                    w.title(_titulo_da_janela(_NOME_APP))
+                except tk.TclError:
+                    pass
+
+    def dialogo_aparencia_discreta(self):
+        """Escolhe como a janela aparece na barra de tarefas: Normal ou uma das 12 aparências discretas.
+        Só muda o título e o ícone; dentro do programa tudo continua igual (e a tela de senha diz que é o cofre)."""
+        d = self._nova_janela("Aparência discreta")
+        self._modal(d)
+        fr = ttk.Frame(d, padding=(_px(24), _px(18), _px(24), _px(18)))
+        fr.pack(fill="both", expand=True)
+        self._cabecalho_dialogo(fr, "config", "Aparência discreta",
+                                "Muda só o nome e o ícone da janela na barra de tarefas.")
+        opcoes = [("Normal", None)] + [(nome, chave) for chave, nome, _c in APARENCIAS_DISCRETAS]
+        escolha = tk.IntVar(value=APARENCIA_ATUAL)
+        fotos = {}                                     # referências vivas das imagens (senão o Tk as apaga)
+
+        def foto(chave, tam):
+            """Ícone da opção (a marca do cofre para 'Normal')."""
+            if (chave, tam) not in fotos:
+                fotos[(chave, tam)] = (desenhar_marca(tam).imagem(d) if chave is None
+                                       else fotos_discretas(chave, d, (tam,))[0])
+            return fotos[(chave, tam)]
+
+        previa = ttk.Frame(fr, style="Card2.TFrame", padding=(_px(14), _px(10)))
+        previa.pack(fill="x", pady=(_px(10), _px(10)))
+        previa_ico = ttk.Label(previa, style="S2.TLabel")
+        previa_ico.pack(side="left")
+        previa_txt = ttk.Label(previa, style="S2.TLabel", font="CofreForte")
+        previa_txt.pack(side="left", padx=(_px(12), 0))
+        self._ajuda(previa, "Aparência discreta",
+                    "Útil para não chamar atenção na barra de tarefas. Muda apenas o título e o ícone da janela.\n\n"
+                    "O programa continua sendo o CofreSenhas: o arquivo, o nome do processo e o instalador não mudam, "
+                    "e a tela de desbloqueio continua dizendo que ali você digita a senha do cofre.\n\n"
+                    "Não protege contra quem já está no seu computador: é só para discrição visual.",
+                    CORES["sup2"]).pack(side="right")
+
+        def atualizar_previa(*_a):
+            """Mostra como a janela vai aparecer na barra de tarefas."""
+            nome, chave = opcoes[escolha.get()]
+            previa_ico.configure(image=foto(chave, 32))
+            previa_txt.configure(text=_NOME_PRODUTO if chave is None else nome)
+        grade = ttk.Frame(fr)
+        grade.pack(fill="x")
+        for i, (nome, chave) in enumerate(opcoes):
+            ttk.Radiobutton(grade, text=nome, value=i, variable=escolha, image=foto(chave, 24), compound="left",
+                            command=atualizar_previa).grid(row=i // 3, column=i % 3, sticky="w",
+                                                           padx=(0, _px(14)), pady=_px(3))
+        atualizar_previa()
+        ttk.Separator(fr).pack(fill="x", pady=(_px(14), _px(10)))
+        botoes = ttk.Frame(fr)
+        botoes.pack(fill="x")
+        ttk.Button(botoes, text="Cancelar", command=d.destroy).pack(side="right", padx=(_px(8), 0))
+
+        def aplicar():
+            """Salva a escolha (só o número) e troca o título e o ícone na hora."""
+            numero = escolha.get()
+            try:
+                _salvar_aparencia_discreta(numero)
+            except (OSError, ValueError) as ex:
+                messagebox.showerror("Aparência discreta", f"Não foi possível salvar a escolha:\n{texto_erro(ex)}",
+                                     parent=d)
+                return
+            d.destroy()
+            self._aplicar_aparencia_discreta(numero)
+        ttk.Button(botoes, text="Aplicar", command=aplicar, style="Primario.TButton").pack(side="right")
+        d.bind("<Escape>", lambda e: d.destroy())
 
     def dialogo_aparencia(self):
         """Escolhe um dos sete temas prontos e salva a preferência global neste computador."""
@@ -16120,12 +16290,12 @@ class App:
                       foreground=C["ok"] if ativo else C["fraco"]).pack(side="right")
             if ativo:
                 continue
-            if acao:
+            if acao in ("fido", "reserva", "pc"):
                 ttk.Button(lin, text="Ativar agora…", style="Acao.TButton",
                            command=(lambda a=acao: (d.destroy(),
                                     self.gerenciar_computadores() if a == "pc" else self.gerenciar_fido()))
                            ).pack(anchor="w", pady=(8, 0))
-            elif "chave de acesso" in rot.lower():
+            elif acao == "chave":
                 ttk.Label(lin, style="S2.Fraco.TLabel", justify="left", wraplength=_px(420),
                           text="Dá para adicionar agora, sem recriar o cofre e sem perder nada. Uma chave nova "
                                "aparece uma única vez: guarde-a fora do pendrive.").pack(anchor="w", pady=(8, 0))

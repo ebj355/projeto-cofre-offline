@@ -30,7 +30,7 @@ Os títulos das seções no próprio `cofre_senhas.py` são os pontos de referê
 | Senhas e diagnósticos | Geração e avaliação de senhas, auditoria opcional, erros e diagnóstico cifrado (registros de 157 bytes, selados com a chave pública do cofre). | `gerar_senha()`, `gerar_frase()`, `avaliar_forca()`, `auditar_cofre()`, `diag_registrar()`, `DIAG_REG`, `DIAG_MAX` |
 | Modelo dos itens e importação | Campos do registro, validação, leitura e conferência de CSV/Excel. | `CAMPOS`, `CAMPOS_SECRETOS`, `ROTULOS`, `novo_item()`, `ler_planilha()`, `sanear_registros()`, `classificar_importacao()` |
 | Objeto do cofre | Estado aberto em memória, fatores de desbloqueio, tentativas, transações e persistência. | `class Cofre`, `Cofre.criar()`, `Cofre.abrir()`, `Cofre.salvar()`, `Cofre.transacao()`, `Cofre.fechar()` |
-| Aparência e componentes | Tema, controles, lista de marcas, ícones locais e sugestões offline do campo Serviço. | `aplicar_tema()`, `_Tela`, `BarraLateral`, `ListaContas`, `PainelForca`, `icones_marcas.py` (`MARCAS`, `ALIASES`, `AutocompletarMarcas`) |
+| Aparência e componentes | Tema, controles, lista de marcas, ícones locais e sugestões offline do campo Serviço. | `aplicar_tema()`, `_Tela`, `BarraLateral`, `ListaContas`, `PainelForca`, `icones_marcas.py` (`MARCAS`, `ALIASES`, `AutocompletarMarcas`), aparência discreta (`APARENCIAS_DISCRETAS`, `icone_discreto`, `fotos_discretas` em `icones_marcas.py`; `_carregar_aparencia_discreta`, `_titulo_da_janela`, `App._aplicar_aparencia_discreta`, `App.dialogo_aparencia_discreta` em `cofre_senhas.py`) |
 | Interface e ações | Telas, diálogos, eventos, ações sobre itens, bloqueio e coordenação com o cofre. | `class App`, `tela_criar()`, `tela_desbloqueio()`, `tela_principal()`, `dialogo_registro()`, `importar()` |
 | Inicialização do programa | Modo consulta, preparação das proteções e início do laço da interface. | `_so_com_escrita()`, `main()`, `root.mainloop()` |
 
@@ -157,4 +157,4 @@ Onde entra no `Cofre`: `__init__` (cria a sessão e a `ListaSelada`, apaga o tex
 | `_zerar_texto_do_clipboard()` | Zera o texto da área de transferência antes de esvaziá-la. |
 | `varrer_pilha_livre()` | Zera a pilha livre da thread (Windows x64). **Desligada de propósito:** o diagnóstico de 2026-12-02 mostrou que as cópias ficam no heap, não na pilha. |
 | `varrer_heap_windows()` | Zera blocos livres do heap padrão do processo (Windows) ao limpar a área de transferência e ao bloquear. |
-| `apagar_texto_utf16_na_memoria(texto)` | Procura o texto copiado em UTF-16 na memória gravável do processo e o zera (Windows; só via Read/WriteProcessMemory). |
+| `apagar_texto_utf16_na_memoria(texto)` | Procura o texto copiado em UTF-16 na memória gravável do processo e o zera (Windows; só via Read/WriteProcessMemory). Cada ocorrência é regravada só com o heap travado (`HeapLock`), depois de reler e conferir o texto, via `PyDLL` (sem soltar o GIL). |

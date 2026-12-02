@@ -180,15 +180,19 @@ def main():
         u32.GetWindowLongPtrW.argtypes = (wintypes.HWND, ctypes.c_int)
         u32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
         estilo = u32.GetWindowLongPtrW(hwnd, -20)
+        # 2026-12-01: no .exe a variável de teste COFRE_GUI_TESTS_BACKGROUND é IGNORADA de propósito (com ela, a janela do
+        # cofre iria para trás das outras e um programa falso na frente receberia a senha digitada). Por isso aqui a
+        # janela NÃO pode ter WS_EX_NOACTIVATE, mesmo com a variável ligada. (Antes este teste exigia o contrário.)
         if estilo & 0x08000000:
-            print("[OK] janela de teste está em segundo plano e não ativa")
-        else:
-            print("[FALHOU] a janela de teste não recebeu WS_EX_NOACTIVATE")
+            print("[FALHOU] o .exe obedeceu a variável de teste e ficou em segundo plano (WS_EX_NOACTIVATE)")
             falhas += 1
+        else:
+            print("[OK] o .exe ignora a variável de teste: a janela não ficou em segundo plano")
         foreground = u32.GetForegroundWindow()
         if foreground and pid_da_janela(foreground) in pids:
-            print("[FALHOU] o Cofre tomou o foco do aplicativo do usuário")
-            falhas += 1
+            # Desde 2026-12-01 o .exe ignora a variável de teste (regra de segurança), então ao abrir ele fica em primeiro
+            # plano como qualquer programa normal. Isso é o comportamento certo: só informa, não reprova.
+            print("[INFO] o Cofre ficou em primeiro plano ao abrir (esperado: o .exe ignora o modo de segundo plano de teste)")
         else:
             print("[OK] o aplicativo do usuário manteve o foco")
         if proc.poll() is not None:
