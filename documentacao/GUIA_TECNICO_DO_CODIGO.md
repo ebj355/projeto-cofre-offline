@@ -158,3 +158,10 @@ Onde entra no `Cofre`: `__init__` (cria a sessão e a `ListaSelada`, apaga o tex
 | `varrer_pilha_livre()` | Zera a pilha livre da thread (Windows x64). **Desligada de propósito:** o diagnóstico de 2026-12-02 mostrou que as cópias ficam no heap, não na pilha. |
 | `varrer_heap_windows()` | Zera blocos livres do heap padrão do processo (Windows) ao limpar a área de transferência e ao bloquear. |
 | `apagar_texto_utf16_na_memoria(texto)` | Procura o texto copiado em UTF-16 na memória gravável do processo e o zera (Windows; só via Read/WriteProcessMemory). Cada ocorrência é regravada só com o heap travado (`HeapLock`), depois de reler e conferir o texto, via `PyDLL` (sem soltar o GIL). |
+| `ErroEstruturaInterna` | `ValueError` com texto da causa (quantidade/conteúdo de itens ou formato) quando os dados decifram mas a estrutura interna não confere; `Cofre.abrir` o transforma em `ArquivoCorrompido` com a causa. |
+| `_datas_das_copias(caminho)` | Texto com data e hora de cada cópia automática (`.bak1`…`.bak5`) para a tela de arquivo danificado. |
+| `_oferecer_restauracao(motivo)` | Tela de arquivo danificado: O QUE ACONTECEU / O QUE FOI PRESERVADO / CÓPIAS AUTOMÁTICAS; oferece restaurar a mais recente. |
+| `APARENCIAS_DISCRETAS` (`icones_marcas.py`) | 15 aparências (12 de aplicativo + Documento de Texto, Tabela de Cálculo, Apresentação de Slides); a posição na lista é o número salvo. Ícones quase chapados (`icone_discreto`). |
+| `ico_discreto(chave)` / `nome_arquivo_discreto(chave)` (`icones_marcas.py`) | Disfarce do ARQUIVO: bytes de um `.ico` (7 tamanhos em PNG) e nome do `.exe` sem acento e sem a palavra cofre. Usados pelo instalador (tabela `$DISFARCES`, que o teste `1_teste_instalador_tabela_de_disfarces.py` mantém igual à daqui). |
+| `_MASCARAS_FORMAS` / `_Tela.pintar(..., chave=)` (`cofre_senhas.py`) | Cache da cobertura por pixel de cada forma (ret, contorno, circ, anel): calculada uma vez, reaproveitada em outras cores/estados. Limite de 400 formas. |
+| `BarraLateral._desenhar` | Ganchos de clique/passada do mouse são `lambda ev=None, ...`: o Tk pode chamá-los sem o evento (erro visto no GitHub em 2026-12-02). |

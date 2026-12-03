@@ -194,3 +194,5 @@ Observação do Linux: `3_teste_pentest_vazamento_memoria.py` (conta cópias de 
 - Pode falhar no Windows por limite conhecido: `3_teste_pentest_isca_interface.py` (1 cópia UTF-16; ver MODELO_DE_AMEACAS, adendo 32) e o tempo do "Novo item" (822–856 ms, limite 850).
 
 - 2026-12-02: teste novo `1_teste_apagar_utf16_travado.py` (pasta 1, roda sem janela). O smoke visual do .exe (pasta 7) passou a exigir que o .exe ignore a variável de teste de segundo plano.
+
+**Isolamento das preferências (2026-12-02):** o executor `rodar_todos.py` roda cada teste de tela (`gui/`) com `LOCALAPPDATA` e `XDG_CONFIG_HOME` numa pasta temporária. Assim a "aparência discreta" e o tema escolhidos no cofre real não alteram os testes (antes, as janelas viravam "Bloco de Notas" e os testes que procuram "Novo item" falhavam). Os testes extras da pasta 8 ainda usam a preferência real: volte a aparência para "Normal" antes de rodá-los.

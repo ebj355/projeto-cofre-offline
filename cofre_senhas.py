@@ -461,6 +461,10 @@ class ArquivoInvalido(Exception):
     pass
 
 
+class ErroEstruturaInterna(ValueError):
+    """Os dados decifraram, mas a estrutura interna não confere. O texto diz QUAL conferência falhou (sem dados)."""
+
+
 class ArquivoCorrompido(ArquivoInvalido):
     """O arquivo do cofre está danificado (setor ruim, cópia incompleta, byte alterado).
     NUNCA apaga nada: orienta a restaurar a cópia de segurança."""
@@ -2324,6 +2328,19 @@ def _copias(caminho):
     return [f"{caminho}.bak{i}" for i in range(1, GERACOES_COPIA + 1)]
 
 
+def _datas_das_copias(caminho):
+    """Texto com a data e hora de cada cópia automática que existe (da mais nova para a mais antiga)."""
+    import datetime
+    linhas = []
+    for i, c in enumerate(_copias(caminho), 1):
+        try:
+            m = datetime.datetime.fromtimestamp(os.path.getmtime(c)).strftime("%d/%m/%Y %H:%M")
+        except OSError:
+            continue
+        linhas.append(f"  cópia {i}: {m}")
+    return "\n".join(linhas) if linhas else "  nenhuma"
+
+
 def _todas_as_copias(caminho):
     """Tudo que guarda uma versão antiga do cofre ao lado dele (inclusive o arquivo danificado)."""
     return (_copias(caminho) + [caminho + ".danificado", caminho + ".pre-v5", caminho + ".tmp"]
@@ -2711,15 +2728,18 @@ def _decifrar_dados(chave, h, bruto):
             _sanear_itens(conteudo)
         return conteudo, {}
     if not isinstance(conteudo, dict) or not isinstance(conteudo.get("itens"), list):
-        raise ValueError
+        raise ErroEstruturaInterna("A lista de itens do cofre está fora do formato esperado.")
     meta = conteudo.get("meta") if isinstance(conteudo.get("meta"), dict) else {}
     if not all(isinstance(r, dict) for r in conteudo["itens"]):
-        raise ValueError                                  # itens fora do esquema: arquivo danificado
+        raise ErroEstruturaInterna("Há itens fora do formato esperado dentro do cofre.")   # arquivo danificado
     if "n" in conteudo or "h" in conteudo:               # manifesto interno: contagem e hash dos registros
         if conteudo.get("n") != len(conteudo["itens"]) or not isinstance(conteudo.get("h"), str):
-            raise ValueError
+            raise ErroEstruturaInterna(
+                f"A quantidade de itens não bate: o cofre registra {conteudo.get('n')} e foram lidos "
+                f"{len(conteudo['itens'])}. Pode ter faltado ou sobrado item.")
         if not secrets.compare_digest(_hash_registros(conteudo["itens"]), conteudo["h"]):
-            raise ValueError
+            raise ErroEstruturaInterna("O conteúdo de algum item mudou depois de salvo (a conferência interna "
+                                       "dos itens não bate).")
     _sanear_itens(conteudo["itens"])                     # depois da conferência de integridade (o hash é do original)
     return conteudo["itens"], meta
 
@@ -4735,13 +4755,21 @@ class Cofre:
 
         try:
             registros, meta = _decifrar_dados(_chave_dados(dek, _fator_total(fator, fator_g)), h, bruto)
-        except (InvalidTag, ValueError):
+        except (InvalidTag, ValueError) as ex:
             # Senha/chave CORRETAS, mas os dados não conferem: arquivo danificado ou alterado.
             # Quem chegou aqui tem a senha certa, então apagar só prejudicaria o dono: preserva o
             # arquivo, devolve a tentativa e orienta a restaurar a cópia de segurança.
             if not consulta:
                 _devolver_tentativa(caminho, h)
-            raise ArquivoCorrompido("O conteúdo do cofre não confere (arquivo danificado ou alterado).") from None
+            if isinstance(ex, ErroEstruturaInterna):
+                detalhe = str(ex)
+            elif isinstance(ex, InvalidTag):
+                detalhe = ("O arquivo não passou na verificação de autenticidade: algum byte dele mudou depois de "
+                           "salvo (setor ruim do pendrive, cópia incompleta ou alteração por outro programa).")
+            else:
+                detalhe = "O conteúdo decifrado não pôde ser lido (texto interno ilegível)."
+            raise ArquivoCorrompido("A senha está certa, mas o arquivo do cofre está danificado ou foi alterado. "
+                                    + detalhe) from None
 
         c = cls(caminho, dek, h["max_t"], registros, h["t"], h["m"], h["p"], h["modo"])
         c._seq = _seq_de(meta)
@@ -6793,7 +6821,7 @@ def _gravar_preferencias(**novos):
 
 
 # ---------- Aparência discreta (opcional): só o título e o ícone da janela mudam ----------
-# 0 = Normal (padrão). 1..12 = posição em APARENCIAS_DISCRETAS (icones_marcas.py). O programa, o arquivo .exe e o
+# 0 = Normal (padrão). 1..15 = posição em APARENCIAS_DISCRETAS (icones_marcas.py). O programa, o arquivo .exe e o
 # processo continuam se chamando CofreSenhas; nada de extensão falsa, associação de arquivos ou editor falso. A tela de
 # desbloqueio continua dizendo que ali se digita a senha do cofre. Adulterar a preferência só muda a aparência.
 APARENCIA_ATUAL = 0
@@ -6931,6 +6959,9 @@ def _sd_seg(px, py, ax, ay, bx, by):
     return math.hypot(px - ax - t * dx, py - ay - t * dy)
 
 
+_MASCARAS_FORMAS = {}      # forma+tamanho -> cobertura por pixel (só desenho de ícones/botões; nenhum dado do cofre)
+
+
 class _Tela:
     """Imagem RGBA pequena, com composição 'por cima' (alfa pré-multiplicado)."""
 
@@ -6940,44 +6971,58 @@ class _Tela:
         self.w, self.h = max(1, int(round(w * self.s))), max(1, int(round(h * self.s)))
         self.px = [0.0] * (self.w * self.h * 4)
 
-    def pintar(self, dist, cor, alfa=1.0, bruto=False):
-        """Pinta os pixels cuja distância assinada é negativa, com borda suave (antisserrilhado)."""
+    def pintar(self, dist, cor, alfa=1.0, bruto=False, chave=None):
+        """Pinta os pixels cuja distância assinada é negativa, com borda suave (antisserrilhado).
+        chave (opcional): identifica a FORMA (ex.: ('ret', x0, y0, x1, y1, r)). A cobertura de cada pixel (a parte
+        cara, em Python puro) é calculada uma vez por forma e tamanho e reaproveitada nas outras cores/estados
+        (normal, passar o mouse, apertado). Resultado idêntico ao cálculo direto; só a abertura fica mais rápida."""
         r, g, b = _hex(cor)
         self._png = None                     # o desenho mudou: o PNG guardado (se houver) não vale mais
         px = self.px
         s = self.s
-        for y in range(self.h):
-            for x in range(self.w):
-                cob = 0.5 - (dist((x + 0.5) / s, (y + 0.5) / s) if bruto else dist((x + 0.5) / s, (y + 0.5) / s) * s)
-                if cob <= 0:
-                    continue
-                a = (1.0 if cob >= 1 else cob) * alfa
-                i = (y * self.w + x) * 4
-                k = 1 - a
-                px[i] = r * a + px[i] * k
-                px[i + 1] = g * a + px[i + 1] * k
-                px[i + 2] = b * a + px[i + 2] * k
-                px[i + 3] = a + px[i + 3] * k
+        w = self.w
+        mascara = None
+        if chave is not None:
+            chave = (chave, w, self.h, s, bruto)
+            mascara = _MASCARAS_FORMAS.get(chave)
+        if mascara is None:
+            mascara = []
+            for y in range(self.h):
+                for x in range(w):
+                    cob = 0.5 - (dist((x + 0.5) / s, (y + 0.5) / s) if bruto else dist((x + 0.5) / s, (y + 0.5) / s) * s)
+                    if cob <= 0:
+                        continue
+                    mascara.append(((y * w + x) * 4, 1.0 if cob >= 1 else cob))
+            if chave is not None and len(_MASCARAS_FORMAS) < 400:      # limite: a memória não cresce sem fim
+                _MASCARAS_FORMAS[chave] = mascara
+        for i, cob in mascara:
+            a = cob * alfa
+            k = 1 - a
+            px[i] = r * a + px[i] * k
+            px[i + 1] = g * a + px[i + 1] * k
+            px[i + 2] = b * a + px[i + 2] * k
+            px[i + 3] = a + px[i + 3] * k
         return self
 
     # formas
     def ret(self, x0, y0, x1, y1, r, cor, alfa=1.0):
         """Retângulo arredondado preenchido."""
-        return self.pintar(lambda x, y: _sd_rrect(x, y, x0, y0, x1, y1, r), cor, alfa)
+        return self.pintar(lambda x, y: _sd_rrect(x, y, x0, y0, x1, y1, r), cor, alfa, chave=("ret", x0, y0, x1, y1, r))
 
     def contorno(self, x0, y0, x1, y1, r, cor, larg=1.0, alfa=1.0):
         """Contorno de retângulo arredondado."""
         m = larg / 2
         return self.pintar(lambda x, y: abs(_sd_rrect(x, y, x0 + m, y0 + m, x1 - m, y1 - m, max(r - m, 0))) - m,
-                           cor, alfa)
+                           cor, alfa, chave=("contorno", x0, y0, x1, y1, r, larg))
 
     def circ(self, cx, cy, r, cor, alfa=1.0):
         """Círculo preenchido."""
-        return self.pintar(lambda x, y: _sd_circ(x, y, cx, cy, r), cor, alfa)
+        return self.pintar(lambda x, y: _sd_circ(x, y, cx, cy, r), cor, alfa, chave=("circ", cx, cy, r))
 
     def anel(self, cx, cy, r, cor, larg=1.0, alfa=1.0):
         """Anel (contorno de círculo)."""
-        return self.pintar(lambda x, y: abs(_sd_circ(x, y, cx, cy, r - larg / 2)) - larg / 2, cor, alfa)
+        return self.pintar(lambda x, y: abs(_sd_circ(x, y, cx, cy, r - larg / 2)) - larg / 2, cor, alfa,
+                           chave=("anel", cx, cy, r, larg))
 
     def linha(self, pontos, cor, larg=1.5, alfa=1.0):
         """Linha formada por vários segmentos."""
@@ -8621,14 +8666,16 @@ class BarraLateral(tk.Frame if tk else object):
                     "compat": f"  {e['texto']}  ({e.get('n', '')})"}
             self._itens[e["iid"]] = item
             for w in item["partes"]:
+                # 'ev=None': o Tk às vezes chama o gancho sem o evento (janela destruída no meio do clique/hover);
+                # sem o padrão isso virava "TypeError: missing 1 required positional argument: 'ev'" (visto no GitHub)
                 if e.get("acao"):
-                    w.bind("<Button-1>", lambda ev, f=e["acao"]: f())
+                    w.bind("<Button-1>", lambda ev=None, f=e["acao"]: f())
                 else:
-                    w.bind("<Button-1>", lambda ev, i=e["iid"]: self._selecionar(i))
+                    w.bind("<Button-1>", lambda ev=None, i=e["iid"]: self._selecionar(i))
                 if e.get("menu"):
-                    w.bind("<Button-3>", lambda ev, f=e["menu"]: f(ev))
-                w.bind("<Enter>", lambda ev, i=e["iid"]: self._pintar(i, hover=True))
-                w.bind("<Leave>", lambda ev, i=e["iid"]: self._pintar(i))
+                    w.bind("<Button-3>", lambda ev=None, f=e["menu"]: f(ev) if ev is not None else None)
+                w.bind("<Enter>", lambda ev=None, i=e["iid"]: self._pintar(i, hover=True))
+                w.bind("<Leave>", lambda ev=None, i=e["iid"]: self._pintar(i))
         self._atualizar_paginacao()
         self._reservar_altura()
         for iid in self._itens:
@@ -11374,6 +11421,7 @@ class App:
     def _oferecer_restauracao(self, motivo):
         """Oferece restaurar uma cópia de segurança quando o arquivo está danificado."""
         existe = any(os.path.exists(b) for b in _copias(self.caminho))
+        quando = _datas_das_copias(self.caminho)
         if self.em_uso:                      # outra janela é a dona do arquivo: esta não troca nada nele
             messagebox.showerror("Arquivo do cofre danificado",
                                  f"{motivo}\n\nEste cofre está aberto em outra janela, então esta (só leitura) não "
@@ -11381,8 +11429,10 @@ class App:
             return
         if existe and messagebox.askyesno(
                 "Arquivo do cofre danificado",
-                f"{motivo}\n\nNada foi apagado e nenhuma tentativa foi gasta.\n\n"
-                "Existe uma cópia de segurança automática. Restaurar a cópia mais recente agora?\n"
+                f"O QUE ACONTECEU\n{motivo}\n\n"
+                "O QUE FOI PRESERVADO\nNada foi apagado e nenhuma tentativa foi gasta.\n\n"
+                f"CÓPIAS AUTOMÁTICAS\n{quando}\n\n"
+                "Restaurar a cópia mais recente agora?\n"
                 "(O arquivo danificado fica guardado ao lado, como .danificado.)"):
             usada = restaurar_copia(self.caminho)
             if usada:
@@ -11394,8 +11444,9 @@ class App:
                                      "As cópias de segurança também estão ilegíveis. Use o seu backup externo.")
         elif not existe:
             messagebox.showerror("Arquivo do cofre danificado",
-                                 f"{motivo}\n\nNada foi apagado e nenhuma tentativa foi gasta.\n"
-                                 "Não há cópia automática ao lado: restaure o seu backup do cofre.")
+                                 f"O QUE ACONTECEU\n{motivo}\n\n"
+                                 "O QUE FOI PRESERVADO\nNada foi apagado e nenhuma tentativa foi gasta.\n\n"
+                                 "O QUE FAZER\nNão há cópia automática ao lado: restaure o seu backup externo do cofre.")
 
     # ---------- itens protegidos ----------
     def _protecao_global(self):
@@ -14189,7 +14240,7 @@ class App:
         return t
 
     def _aplicar_aparencia_discreta(self, numero):
-        """Título e ícone da janela (e da barra de tarefas) conforme a aparência: 0 = Normal, 1..12 = discreta.
+        """Título e ícone da janela (e da barra de tarefas) conforme a aparência: 0 = Normal, 1..15 = discreta.
         iconphoto(True, ...) vale também para as janelas filhas (diálogos)."""
         global APARENCIA_ATUAL
         APARENCIA_ATUAL = numero if 0 <= numero <= len(APARENCIAS_DISCRETAS) else 0
@@ -14210,7 +14261,7 @@ class App:
                     pass
 
     def dialogo_aparencia_discreta(self):
-        """Escolhe como a janela aparece na barra de tarefas: Normal ou uma das 12 aparências discretas.
+        """Escolhe como a janela aparece na barra de tarefas: Normal ou uma das 15 aparências discretas.
         Só muda o título e o ícone; dentro do programa tudo continua igual (e a tela de senha diz que é o cofre)."""
         d = self._nova_janela("Aparência discreta")
         self._modal(d)

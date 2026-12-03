@@ -1,0 +1,41 @@
+"""Instalador x programa: a tabela de disfarces do instalador (PowerShell) tem de ser IGUAL à do programa.
+
+O instalador não roda Python antes da escolha, então guarda uma cópia da lista (chave, título, nome do .exe). Este teste
+lê o instalador como texto e confere, para cada uma das 15 aparências: mesma chave, mesmo título e o mesmo nome de
+arquivo que `nome_arquivo_discreto`. Também confere que o nome fixo CofreSenhas.exe foi trocado, nos pontos que mexem
+com arquivos, pela lista de nomes possíveis. Procura `instalar_cofre.NOVO.ps1` e, se não existir, `instalar_cofre.ps1`.
+Roda em qualquer sistema (só lê texto)."""
+import os
+import re
+import sys
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.abspath(os.path.join(AQUI, "..", ".."))
+sys.path.insert(0, RAIZ)
+import icones_marcas as im  # noqa: E402
+
+falhas = []
+
+
+def ok(cond, nome):
+    print(("  [OK]   " if cond else "  [FALHOU] ") + nome)
+    if not cond:
+        falhas.append(nome)
+
+
+alvo = next((os.path.join(RAIZ, n) for n in ("instalar_cofre.NOVO.ps1", "instalar_cofre.ps1")
+             if os.path.exists(os.path.join(RAIZ, n))), None)
+ok(alvo is not None, "achou o instalador")
+txt = open(alvo, encoding="utf-8-sig").read()
+bloco = re.search(r"\$DISFARCES\s*=\s*@\((.*?)\n\)", txt, re.S)
+ok(bloco is not None, "instalador tem a tabela $DISFARCES")
+linhas = re.findall(r"@\('([^']+)',\s*'([^']+)',\s*'([^']+)'\)", bloco.group(1)) if bloco else []
+esperado = [(k, n, im.nome_arquivo_discreto(k)) for k, n, _c in im.APARENCIAS_DISCRETAS]
+ok(len(linhas) == len(esperado), f"{len(linhas)} disfarces no instalador (esperado {len(esperado)})")
+ok(linhas == esperado, "tabela do instalador igual à do programa (chave, título, nome do .exe, na mesma ordem)")
+ok("$NOMES_EXE_POSSIVEIS" in txt, "instalador define $NOMES_EXE_POSSIVEIS")
+ok(re.search(r"\$nomeFinal\s*=\s*\$nomeExe", txt) is not None, "nome final do programa vem do disfarce escolhido")
+ok("($n -ne 'CofreSenhas.exe')" not in txt, "lista de arquivos de apoio não esconde só o nome fixo")
+ok("ico_discreto" in txt, "instalador gera o ícone do disfarce (ico_discreto)")
+print("\nPASSOU" if not falhas else f"\nFALHOU {len(falhas)}")
+sys.exit(1 if falhas else 0)

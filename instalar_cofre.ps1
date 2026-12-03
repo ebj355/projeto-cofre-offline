@@ -92,6 +92,28 @@ function Add-LogDetalhado([string]$arq, [string[]]$linhas) {
     } catch {}
 }
 
+# Disfarce do ARQUIVO do programa (2026-12-03): nome e ícone do .exe escolhidos na instalação. Mesma lista de
+# icones_marcas.py (APARENCIAS_DISCRETAS + nome_arquivo_discreto); o teste 1_teste_instalador_tabela_de_disfarces.py
+# confere que as duas são iguais. Cada linha: chave, título (metadados do .exe), nome do arquivo.
+$DISFARCES = @(
+    @('calculadora', 'Calculadora', 'Calculadora.exe'),
+    @('notas', 'Bloco de Notas', 'Bloco de Notas.exe'),
+    @('pdf', 'Leitor de PDF', 'Leitor de PDF.exe'),
+    @('planilha', 'Planilha de Contas', 'Planilha de Contas.exe'),
+    @('agenda', 'Agenda', 'Agenda.exe'),
+    @('cronometro', 'Cronômetro', 'Cronometro.exe'),
+    @('fotos', 'Visualizador de Fotos', 'Visualizador de Fotos.exe'),
+    @('musica', 'Player de Música', 'Player de Musica.exe'),
+    @('conversor', 'Conversor de Unidades', 'Conversor de Unidades.exe'),
+    @('tarefas', 'Lista de Tarefas', 'Lista de Tarefas.exe'),
+    @('ebooks', 'Leitor de E-books', 'Leitor de Ebooks.exe'),
+    @('gravador', 'Gravador de Voz', 'Gravador de Voz.exe'),
+    @('documento', 'Documento de Texto', 'Documento de Texto.exe'),
+    @('tabela', 'Tabela de Cálculo', 'Tabela de Calculo.exe'),
+    @('slides', 'Apresentação de Slides', 'Apresentacao de Slides.exe')
+)
+$NOMES_EXE_POSSIVEIS = @('CofreSenhas.exe') + @($DISFARCES | ForEach-Object { $_[2] })
+
 # Arquivos do cofre que ficam escondidos e protegidos na pasta (Oculto + Sistema + Somente leitura). Só o
 # CofreSenhas.exe (e qualquer .bat, por segurança) continua visível -- é a ÚNICA coisa que deve aparecer na pasta:
 # não existe mais nenhum .bat nem .sha256 "ao lado" do programa (versões antigas tinham Abrir_Cofre.bat +
@@ -102,7 +124,7 @@ function Nomes-De-Apoio([string]$pasta) {
     try {
         Get-ChildItem -LiteralPath $pasta -Force -ErrorAction Stop | Where-Object {
             $n = $_.Name
-            ($n -ne 'CofreSenhas.exe') -and ($n -notlike '*.bat') -and
+            ($n -notin $NOMES_EXE_POSSIVEIS) -and ($n -notlike '*.bat') -and
             ($n -like 'cofre.dat*' -or $n -like 'CofreSenhas*' -or $n -in @('avisos_vistos.json', 'instalacao_detalhada.log', 'logs', 'exigir_ntfs.txt', '.tmp_cofre'))
         }
     } catch { @() }
@@ -139,7 +161,7 @@ function Get-InstalacaoLegada([string]$destino) {
     $itemPasta = Get-Item -LiteralPath $pasta -Force -ErrorAction Stop
     $itens = @(Get-ChildItem -LiteralPath $pasta -Force -File -ErrorAction Stop)
     $nomesPrograma = @('CofreSenhas.exe', 'CofreSenhas-arm64.exe', 'Abrir_Cofre.bat',
-                       'CofreSenhas.sha256', 'CofreSenhas-arm64.sha256', 'cofre_senhas.py', 'icones_marcas.py')
+                       'CofreSenhas.sha256', 'CofreSenhas-arm64.sha256', 'cofre_senhas.py', 'icones_marcas.py') + @($NOMES_EXE_POSSIVEIS)
     $programas = @($itens | Where-Object { $_.Name -in $nomesPrograma } | ForEach-Object { $_.Name })
     $cofres = @($itens | Where-Object { $_.Name -like 'cofre.dat*' } | ForEach-Object { $_.Name })
     $chaves = @($itens | Where-Object { $_.Extension -ieq '.key' } | ForEach-Object { $_.Name })
@@ -159,7 +181,7 @@ function Get-OpcaoInstalacaoLegada([string]$resposta) {
 }
 function Remove-ProgramaLegado([string]$pasta) {
     $nomes = @('CofreSenhas.exe', 'CofreSenhas-arm64.exe', 'Abrir_Cofre.bat',
-               'CofreSenhas.sha256', 'CofreSenhas-arm64.sha256', 'cofre_senhas.py', 'icones_marcas.py')
+               'CofreSenhas.sha256', 'CofreSenhas-arm64.sha256', 'cofre_senhas.py', 'icones_marcas.py') + @($NOMES_EXE_POSSIVEIS)
     $removidos = @()
     $falhas = @()
     foreach ($nome in $nomes) {
@@ -285,6 +307,9 @@ function Instalar-Cofre([string]$LetraPedida = '') {
               else { '' }
     if ($LetraPedida) { $padrao = "$LetraPedida".Trim().TrimEnd(':', '\').ToUpper() }   # a letra do .bat é só a SUGESTÃO
     # Sempre pergunta onde instalar: pendrive (recomendado) ou uma pasta no computador.
+    $voltarMenu = $false
+    do {   # 'V' (voltar) nas perguntas de baixo retorna a esta escolha (2026-12-03)
+    $voltarMenu = $false
     $modoPc = $false; $pastaPc = $null
     $onde = ''
     if ($testeSandbox) {
@@ -338,8 +363,9 @@ function Instalar-Cofre([string]$LetraPedida = '') {
                 $usouPadrao = $true
                 Info "[MODO TESTE] usando a pasta padrão sozinho: $resp"
             } else {
-                $resp = "$(Read-Host "   Instalar o cofre em $padraoPasta ? [ENTER = sim / digite outra pasta / N = cancelar]")".Trim().Trim('"')
+                $resp = "$(Read-Host "   Instalar o cofre em $padraoPasta ? [ENTER = sim / digite outra pasta / V = voltar / N = cancelar]")".Trim().Trim('"')
                 if ($resp -match '^[nN]$') { Erro "Cancelado pelo usuário."; return }
+                if ($resp -match '^[vV]$') { Info "Voltando à escolha de onde instalar."; $voltarMenu = $true; break }
                 $usouPadrao = (-not $resp)
                 if ($usouPadrao) { $resp = $padraoPasta }
             }
@@ -371,13 +397,15 @@ function Instalar-Cofre([string]$LetraPedida = '') {
             $pastaPc = $resp
             $letra = $raizResp.Substring(0, 1).ToUpper()
         }
+        if ($voltarMenu) { continue }
         if (-not $letra) { Erro "Nenhuma pasta válida escolhida."; return }
     }
     for ($i = 0; $i -lt 5 -and -not $letra; $i++) {
         if ($i -eq 0 -and $LetraPedida -and -not $padrao) { $resp = $LetraPedida; Info "pendrive informado: $resp" }
         else {
-            $resp = Read-Host "Letra do pendrive onde o cofre vai ficar$(if ($padrao) { " [ENTER = $padrao]" })"
+            $resp = Read-Host "Letra do pendrive onde o cofre vai ficar (V = voltar)$(if ($padrao) { " [ENTER = $padrao]" })"
             if (-not $resp) { $resp = $padrao }
+            if ("$resp".Trim() -match '^[vV2]$') { Info "Voltando à escolha de onde instalar."; $voltarMenu = $true; break }
         }
         $resp = "$resp".Trim().TrimEnd(':', '\').ToUpper()
         if ($resp -notmatch '^[A-Z]$') { Info "Digite só a letra, por exemplo: H"; continue }
@@ -392,7 +420,34 @@ function Instalar-Cofre([string]$LetraPedida = '') {
         }
         $letra = $resp
     }
+    if ($voltarMenu) { continue }
     if (-not $letra) { Erro "Nenhum pendrive válido escolhido."; return }
+    } while ($voltarMenu)
+    # ---- Aparência do arquivo (disfarce): nome e ícone do programa já saem camuflados (2026-12-03) ----
+    $nomeExe = 'CofreSenhas.exe'; $disfarceChave = ''; $disfarceTitulo = ''
+    if (-not $testeSandbox) {
+        Write-Host ""
+        Sep
+        Write-Host "   Como o arquivo do programa deve aparecer na pasta?" -ForegroundColor White
+        Write-Host "   (só o nome e o ícone do arquivo; o cofre por dentro é sempre o mesmo)"
+        Write-Host ""
+        Write-Host "      0 = Normal  (CofreSenhas.exe)" -ForegroundColor Cyan
+        for ($k = 0; $k -lt $DISFARCES.Count; $k++) {
+            Write-Host ("     {0,2} = {1}" -f ($k + 1), $DISFARCES[$k][2]) -ForegroundColor Cyan
+        }
+        Sep
+        for ($q = 0; $q -lt 5; $q++) {
+            $rd = "$(Read-Host '   Digite o número  [ENTER = 0, normal]')".Trim()
+            if (-not $rd -or $rd -eq '0') { break }
+            if ($rd -match '^\d{1,2}$' -and [int]$rd -ge 1 -and [int]$rd -le $DISFARCES.Count) {
+                $d = $DISFARCES[[int]$rd - 1]
+                $disfarceChave = $d[0]; $disfarceTitulo = $d[1]; $nomeExe = $d[2]
+                break
+            }
+            Info "Digite um número da lista, ou só ENTER para o normal."
+        }
+    }
+    if ($disfarceChave) { Ok "arquivo do programa: $nomeExe (disfarce)" } else { Info "arquivo do programa: $nomeExe" }
     $dskEsc = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$($letra):'" -ErrorAction SilentlyContinue | Select-Object -First 1
     $fsEsc = if ($dskEsc) { "$($dskEsc.FileSystem)" } else { '' }
     $avisoFs = Get-AvisoSistemaArquivos $fsEsc
@@ -472,11 +527,11 @@ function Instalar-Cofre([string]$LetraPedida = '') {
             }
         }
     }
-    $exeExistente = Join-Path $destino 'CofreSenhas.exe'
-    if (-not $confirmouVersaoAnterior -and (Test-Path -LiteralPath $exeExistente -PathType Leaf)) {
+    $exeExistente = @($NOMES_EXE_POSSIVEIS | ForEach-Object { Join-Path $destino $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }) | Select-Object -First 1
+    if (-not $confirmouVersaoAnterior -and $exeExistente) {
         Write-Host ""
         Write-Host "   Já existe uma versão do programa em $destino." -ForegroundColor Yellow
-        Write-Host "   A atualização substituirá somente o CofreSenhas.exe; o cofre e as cópias serão mantidos."
+        Write-Host "   A atualização substituirá somente o programa ($(Split-Path -Leaf $exeExistente)); o cofre e as cópias serão mantidos."
         if (-not $testeSandbox -and (Read-Host "   Continuar e atualizar? [ENTER = sim, N = cancelar]").Trim() -match '^[nN]$') {
             Info "Atualização cancelada; nenhum arquivo existente foi alterado."
             return
@@ -688,7 +743,7 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
             Write-Host ""
             Write-Host "   ATENÇÃO: há um cofre (.dat) ou chave (.key) em $mesa (disco do Windows)." -ForegroundColor Yellow
             Write-Host "   Ele NÃO foi apagado. Mova-o para o pendrive ($destino) e apague da Área de Trabalho." -ForegroundColor Yellow
-        } elseif (-not ($itens | Where-Object { $_.Name -ne 'CofreSenhas.exe' })) {
+        } elseif (-not ($itens | Where-Object { $_.Name -notin $NOMES_EXE_POSSIVEIS })) {
             Remove-Item $mesa -Recurse -Force -ErrorAction SilentlyContinue
             if (-not (Test-Path $mesa)) { Ok "cópia antiga do programa removida da Área de Trabalho" }
         }
@@ -789,7 +844,7 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
     }
     Ok "usando $($fonte.FullName) (versão $(Versao-Do-Cofre $fonte), modificado em $($fonte.LastWriteTime.ToString('dd/MM/yyyy HH:mm')))"
     $exe = Join-Path $obra 'CofreSenhas.exe'
-    $final = Join-Path $destino 'CofreSenhas.exe'
+    $final = Join-Path $destino $nomeExe
     Marca '1/5 Conferência dos arquivos-fonte'
 
     # ------------------------------------------------------------------
@@ -908,7 +963,7 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
     # O nome do programa é SEMPRE CofreSenhas.exe (sem sufixo de arquitetura nem arquivo nenhum ao lado dele):
     # reinstalar numa outra arquitetura substitui o programa anterior. Não há mais nada "de fora" que precise
     # escolher entre dois arquivos -- o único arquivo fora do cofre.dat nesta pasta é o próprio programa.
-    $nomeFinal = 'CofreSenhas.exe'
+    $nomeFinal = $nomeExe
     $final = Join-Path $destino $nomeFinal
     Info "Arquitetura: programa para $arq (computador: $osArq) -> $nomeFinal"
     if ($hostArm) { Info "Windows ARM64: o programa x64 será executado por emulação; build nativo ARM64 não é suportado." }
@@ -1069,6 +1124,13 @@ print(a)
     # Ícone do programa (gerado aqui, sem baixar nada) + dados do arquivo (nome, versão): o .exe não sai com o ícone do Python
     $ico = Join-Path $base 'cofre.ico'
     [IO.File]::WriteAllBytes($ico, [Convert]::FromBase64String('AAABAAEAQEAAAAEAIAB7AwAAFgAAAIlQTkcNChoKAAAADUlIRFIAAABAAAAAQAgGAAAAqmlx3gAAA0JJREFUeNrtm71uFDEQx08RiQCFgBBKg4QihESRgpYEUI6vfHQgUVGRlDQUlFBQI1okGlpKGl6AJ0geIAV1nmLR7ySjYfB6x3vsrb3ek0Z32vPaM3/PjP/+mkwMn6XlCxvLq+vPzl+79SEHQVd0nsz7Wbl8/dWlje2TK7f3qxwF3bEh2vBzF69O127u/MrVcC3Ygk3mXh+K4VoavWHIxjeCgIsM3Xgn3nAYUsxbcsJcrr978KT68m6nOv56rzr7vtWroAO6oFPrULAOdVvTp9WPTw96N7pO0A0drUPkH5JjNf7023ayxjtBRysIM7IEa2pjPK735uihubEuhLbRQYeiFQRsn0AdmwpqtyfmbtzZSyapoQs66XBoeg/bGwEguWjjU83uGoSmxGgCQFaKq+mef/H8cS+JkTZpW3uCDIemzjIBICsk3kKI9yHaSHSUHTY3ALIxmVhA3z3/+fn+P73RpdAWbbr2ZdvoKHX+rwD4EiOK9JEQadOBoBPeQgDwoW9hkB/fTmcKy2GV3zzjvxhGJ72wNwAsih6+fBRFmynLO5a6kwaAeJSxGiu820RokgUA96yjzhhG9n7/ejoTftcBRR2hMOsUAJRrA4CMTWkI9W3e3f0rNKSr8x9lfMDVgdApAFoJCwC+eQMJThouAUb0c8pqclXH75MDQLtyiI1BWjS5ChEt6k4aANzZNyHhtzWry3p8EzFdT1IAyKEOl3Vu7wyyTFEdk3OGUocMKU1vk0mCetaoY1sbD5NzSVAzSV1W6yHJUjLDICxOlvUlPenimgmGQoS6ZN20lRwAMlZ9yUr2vG+Y41loTiGTq+T+yQAgjQplfp0oQwmubkSgreQA0PGPMXzrYS4GAN6Vdfl0yQ6AmBDICgBrCLRJglmEgDUJ+oZNyxpA8kkwZhiMBSCLYTCWCIUAyJIIxVLhOgCSosKxAMRMhkIekMxkqM2CiHU6bMkB2U2HYxZEQgBkvSBiXRJz6/pyX2EQS2KDWhSdB4BBLIu3XRUeN0YWtDWWHQBdSO8ALHJbPKnN0SK3x4s8IFH8EZniD0kVf0xu8Acliz8qW/xh6eKPy48XJsYrM+OlqfHa3Hhxcrw6O16eLvb6/G+BUVXP7f2fhQAAAABJRU5ErkJggg==')) # pragma: allowlist secret
+    if ($disfarceChave) {
+        # disfarce: o .ico vem do próprio programa (icones_marcas.py conferido), sem baixar nada (sem aspas no código: o PowerShell 5.1 as perde ao chamar o Python)
+        $pyIco = 'import sys; sys.path.insert(0, sys.argv[1]); import icones_marcas as m; open(sys.argv[2], chr(119) + chr(98)).write(m.ico_discreto(sys.argv[3]))'
+        & $python -I -c $pyIco $src $ico $disfarceChave 2>$null
+        if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $ico) -and (Get-Item -LiteralPath $ico).Length -gt 1000) { Ok "ícone de disfarce gerado: $disfarceTitulo" }
+        else { Info "aviso: não consegui gerar o ícone de disfarce; o arquivo sai com o ícone padrão (o nome continua o do disfarce)." }
+    }
     $verTxt = "$(Versao-Do-Cofre $fonte)"
     if ($verTxt -notmatch '^\d+(\.\d+){0,3}$') { $verTxt = '1.0.0.0' }
     # núcleos x memória: cada compilação em paralelo usa ~1 GB
@@ -1089,8 +1151,8 @@ print(a)
         '--noinclude-data-files=tcl/tzdata', '--noinclude-data-files=tcl/msgs', '--noinclude-data-files=tk/msgs',
         ('--output-dir=' + (Q $obra)), '--output-filename=CofreSenhas.exe',
         ('--windows-icon-from-ico=' + (Q $ico)),
-        '--product-name="Arca"', "--file-version=$verTxt", "--product-version=$verTxt",
-        '--file-description="Arca — Cofre de Segurança"', '--company-name="Arca Sistemas"',
+        ('--product-name="' + $(if ($disfarceChave) { $disfarceTitulo } else { 'Arca' }) + '"'), "--file-version=$verTxt", "--product-version=$verTxt",
+        ('--file-description="' + $(if ($disfarceChave) { $disfarceTitulo } else { 'Arca — Cofre de Segurança' }) + '"'), ('--company-name="' + $(if ($disfarceChave) { $disfarceTitulo } else { 'Arca Sistemas' }) + '"'),
         (Q $fonteCopia)
     )
     # Compilação incremental: se o Nuitka, o Zig, o Python ou as opções são os mesmos da vez anterior, o que já foi
@@ -1099,7 +1161,7 @@ print(a)
     # A versão do cofre (--file-version/--product-version) muda a cada atualização; fica FORA da chave para não apagar
     # o cache incremental (CACHE_PROJETO_NAO_MEXER\compilacao) toda vez que só o cofre_senhas.py mudou.
     $textoOpcoes = (@($args_nk | Where-Object { "$_" -notlike '--jobs=*' -and "$_" -notlike '--file-version=*' -and "$_" -notlike '--product-version=*' }) -join ' ')
-    $chaveObra = "$nuitkaVer|zig $zigVer|$versao|$plat|$textoOpcoes"
+    $chaveObra = "$nuitkaVer|zig $zigVer|$versao|$plat|$textoOpcoes|disfarce=$disfarceChave"
     $arqChave = Join-Path $cache 'obra.chave'
     $chaveVelha = if (Test-Path -LiteralPath $arqChave) { "$(Get-Content -LiteralPath $arqChave -Raw -ErrorAction SilentlyContinue)".Trim() } else { '' }
     if ($chaveVelha -eq $chaveObra) {
@@ -1267,6 +1329,17 @@ print(a)
         Erro "Não consegui colocar o programa em $final ($($_.Exception.Message))."
         Info "Se o cofre estiver aberto, feche-o e rode de novo. O programa compilado ficou em $exe."
         return
+    }
+    # Trocou o nome do programa (disfarce <-> normal, ou outro disfarce): remove o programa ANTIGO com o outro nome, para
+    # não ficar o CofreSenhas.exe velho ao lado do novo (2026-12-03). Só os nomes da lista; o cofre.dat nunca é tocado.
+    foreach ($nomeAntigo in @($NOMES_EXE_POSSIVEIS | Where-Object { $_ -ne $nomeFinal })) {
+        $exeAntigo = Join-Path $destino $nomeAntigo
+        if (Test-Path -LiteralPath $exeAntigo -PathType Leaf) {
+            try {
+                Remove-Item -LiteralPath $exeAntigo -Force -ErrorAction Stop
+                Ok "programa antigo removido: $nomeAntigo"
+            } catch { Info "aviso: não consegui remover o programa antigo $nomeAntigo (feche-o se estiver aberto e apague à mão)." }
+        }
     }
     # O destino guarda só o programa compilado: remove fontes soltos de instalações antigas.
     foreach ($nomeFonteSolto in @('cofre_senhas.py', 'icones_marcas.py')) {

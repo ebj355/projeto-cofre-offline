@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -62,6 +63,12 @@ def roda(nome, cmd, cwd, limite):
             caminhos_python.insert(0, pasta_gui)
             amb["COFRE_GUI_TESTS_BACKGROUND"] = "1"
         amb["PYTHONPATH"] = os.pathsep.join(p for p in caminhos_python if p)
+        if nome.startswith("gui/"):
+            # Preferências (tema, "aparência discreta") ficam em %LOCALAPPDATA%. Sem isto, quem escolheu outra aparência
+            # no cofre de verdade fazia os testes de tela falharem (o título da janela vira "Bloco de Notas", etc.).
+            # No código-fonte o cofre respeita esta variável: cada teste de tela trabalha numa pasta vazia e temporária.
+            amb["LOCALAPPDATA"] = tempfile.mkdtemp(prefix="cofre_gui_prefs_")
+            amb["XDG_CONFIG_HOME"] = os.path.join(amb["LOCALAPPDATA"], "cfg")
         _resultado.esperar_memoria(1000, 180)           # não começa nada pesado com o PC sem RAM livre
         if os.name == "nt":
             prioridade = 0x00000080 if amb.get("COFRE_TEST_HIGH_PRIORITY") == "1" else 0x00004000

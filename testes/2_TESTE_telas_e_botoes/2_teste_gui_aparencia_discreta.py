@@ -1,6 +1,6 @@
 """Aparência discreta pela tela de verdade: título e ícone mudam, o cofre continua claro por dentro e abre normalmente.
 
-Para "Normal" e para cada uma das 12 aparências:
+Para "Normal" e para cada uma das 15 aparências:
   1) o título da janela é o da aparência (Normal = nome do cofre) e o ícone da janela tem os tamanhos certos;
   2) a tela de desbloqueio CONTINUA dizendo que é o cofre ("Arca — Cofre de Segurança" e "SENHA MESTRA"):
      o disfarce é só para fora, o usuário nunca é enganado por ele;
@@ -92,7 +92,7 @@ for alvo, titulo in ((4, im.APARENCIAS_DISCRETAS[3][1]), (0, cs._NOME_PRODUTO)):
     if d is None:
         break
     radios = [w for w in A.todos(d) if w.winfo_class() == "TRadiobutton"]
-    rel.verifica(len(radios) == 13, f"a tela mostra Normal + 12 aparências ({len(radios)})")
+    rel.verifica(len(radios) == 16, f"a tela mostra Normal + 15 aparências ({len(radios)})")
     radios[alvo].invoke()
     A.achar_botao(d, "Aplicar").invoke()
     A.bombear(root, 0.4)

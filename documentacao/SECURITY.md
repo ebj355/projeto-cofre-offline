@@ -66,3 +66,5 @@ Estes casos não contam como falha do cofre (e nenhuma defesa aqui é "inquebrá
 - Detecção de sandbox ou de antivírus e técnicas de evasão: fora do escopo de um cofre.
 - Falhas nas bibliotecas de terceiros em si (cryptography, argon2-cffi, Pillow e outras): relate aos autores delas. Se uma delas afetar o cofre, avise-nos também.
 - Versões antigas que já foram corrigidas.
+
+**Limite conhecido (reversão):** quem consegue trocar o `cofre.dat` por uma cópia antiga e válida faz o cofre abrir o estado antigo, sem aviso; não há contador fora do arquivo. Guarde o cofre em local que só você altere. Detalhes em `MODELO_DE_AMEACAS.md` (adendos 36 e 37).

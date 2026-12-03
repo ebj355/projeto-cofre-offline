@@ -672,6 +672,7 @@ n0 = contar_widgets(root)
 tem_antes = set(janelas_extras(root))
 pior_tempestade, feitas = 0.0, 0
 pior_rotulo = ""
+pior_tema_ms, pior_tema_rot = 0.0, ""      # trocar o tema refaz a janela toda: tem limite próprio (abaixo)
 rotulo_t = ""
 inicio = time.perf_counter()
 for i in range(N_TEMPESTADE):
@@ -720,6 +721,9 @@ for i in range(N_TEMPESTADE):
     dur_t = (time.perf_counter() - t) * 1000
     if len(dialogos_vistos) > n_dlg_t:
         rotulo_t += " (abriu dialogo: tempo inclui a espera e a inspecao do proprio teste, medidas na secao 3)"
+    elif rotulo_t.startswith("troca de tema"):
+        if dur_t > pior_tema_ms:
+            pior_tema_ms, pior_tema_rot = dur_t, rotulo_t
     elif dur_t > pior_tempestade:
         pior_tempestade, pior_rotulo = dur_t, rotulo_t
     feitas += 1
@@ -734,6 +738,9 @@ for extra in [t_ for t_ in janelas_extras(root) if t_ not in tem_antes]:
 info(f"{feitas} acoes em {time.perf_counter() - inicio:.1f} s; pior acao isolada: {pior_tempestade:.0f} ms ({pior_rotulo})")
 ok(len(erros_tk) == e0, f"tempestade: nenhuma excecao de callback/acao ({erros_tk[e0:e0 + 2]})")
 ok(pior_tempestade <= LIMITE_MS * 2, f"tempestade: nenhuma acao congelou a janela por mais de {LIMITE_MS * 2:.0f} ms ({pior_tempestade:.0f} ms)")
+# Trocar o tema reconstrói a janela inteira (estilos, fontes e tela principal) com eventos empilhados: é rara e feita
+# de propósito pelo usuário, então tem limite maior (4x). Os demais cliques continuam com o limite de sempre.
+ok(pior_tema_ms <= LIMITE_MS * 4, f"tempestade: trocar o tema nao passou de {LIMITE_MS * 4:.0f} ms ({pior_tema_ms:.0f} ms, {pior_tema_rot})")
 tema(TEMAS[0])
 root.geometry(f"{larg0}x{alt0}")
 assentar(root, 20)

@@ -1,7 +1,7 @@
 """Aparência discreta (opcional): ícones, preferência sem segredo e valores adulterados.
 
 O que este teste confere (sem abrir janelas):
-  1) os 12 ícones são gerados em todos os tamanhos (16 a 256), são quadrados, com transparência, e são diferentes
+  1) os 15 ícones são gerados em todos os tamanhos (16 a 256), são quadrados, com transparência, e são diferentes
      entre si (nenhum é cópia de outro);
   2) a preferência só guarda números/nomes de aparência: depois de criar um cofre com iscas e salvar tema e
      aparência, nem as iscas nem a senha aparecem no arquivo de preferências;
@@ -24,6 +24,7 @@ for _var in ("LOCALAPPDATA", "XDG_CONFIG_HOME", "APPDATA"):
     os.environ[_var] = os.path.join(TMP, "dados_" + _var.lower())
 import cofre_senhas as c          # noqa: E402
 import icones_marcas as im        # noqa: E402
+N_APAR = 15                       # 12 de antes + documento, tabela e slides (estilo de pacote de escritório)
 
 falhas = []
 
@@ -36,8 +37,8 @@ def ok(cond, nome):
 
 print("=== Aparência discreta: ícones, preferência e valores adulterados ===")
 # 1) ícones
-ok(len(im.APARENCIAS_DISCRETAS) == 12, "existem 12 aparências discretas")
-ok(len({n for _k, n, _c in im.APARENCIAS_DISCRETAS}) == 12 and len({k for k, _n, _c in im.APARENCIAS_DISCRETAS}) == 12,
+ok(len(im.APARENCIAS_DISCRETAS) == N_APAR, "existem 15 aparências discretas")
+ok(len({n for _k, n, _c in im.APARENCIAS_DISCRETAS}) == N_APAR and len({k for k, _n, _c in im.APARENCIAS_DISCRETAS}) == N_APAR,
    "nomes e chaves das aparências são únicos")
 tamanhos_ok, assinaturas = True, {}
 for chave, _nome, _cor in im.APARENCIAS_DISCRETAS:
@@ -47,7 +48,7 @@ for chave, _nome, _cor in im.APARENCIAS_DISCRETAS:
             tamanhos_ok = False
     assinaturas[chave] = hashlib.sha256(im.icone_discreto(chave, 64).tobytes()).hexdigest()
 ok(tamanhos_ok, f"todos os ícones existem em {im.TAMANHOS_ICONE_DISCRETO}, quadrados e com canto transparente")
-ok(len(set(assinaturas.values())) == 12, "os 12 ícones são diferentes entre si")
+ok(len(set(assinaturas.values())) == N_APAR, "os 15 ícones são diferentes entre si")
 ok(set(im.TAMANHOS_ICONE_DISCRETO) >= {16, 24, 32, 48, 64, 128, 256}, "tamanhos pedidos: 16, 24, 32, 48, 64, 128, 256")
 try:
     im.icone_discreto("nao_existe", 32)
@@ -77,7 +78,7 @@ c._salvar_aparencia_discreta(0)
 ok(c._carregar_preferencia_tema() == "Obsidiana", "salvar a aparência não apaga o tema")
 
 # 3) adulterado volta para Normal
-for ruim in ('"7"', "-1", "13", "999", "true", "[3]", "3.5", "null"):
+for ruim in ('"7"', "-1", "16", "999", "true", "[3]", "3.5", "null"):
     with open(c._caminho_preferencias(), "w", encoding="utf-8") as f:
         f.write('{"tema": "Névoa", "aparencia": %s}' % ruim)
     ok(c._carregar_aparencia_discreta() == 0 and c._carregar_preferencia_tema() == "Névoa",
@@ -85,7 +86,7 @@ for ruim in ('"7"', "-1", "13", "999", "true", "[3]", "3.5", "null"):
 with open(c._caminho_preferencias(), "w", encoding="utf-8") as f:
     f.write('{"aparencia": 4, "tema": ')
 ok(c._carregar_aparencia_discreta() == 0, "JSON quebrado volta para Normal sem erro")
-for ruim in ("x", -1, 13, True, 2.0):
+for ruim in ("x", -1, 16, True, 2.0):
     try:
         c._salvar_aparencia_discreta(ruim)
         ok(False, f"salvar aparência inválida ({ruim!r}) é recusado")

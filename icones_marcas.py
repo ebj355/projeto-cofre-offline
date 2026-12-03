@@ -1,5 +1,7 @@
 """Ícones locais de marcas e sugestões offline para o Cofre."""
 import hashlib
+import io
+import struct
 import os
 import re
 import unicodedata
@@ -691,6 +693,9 @@ APARENCIAS_DISCRETAS = (            # (chave, nome mostrado no título, cor de f
     ("tarefas", "Lista de Tarefas", "#4d7c0f"),
     ("ebooks", "Leitor de E-books", "#7c2d12"),
     ("gravador", "Gravador de Voz", "#b91c1c"),
+    ("documento", "Documento de Texto", "#2563eb"),         # estilo de pacote de escritório: discretos entre os outros
+    ("tabela", "Tabela de Cálculo", "#16a34a"),
+    ("slides", "Apresentação de Slides", "#ea580c"),
 )
 TAMANHOS_ICONE_DISCRETO = (16, 24, 32, 48, 64, 128, 256)
 
@@ -828,8 +833,58 @@ def _desenho_discreto(chave, d, s, cor):
         d.arc([0.28 * s, 0.30 * s, 0.72 * s, 0.70 * s], start=0, end=180, fill=PAPEL, width=lw + 1)
         linha(0.50, 0.70, 0.50, 0.82, w=lw + 1)
         r(0.36, 0.80, 0.64, 0.85, raio=0.025, fill=PAPEL)
+    elif chave == "documento":                  # folha branca com linhas de texto e o "A" de texto
+        r(0.22, 0.10, 0.78, 0.90, raio=0.05, fill=PAPEL)
+        for k in range(5):
+            linha(0.30, 0.52 + k * 0.075, 0.70 - (0.14 if k == 4 else 0), 0.52 + k * 0.075, w=max(1, lw - 1),
+                  fill=CINZA)
+        poli((0.38, 0.40), (0.50, 0.16), (0.62, 0.40), (0.56, 0.40), (0.50, 0.27), (0.44, 0.40), fill=cor)
+        linha(0.43, 0.34, 0.57, 0.34, w=max(1, lw - 1), fill=cor)
+    elif chave == "tabela":                     # folha branca com grade e a primeira linha em destaque
+        r(0.18, 0.18, 0.82, 0.82, raio=0.04, fill=PAPEL)
+        r(0.18, 0.18, 0.82, 0.34, raio=0.04, fill=cor)
+        r(0.18, 0.26, 0.82, 0.34, raio=0.0, fill=cor)
+        for k in (0.50, 0.66):
+            linha(0.18, k, 0.82, k, w=max(1, lw - 1), fill=CINZA)
+        for k in (0.39, 0.61):
+            linha(k, 0.18, k, 0.82, w=max(1, lw - 1), fill=CINZA if k else PAPEL)
+        r(0.40, 0.52, 0.60, 0.64, raio=0.01, fill="#bbf7d0")
+    elif chave == "slides":                     # tela de apresentação com um gráfico de barras
+        r(0.14, 0.20, 0.86, 0.74, raio=0.04, fill=PAPEL)
+        for k, alt in enumerate((0.16, 0.26, 0.20, 0.34)):
+            r(0.24 + k * 0.14, 0.64 - alt, 0.32 + k * 0.14, 0.64, raio=0.01, fill=cor if k % 2 == 0 else "#fdba74")
+        linha(0.50, 0.74, 0.50, 0.84, w=lw)
+        linha(0.36, 0.85, 0.64, 0.85, w=lw)
     else:
         raise ValueError(f"Aparência discreta desconhecida: {chave}")
+
+
+def nome_arquivo_discreto(chave):
+    """Nome de arquivo do .exe para o disfarce 'chave' (ex.: 'Leitor de PDF.exe'): sem acento, só letras, números e
+    espaço, nunca revela 'cofre'. Usado pelo instalador para o arquivo não aparecer como CofreSenhas.exe."""
+    titulo = next((n for k, n, _c in APARENCIAS_DISCRETAS if k == chave), None)
+    if titulo is None:
+        raise ValueError(f"Aparência discreta desconhecida: {chave}")
+    sem_acento = unicodedata.normalize("NFKD", titulo).encode("ascii", "ignore").decode("ascii")
+    base = "".join(ch for ch in sem_acento if ch.isalnum() or ch == " ").strip()
+    return base + ".exe"
+
+
+def ico_discreto(chave):
+    """Bytes de um arquivo .ico (várias resoluções, cada imagem em PNG) com o ícone da aparência 'chave'.
+    O instalador entrega este .ico ao compilador para o .exe já nascer com o ícone de disfarce."""
+    imagens = []
+    for tam in TAMANHOS_ICONE_DISCRETO:
+        buf = io.BytesIO()
+        icone_discreto(chave, tam).save(buf, format="PNG")
+        imagens.append((tam, buf.getvalue()))
+    cab = struct.pack("<HHH", 0, 1, len(imagens))
+    desl = 6 + 16 * len(imagens)
+    entradas, corpo = b"", b""
+    for tam, png in imagens:
+        entradas += struct.pack("<BBBBHHII", tam % 256, tam % 256, 0, 0, 1, 32, len(png), desl + len(corpo))
+        corpo += png
+    return cab + entradas + corpo
 
 
 def icone_discreto(chave, tam=32):
@@ -843,25 +898,25 @@ def icone_discreto(chave, tam=32):
     mascara = Image.new("L", (s, s), 0)
     ImageDraw.Draw(mascara).rounded_rectangle([0, 0, s - 1, s - 1], radius=int(s * 0.22), fill=255)
     # degradê vertical: mais claro em cima, mais escuro embaixo
-    topo, fundo = _misturar(cor, (255, 255, 255), 0.30), _misturar(cor, (0, 0, 0), 0.32)
+    topo, fundo = _misturar(cor, (255, 255, 255), 0.08), _misturar(cor, (0, 0, 0), 0.12)   # quase chapado, como os ícones comuns do PC
     faixa = Image.new("RGB", (1, s))
     faixa.putdata([tuple(int(topo[i] + (fundo[i] - topo[i]) * y / (s - 1)) for i in range(3)) for y in range(s)])
     tile = faixa.resize((s, s)).convert("RGBA")
     # brilho suave na metade de cima
     brilho = Image.new("L", (1, s), 0)
-    brilho.putdata([int(60 * max(0.0, 1 - y / (s * 0.55))) for y in range(s)])
+    brilho.putdata([int(14 * max(0.0, 1 - y / (s * 0.45))) for y in range(s)])
     tile.alpha_composite(Image.merge("RGBA", (*Image.new("RGB", (s, s), (255, 255, 255)).split(),
                                               brilho.resize((s, s)))))
     # borda interna clara bem fina
     borda = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    ImageDraw.Draw(borda).rounded_rectangle([1, 1, s - 2, s - 2], radius=int(s * 0.22), outline=(255, 255, 255, 70),
+    ImageDraw.Draw(borda).rounded_rectangle([1, 1, s - 2, s - 2], radius=int(s * 0.22), outline=(255, 255, 255, 22),
                                             width=max(1, s // 64))
     tile.alpha_composite(borda)
     # desenho em camada própria + sombra suave por baixo
     camada = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     _desenho_discreto(chave, ImageDraw.Draw(camada), s, cor)
     sombra = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    sombra.putalpha(camada.getchannel("A").point(lambda v: int(v * 0.45)))
+    sombra.putalpha(camada.getchannel("A").point(lambda v: int(v * 0.25)))
     sombra = sombra.filter(ImageFilter.GaussianBlur(s * 0.018))
     deslocada = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     deslocada.paste(sombra, (0, int(s * 0.02)))

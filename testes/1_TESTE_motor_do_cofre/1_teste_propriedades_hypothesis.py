@@ -85,5 +85,7 @@ if __name__ == "__main__":
         except Exception as ex:
             falhas.append(nome)
             print(f"[FALHOU] {nome}: {type(ex).__name__}: {ex}")
+            import traceback
+            traceback.print_exc()        # mostra a linha exata (e o exemplo que o Hypothesis achou) no resultado
     print("FALHAS:", falhas)
     sys.exit(1 if falhas else 0)
