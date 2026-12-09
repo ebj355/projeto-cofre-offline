@@ -52,5 +52,10 @@ rem = re.search(r"foreach \(\$nomeAntigo in.*?\n    \}\n", txt, re.S)
 ok(rem is not None and "20MB" in rem.group(0) and "cofre.dat" in rem.group(0),
    "remoção do programa antigo exige tamanho de programa do cofre (>20 MB) e cofre.dat na pasta")
 ok(re.search(r"\$_\.Name -notin \$NOMES_EXE_POSSIVEIS", txt) is None, "limpeza da Área de Trabalho não usa nomes de disfarce")
+uso = re.search(r"\$DISFARCE_USO = @\{(.*?)\n\}", txt, re.S)
+chaves = re.findall(r"@\('([a-z]+)',", bloco.group(1)) if bloco else []
+usadas = dict(re.findall(r"([a-z]+) = '(pendrive|pc|ambos)'", uso.group(1))) if uso else {}
+ok(uso is not None and sorted(usadas) == sorted(chaves) and len(chaves) == 15, "todo disfarce tem um uso (pendrive, pc ou ambos) para a dica do instalador")
+ok({"pendrive", "pc", "ambos"} <= set(usadas.values()), "a lista tem disfarces para pendrive, para PC e para os dois")
 print("\nPASSOU" if not falhas else f"\nFALHOU {len(falhas)}")
 sys.exit(1 if falhas else 0)

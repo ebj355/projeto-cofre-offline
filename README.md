@@ -282,7 +282,7 @@ Cada abertura é registrada **dentro do próprio cofre, criptografada**, então 
 - **5 cópias automáticas rotativas** (`cofre.dat.bak1` = mais nova … `.bak5` = mais antiga), no máximo uma nova a cada 10 minutos de uso (e só se o conteúdo mudou). Se o arquivo principal ficar danificado, o programa oferece restaurar a cópia mais recente legível.
 - Essas cópias ficam **ao lado do cofre**: não protegem contra perda/remoção do dispositivo nem contra autodestruição após erros de senha. Faça um backup cifrado em outro dispositivo/local e ensaie a restauração com um cofre de teste.
 - **Aviso de arquivo danificado claro:** com a senha certa mas o arquivo alterado, o cofre diz a causa (falha de autenticidade, quantidade ou conteúdo de itens, formato interno), que nada foi apagado e nenhuma tentativa foi gasta, e lista a data de cada cópia automática, oferecendo restaurar a mais recente. Nunca mostra dado do cofre.
-- **Disfarce do arquivo (nome e ícone):** na instalação o programa pode sair com nome e ícone de programa comum (ex.: `Leitor de PDF.exe`, `Planilha de Contas.exe`; 15 opções) em vez de `CofreSenhas.exe`, também com o cofre fechado, na pasta e na busca do Windows. Só camuflagem visual: não protege contra quem já está no computador. Trocar de disfarce = reinstalar (o programa antigo com outro nome é removido; o `cofre.dat` não é tocado). O título da janela e o ícone dela também seguem o disfarce (o programa reconhece o nome do `.exe`), a menos que você já tenha escolhido uma aparência dentro do programa.
+- **Disfarce do arquivo (nome e ícone):** na instalação o programa pode sair com nome e ícone de programa comum (ex.: `Leitor de PDF.exe`, `Planilha de Contas.exe`; 15 opções; cada uma vem marcada no menu, entre parênteses, como melhor para pendrive, melhor para PC ou serve nos dois, e as que combinam com o seu modo aparecem em verde) em vez de `CofreSenhas.exe`, também com o cofre fechado, na pasta e na busca do Windows. Só camuflagem visual: não protege contra quem já está no computador. Trocar de disfarce = reinstalar (o programa antigo com outro nome é removido; o `cofre.dat` não é tocado). O título da janela e o ícone dela também seguem o disfarce (o programa reconhece o nome do `.exe`), a menos que você já tenha escolhido uma aparência dentro do programa.
 - **Abertura mais rápida:** o desenho dos botões e ícones é calculado uma vez por forma e reaproveitado (resultado idêntico). A espera depois de digitar a senha não mudou: é a proteção contra tentativa de adivinhar.
 - **Instalador com "voltar":** em qualquer pergunta de pasta ou de letra do pendrive, digite **V** para voltar à escolha de onde instalar.
 - Trocar a senha ou gerar nova chave de acesso **apaga essas cópias** (elas ainda abririam com a senha antiga).
@@ -751,6 +751,53 @@ Versões exatas (todas fixas, com hash na instalação):
 
 O programa **não usa** `eval`, `exec`, `pickle` nem `shell=True`, não guarda segredo fixo no código e só abre conexão de rede na checagem opcional de vazamentos.
 
+### 13.1 Tudo que o projeto usa por fora: versões e fontes
+
+Versões fixas em `requirements.txt` (programa), `requirements-test-direct.in` (testes) e `requirements-test-lock.txt` (testes, com dependências indiretas e hashes). Os arquivos baixados ficam em `pacotes_NAO_MEXER/` e são conferidos pelo `SHA256.txt` de lá. Os links abaixo são as fontes oficiais.
+
+**Programas e ferramentas (fora do Python):**
+
+| Item | Versão | Para quê | Fonte |
+|---|---|---|---|
+| Python (x64) | 3.13.17 | roda e compila o cofre (aceita 3.11 a 3.13) | https://www.python.org/downloads/ (assinatura da Python Software Foundation conferida) |
+| Node.js | 24.14.1 | só para o REA (bateria 9) | https://nodejs.org/dist/v24.14.1/ |
+| REA (`rea-agents`) | 6.10.1 | engenharia reversa estática do `.exe` (bateria 9) | https://www.npmjs.com/package/rea-agents |
+| Java (Eclipse Temurin) | 21.0.10+7 | roda o Ghidra (bateria 10) | https://github.com/adoptium/temurin21-binaries/releases |
+| Ghidra | 12.0.2 | lê o programa real extraído pelo `.exe` (bateria 10) | https://github.com/NationalSecurityAgency/ghidra/releases |
+| Nmap | 7.993 | confere que o cofre não abre porta de rede | https://nmap.org/dist/ |
+| Pester | 5.7.1 | testes dos scripts PowerShell | https://www.powershellgallery.com/packages/Pester/5.7.1 |
+| PSScriptAnalyzer | 1.24.0 | análise estática dos scripts PowerShell | https://www.powershellgallery.com/packages/PSScriptAnalyzer/1.24.0 |
+| Nuitka / Zig (`ziglang`) | 4.3.5 / 0.16.0 | compilação do `.exe` (ver tabela da seção 13) | https://pypi.org/project/Nuitka/ , https://pypi.org/project/ziglang/ |
+| GitHub Actions | `checkout@v4`, `setup-python@v5` (Python 3.13), `gitleaks-action@v2` | testes e varredura de segredos no GitHub | https://github.com/features/actions |
+
+**Bibliotecas só dos testes** (instaladas num ambiente temporário; nada vai para o seu Python):
+
+| Biblioteca | Versão | Para quê |
+|---|---|---|
+| `pytest` / `pytest-timeout` / `pytest-randomly` | 9.2.0 / 2.4.0 / 5.1.0 | executor, limite de tempo e ordem aleatória |
+| `hypothesis` | 6.170.16 | testes de propriedades |
+| `coverage` | 7.17.3 | cobertura do código (bateria 8) |
+| `bandit` | 1.9.4 | análise de segurança do código Python |
+| `flake8` / `ruff` | 7.5.0 / 0.17.6 | estilo e erros comuns |
+| `mypy` | 2.4.1 | conferência de tipos |
+| `radon` / `vulture` | 6.0.1 / 2.16 | complexidade e código morto |
+| `detect-secrets` | 1.5.0 | procura de segredos no repositório |
+| `pip-audit` | 2.10.1 | vulnerabilidades conhecidas nas dependências (consulta online) |
+| `pefile` | 2024.8.26 | leitura do cabeçalho do `.exe` |
+| `filelock` | 4.3.3 | dependência indireta (via `cachecontrol`) |
+
+Páginas das bibliotecas: `https://pypi.org/project/NOME/` (troque `NOME`). O lock completo, com hashes, é o `requirements-test-lock.txt`.
+
+**Serviços de rede (o cofre não usa nenhum sozinho):**
+
+| Serviço | Quando | Detalhe |
+|---|---|---|
+| Have I Been Pwned (`https://api.pwnedpasswords.com/range/`) | só no botão "Checar vazamentos" | vai só o começo (5 caracteres) do SHA-1, com iscas; ver seção 5 |
+| PyPI, python.org, nodejs.org, npm, GitHub, nmap.org, PowerShell Gallery | só na instalação ou no "3 - BAIXAR PACOTES" | download com hash conferido; depois funciona offline |
+| PyPI (consulta do `pip-audit`) | só na etapa 6 do Testar Tudo | `OFFLINE` pula |
+
+Ao trocar uma versão, atualize juntos: o arquivo de requisitos, o `SHA256.txt` de `pacotes_NAO_MEXER/`, esta seção, o `COMO_RODAR_OS_TESTES.md` e o `baixar_pacotes_offline.ps1`.
+
 ---
 
 ## 14. Testes automáticos
@@ -851,6 +898,8 @@ projeto-cofre-offline/
 ├── 3 - BAIXAR PACOTES - so para instalar sem internet.bat # wheelhouse do cofre e das ferramentas de teste
 ├── baixar_pacotes_offline.ps1 # prepara Python, dependencias de teste, Pester, Nmap, Java, Ghidra, Node e REA
 ├── ENVIAR PRO GITHUB.bat  # atalho de conveniência: envia só uma lista fixa de arquivos (commit + pull --rebase + push)
+├── 4 - ATUALIZAR MAPA DO CODIGO - trail.bat  # atualiza o mapa do código (trail); só mexe em .trail\cache e mostra se o mapa mudou
+├── .trail/                # ferramenta de mapa do código (`trail`): aprendizados das sessões (learnings/), ganchos do Claude Code e o cache do mapa (cache/, local, não vai ao Git)
 │
 ├── cofre_senhas.py        # núcleo criptográfico e interface principal
 ├── icones_marcas.py       # marcas, ícones locais e autocompletar offline

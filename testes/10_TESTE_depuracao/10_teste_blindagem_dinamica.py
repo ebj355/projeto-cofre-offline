@@ -115,7 +115,7 @@ def terminar(codigo=None):
 
 
 def _nomes_exe_possiveis():
-    """Nomes que o .exe do cofre pode ter: 'CofreSenhas.exe' e os 15 de disfarce (ex.: 'Lista de Tarefas.exe').
+    """Nomes que o .exe do cofre pode ter: 'CofreSenhas.exe' e os 15 de disfarce (ex.: 'Limpeza Profunda.exe').
     A lista vem do PROPRIO instalar_cofre.ps1 (tabela $DISFARCES), para nao existir uma segunda copia desatualizada
     (2026-12-08: um cofre instalado com disfarce nao era achado e a bateria era pulada)."""
     nomes = ["CofreSenhas.exe"]

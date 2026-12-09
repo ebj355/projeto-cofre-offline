@@ -40,6 +40,7 @@ Mapa das seções, responsabilidades e fluxos: documentacao/GUIA_TECNICO_DO_CODI
 """
 import os
 import glob
+import typing
 import re
 import sys
 import hashlib
@@ -247,7 +248,7 @@ def _exe_original(pasta):
     return None
 
 
-_TRAVAS_EXTRAIDOS = []                # alças abertas de propósito, até o programa fechar (ver _travar_arquivos_extraidos)
+_TRAVAS_EXTRAIDOS: list[typing.Any] = []                # alças abertas de propósito, até o programa fechar (ver _travar_arquivos_extraidos)
 
 
 def _travar_arquivos_extraidos(pasta):
@@ -348,19 +349,19 @@ def _esconder_e_remover_pasta_pai():
         if not pai:
             return
         ctypes.windll.kernel32.SetFileAttributesW(pai, 0x2 | 0x4)        # OCULTO + SISTEMA
-        import subprocess
+        import subprocess  # nosec B404 - só o cmd.exe do Windows, com argumentos montados aqui (sem entrada do usuário)
 
         def tentar_apagar():
             try:
                 esp = "ping -n {} 127.0.0.1 >nul"
-                cmd = " & ".join([esp.format(3), 'rmdir "%s" 2>nul' % pai, esp.format(6), 'rmdir "%s" 2>nul' % pai,
-                                  esp.format(15), 'rmdir "%s" 2>nul' % pai])
+                rmdir_pai = f'rmdir "{pai}" 2>nul'
+                cmd = " & ".join([esp.format(3), rmdir_pai, esp.format(6), rmdir_pai, esp.format(15), rmdir_pai])
                 oculto = subprocess.STARTUPINFO()
                 oculto.dwFlags |= subprocess.STARTF_USESHOWWINDOW
                 oculto.wShowWindow = 0                                     # SW_HIDE
                 # CREATE_NO_WINDOW (0x08000000) + novo grupo de processos (0x200). NÃO usar DETACHED_PROCESS junto: ele
                 # anula o "sem janela" e o ping abria uma janela de console visível (visto em 2026-12-08).
-                subprocess.Popen(["cmd.exe", "/d", "/c", cmd], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                subprocess.Popen(["cmd.exe", "/d", "/c", cmd], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,  # nosec B603 B607  # noqa: S603, S607 - comando fixo; só o caminho da pasta do próprio programa varia
                                  stderr=subprocess.DEVNULL, close_fds=True, creationflags=0x08000200, startupinfo=oculto)
             except (OSError, ValueError):
                 pass
@@ -406,7 +407,7 @@ try:
     from tkinter import ttk, messagebox, filedialog
     from tkinter import font as tkfont
 except ImportError:
-    tk = None
+    tk = None  # type: ignore[assignment]
 
 # SEGURANÇA: ao criar a janela, o Tkinter EXECUTA os arquivos ".Tk.py", ".<programa>.py" (e ".tcl") da pasta HOME ou,
 # no Windows (que não tem HOME), da pasta atual: a do próprio programa/pendrive. Um arquivo solto ali rodaria DENTRO
@@ -414,7 +415,7 @@ except ImportError:
 # TCLLIBPATH (pasta extra de onde o Tcl carrega scripts) é retirada pelo mesmo motivo.
 os.environ.pop("TCLLIBPATH", None)
 if tk is not None:
-    tk.Tk.readprofile = lambda self, baseName, className: None      # type: ignore[method-assign]
+    tk.Tk.readprofile = lambda self, _baseName, _className: None      # type: ignore[method-assign,assignment]
 
 if not os.environ.get("PYTHONPYCACHEPREFIX"):
     _raiz_projeto = os.path.dirname(os.path.abspath(__file__))
@@ -701,7 +702,7 @@ def sessao_remota():
 # estas regras; os outros programas só podem ver que o cofre existe e fechá-lo.
 _SDDL_TRANCADO = "D:P(A;;GA;;;SY)(A;;0x101001;;;OW)(A;;0x101001;;;WD)"
 _SDDL_NORMAL = "D:P(A;;GA;;;SY)(A;;GA;;;OW)(A;;0x101001;;;WD)"
-BLINDAGEM = []                       # o que foi aplicado (para mostrar na tela)
+BLINDAGEM: list[typing.Any] = []                       # o que foi aplicado (para mostrar na tela)
 _trava_dacl = threading.Lock()
 
 # ---- OFUSCAÇÃO DE STRINGS SENSÍVEIS (engenharia reversa defensiva) --------------------------------------------
@@ -787,7 +788,7 @@ class processo_liberado:
                 _aplicar_dacl(_SDDL_NORMAL)
         return self
 
-    def __exit__(self, *exc):
+    def __exit__(self, *_exc):
         """Tranca de novo a proteção de memória do processo."""
         if "memoria" in BLINDAGEM:
             with _trava_dacl:
@@ -1083,7 +1084,7 @@ def acesso_remoto_aberto(nomes=None):
 
 
 ROTULO_RDP = "área de trabalho remota (RDP)"
-REMOTOS_ACEITOS = set()               # o que já estava ativo (e o usuário aceitou) ao abrir; só o que SURGIR depois bloqueia
+REMOTOS_ACEITOS: set[typing.Any] = set()               # o que já estava ativo (e o usuário aceitou) ao abrir; só o que SURGIR depois bloqueia
 
 
 def acesso_remoto_atual(nomes=None):
@@ -1632,7 +1633,7 @@ def _zerar(buf):
             buf[i] = 0
 
 
-_CAB_STR = []
+_CAB_STR: list[typing.Any] = []
 
 
 def _cabecalho_str_nao_ascii():
@@ -3204,7 +3205,7 @@ def relatorio_forca(senha):
     return nota, rot, "\n".join(linhas)
 
 
-_CACHE_FORCA = {}
+_CACHE_FORCA: dict[typing.Any, typing.Any] = {}
 _CACHE_FORCA_MAX = 1000          # teto de itens: ao passar disso descarta o mais antigo (FIFO)
 _CHAVE_CACHE_FORCA = secrets.token_bytes(32)   # chave aleatória DESTA execução: a chave do cache é um HMAC, não um hash puro da senha
 
@@ -3268,7 +3269,7 @@ def _hibp_abridor():
         """Recusa redirecionamentos: a consulta só fala com o endereço fixo do serviço (um redirecionamento poderia
         levar o pedido para outro servidor ou para http sem criptografia)."""
 
-        def redirect_request(self, req, fp, code, msg, headers, newurl):
+        def redirect_request(self, _req, fp, code, msg, _headers, _newurl):
             """Nunca segue: o urllib trata como erro HTTP."""
             return None
 
@@ -3352,7 +3353,7 @@ def hibp_verificar(pedidos, baixar=None, ao_andar=None, cancelar=None, iscas=Non
         if tipo == "isca":
             try:
                 baixar(pre)                # baixa e descarta: nunca entra no resultado nem conta no andamento
-            except Exception:
+            except Exception:  # nosec B110  # noqa: S110 - o pré-aquecimento é descartável; falhar não muda nada
                 pass
             continue
         texto = baixar(pre)
@@ -3636,7 +3637,7 @@ if EH_WINDOWS:
 
 
 _MUTEX = None
-_HOOKS = []
+_HOOKS: list[typing.Any] = []
 
 
 def sistema_de_arquivos(caminho):
@@ -4162,7 +4163,7 @@ def proteger_contra_captura(janela):
         return False
 
 
-_JANELA_CLIP = []
+_JANELA_CLIP: list[typing.Any] = []
 
 
 def _janela_clipboard():
@@ -4230,7 +4231,7 @@ def _clipboard_set(formato, dados):
             if p2:
                 ctypes.memset(p2, 0, tamanho)
                 _k32.GlobalUnlock(h)
-        except Exception:
+        except Exception:  # nosec B110  # noqa: S110 - apagar a memória é melhor esforço; falhar não pode derrubar o programa
             pass
         _k32.GlobalFree(h)
         return False
@@ -4379,7 +4380,7 @@ class SegredosEmRAM:
 
     @staticmethod
     def _contexto(item_id, campo):
-        return f"{item_id}|{campo}".encode("utf-8")
+        return f"{item_id}|{campo}".encode()
 
     @contextlib.contextmanager
     def _cifra(self):
@@ -4595,7 +4596,7 @@ class ListaSelada(list):
     def extend(self, xs):
         list.extend(self, [self._selar(x) for x in xs])
 
-    def __iadd__(self, xs):
+    def __iadd__(self, xs):  # type: ignore[misc]
         self.extend(xs)
         return self
 
@@ -6957,7 +6958,7 @@ def _cores_da_paleta(nome):
     return cores
 
 
-_IMAGENS_APOSENTADAS = []              # imagens da paleta anterior, mantidas vivas até a próxima troca
+_IMAGENS_APOSENTADAS: list[typing.Any] = []              # imagens da paleta anterior, mantidas vivas até a próxima troca
 
 
 def _definir_tema(nome):
@@ -7024,8 +7025,8 @@ APARENCIA_ATUAL = 0
 
 
 def _aparencia_do_nome_do_exe():
-    """Número da aparência discreta cujo nome de arquivo é o do .exe aberto (ex.: 'Lista de Tarefas.exe' -> a aparência
-    'Lista de Tarefas'), ou 0 se o .exe tem o nome normal. Assim o programa instalado com disfarce já abre com o TÍTULO e
+    """Número da aparência discreta cujo nome de arquivo é o do .exe aberto (ex.: 'Limpeza Profunda.exe' -> a aparência
+    'Limpeza Profunda'), ou 0 se o .exe tem o nome normal. Assim o programa instalado com disfarce já abre com o TÍTULO e
     o ícone do disfarce, sem lançador extra. Só vale quando o usuário nunca escolheu uma aparência dentro do programa."""
     try:
         from icones_marcas import nome_arquivo_discreto
@@ -7178,7 +7179,7 @@ def _sd_seg(px, py, ax, ay, bx, by):
     return math.hypot(px - ax - t * dx, py - ay - t * dy)
 
 
-_MASCARAS_FORMAS = {}      # forma+tamanho -> cobertura por pixel (só desenho de ícones/botões; nenhum dado do cofre)
+_MASCARAS_FORMAS: dict[typing.Any, typing.Any] = {}      # forma+tamanho -> cobertura por pixel (só desenho de ícones/botões; nenhum dado do cofre)
 
 
 class _Tela:
@@ -7512,7 +7513,7 @@ def _familias(root):
         return set()
 
 
-FONTES = {}
+FONTES: dict[typing.Any, typing.Any] = {}
 
 
 def preparar_fontes(root):
@@ -8120,7 +8121,7 @@ def _desenhar_icone(nome, cor, tam=16, larg=1.45):
     return t
 
 
-_CACHE_ICONES = {}
+_CACHE_ICONES: dict[typing.Any, typing.Any] = {}
 
 
 def imagem_icone(master, nome, cor=None, tam=16):
@@ -8223,7 +8224,7 @@ def imagem_ampliada(master, tela, borda, lado=96):
 # Python (~0,1 s cada); sem guardar, a tela de criação redesenhava as mesmas peças toda vez que o cartão mudava de
 # tamanho. As peças só leem cores e escala, então a mesma entrada sempre dá a mesma imagem. Limpo junto com os ícones
 # quando o tema ou a escala mudam (ver os _CACHE_ICONES.clear()).
-_CACHE_PECAS = {}
+_CACHE_PECAS: dict[typing.Any, typing.Any] = {}
 
 
 def _peca_guardada(chave, fazer):
@@ -8656,7 +8657,7 @@ def _cortar(texto, fonte, largura):
     return texto[:inicio] + "…"
 
 
-class BarraLateral(tk.Frame if tk else object):
+class BarraLateral(tk.Frame if tk else object):  # type: ignore[misc]
     """Lista paginada de grupos à esquerda (ícone, nome e contagem), sem rolagem.
     Oferece os mesmos métodos do Treeview que o resto do programa usa."""
 
@@ -9000,7 +9001,7 @@ class BarraLateral(tk.Frame if tk else object):
             f(None)
 
 
-_PONTOS = {}
+_PONTOS: dict[typing.Any, typing.Any] = {}
 
 
 def _ponto_img(master, cor, tam=10):
@@ -9010,7 +9011,7 @@ def _ponto_img(master, cor, tam=10):
     return _PONTOS[(cor, tam)]
 
 
-class ListaContas(tk.Frame if tk else object):
+class ListaContas(tk.Frame if tk else object):  # type: ignore[misc]
     """Lista paginada de contas com avatar e duas linhas (nome e login), desenhada num Canvas.
     Oferece os métodos do ttk.Treeview usados pelo programa (selection, item, ...)."""
     ALT = 60
@@ -9361,7 +9362,7 @@ class ListaContas(tk.Frame if tk else object):
         return "break"
 
 
-class PainelForca(ttk.Frame if tk else object):
+class PainelForca(ttk.Frame if tk else object):  # type: ignore[misc]
     """Análise de uma senha em blocos (no estilo do 1Password/Kaspersky): nota com barra,
     composição em etiquetas, tempo para descobrir e recomendações com ícones."""
 
@@ -11393,7 +11394,7 @@ class App:
                                  "normal (possível depurador pausando a thread principal).")
                 if motivo and not self._watchdog_resultado:
                     self._watchdog_resultado = motivo
-            except Exception:
+            except Exception:  # nosec B110  # noqa: S110 - o watchdog nunca pode derrubar o programa
                 pass            # best-effort: o watchdog nunca pode derrubar o programa sozinho
 
     def _parar_watchdog(self):
@@ -16305,7 +16306,7 @@ class App:
                 v.set(valor)
 
         def marcar_novas():
-            for v, c in zip(variaveis, candidatos):
+            for v, c in zip(variaveis, candidatos, strict=True):
                 v.set(c["nova_ou_alterada"])
 
         ttk.Button(barra, text="Só novas/alteradas", command=marcar_novas).pack(side="left")
@@ -16327,7 +16328,7 @@ class App:
             ttk.Checkbutton(lista, text=texto, variable=var).pack(anchor="w", pady=2)
 
         def confirmar():
-            escolha["itens"] = [c for v, c in zip(variaveis, candidatos) if v.get()]
+            escolha["itens"] = [c for v, c in zip(variaveis, candidatos, strict=True) if v.get()]
             d.destroy()
 
         bt_ok.config(command=confirmar)

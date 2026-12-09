@@ -77,6 +77,8 @@ As ações da interface usam `App._salvar()` ou `App._transacao()`. A transaçã
 - **Dependências:** confira os arquivos de requisitos e as instruções de instalação/teste antes de adicionar uma biblioteca.
 - **Regressão:** use `testes/COMO_RODAR_OS_TESTES.md` para selecionar a bateria apropriada. Comece pelos testes do motor para regras do cofre e pelos testes de telas para comportamento da interface. A pasta `8_TESTE_extras_atalho_proprio` reúne os testes de integridade ao entrar e o visual bruto, que o `2 - TESTAR TUDO` roda depois das baterias 1 a 7. A pasta `9_TESTE_rea` guarda a análise estática do `.exe` compilado com o REA, e a `10_TESTE_depuracao` guarda a bateria de depuração do `.exe` compilado (anti-depurador e leitura com o Ghidra), a última.
 
+- **Achar código sem abrir o arquivo inteiro (`cofre_senhas.py` tem ~900 KB):** use o mapa `trail`. Sabe o nome: `trail grep "def nome"` e `trail callers NOME`. Não sabe: `trail ask "palavras que existem no código"` (use "bloquear", não "bloqueado") e `trail map` para a visão geral. Sem o comando, `.trail\cache\cofre_senhas.md` serve para `grep`. Depois de mudar código, rode `4 - ATUALIZAR MAPA DO CODIGO - trail.bat` e confira se as linhas citadas em documentação ainda batem. `.trail\learnings\` guarda o que sessões anteriores decidiram e descartaram.
+
 Antes de editar uma função, leia sua docstring, os helpers chamados e os testes que a exercitam. Os nomes com `_` indicam detalhes internos por convenção, não uma API estável.
 
 ## Até onde esta documentação vai
@@ -161,7 +163,7 @@ Onde entra no `Cofre`: `__init__` (cria a sessão e a `ListaSelada`, apaga o tex
 | `ErroEstruturaInterna` | `ValueError` com texto da causa (quantidade/conteúdo de itens ou formato) quando os dados decifram mas a estrutura interna não confere; `Cofre.abrir` o transforma em `ArquivoCorrompido` com a causa. |
 | `_datas_das_copias(caminho)` | Texto com data e hora de cada cópia automática (`.bak1`…`.bak5`) para a tela de arquivo danificado. |
 | `_oferecer_restauracao(motivo)` | Tela de arquivo danificado: O QUE ACONTECEU / O QUE FOI PRESERVADO / CÓPIAS AUTOMÁTICAS; oferece restaurar a mais recente. |
-| `APARENCIAS_DISCRETAS` (`icones_marcas.py`) | 15 aparências (12 de aplicativo + Documento de Texto, Tabela de Cálculo, Apresentação de Slides); a posição na lista é o número salvo. Ícones quase chapados (`icone_discreto`). |
+| `APARENCIAS_DISCRETAS` (`icones_marcas.py`) | 15 aparências (12 de aplicativo + Documento de Texto, Informações do Sistema, Apresentação de Slides); a posição na lista é o número salvo. 12 ícones são PNGs prontos em `ICONES_PRONTOS` (`_icone_pronto`); PDF, Documento e Slides saem de `_desenho_discreto`. Ícones com degradê (`gr()` dentro de `_desenho_discreto`), estilo Windows 11; a 6ª é Limpeza Profunda (HD com vassoura). |
 | `ico_discreto(chave)` / `nome_arquivo_discreto(chave)` (`icones_marcas.py`) | Disfarce do ARQUIVO: bytes de um `.ico` (7 tamanhos em PNG) e nome do `.exe` sem acento e sem a palavra cofre. Usados pelo instalador (tabela `$DISFARCES`, que o teste `1_teste_instalador_tabela_de_disfarces.py` mantém igual à daqui). |
 | `_MASCARAS_FORMAS` / `_Tela.pintar(..., chave=)` (`cofre_senhas.py`) | Cache da cobertura por pixel de cada forma (ret, contorno, circ, anel): calculada uma vez, reaproveitada em outras cores/estados. Limite de 400 formas. |
 | `BarraLateral._desenhar` | Ganchos de clique/passada do mouse são `lambda ev=None, ...`: o Tk pode chamá-los sem o evento (erro visto no GitHub em 2026-12-02). |

@@ -110,7 +110,7 @@ try:
         ok(c._carregar_aparencia_discreta() == numero, f"exe '{im.nome_arquivo_discreto(chave)}' abre com a aparência '{titulo}'")
     sys.argv[0] = os.path.join(TMP, "CofreSenhas.exe")
     ok(c._carregar_aparencia_discreta() == 0, "exe com nome normal abre em Normal")
-    sys.argv[0] = os.path.join(TMP, im.nome_arquivo_discreto("tarefas"))
+    sys.argv[0] = os.path.join(TMP, im.nome_arquivo_discreto("clima"))
     c._salvar_aparencia_discreta(0)
     ok(c._carregar_aparencia_discreta() == 0, "escolha explícita 'Normal' dentro do programa vale mais que o nome do exe")
     c._salvar_aparencia_discreta(2)

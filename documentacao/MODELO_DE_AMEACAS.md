@@ -550,3 +550,15 @@ varredura de memória livre depois de abrir/salvar (F17). O que AINDA falta:
 
 - O título e o ícone da janela agora seguem o disfarce do `.exe` instalado (antes só o nome do arquivo e o ícone do arquivo mudavam; a janela dizia "Arca"). Vale só quando a aparência nunca foi escolhida dentro do programa. Não é proteção contra quem já está no computador: é discrição visual, como a aparência discreta. Ainda não rodado no Windows.
 - `filelock` das dependências de teste: 4.2.12 -> 4.3.3 (wheel conferida pelo SHA-256 do PyPI, `requirements-test-lock.txt` e `pacotes_NAO_MEXER\SHA256.txt` atualizados; wheel antiga removida). Rodar o pip-audit para confirmar que os avisos sumiram.
+
+### Adendo 71 (disfarces mais comuns)
+
+- Cronômetro, Lista de Tarefas, Leitor de E-books e Tabela de Cálculo viraram Relógio, Clima, Arquivos e Informações do Sistema; no mesmo dia o Relógio virou Limpeza Profunda (nomes que qualquer PC tem). Mesma posição na lista; o número salvo continua apontando para a mesma vaga. Continua sendo só discrição visual. Ainda não rodado no Windows (precisa recompilar; o teste `1_teste_aparencia_discreta.py` e `1_teste_instalador_tabela_de_disfarces.py` conferem as 15 chaves).
+
+### Adendo 72 (dica de uso no menu de disfarces)
+
+- O instalador marca cada disfarce como melhor para pendrive, melhor para PC ou serve nos dois (`$DISFARCE_USO`). É só orientação de escolha; não muda nenhuma proteção. Ainda não rodado no Windows.
+
+### Adendo 73 (qualidade estática e ruído do soak)
+
+- Bandit, Ruff, Vulture e mypy foram zerados com mudanças que não alteram o comportamento (anotações, comentários com motivo, parâmetros com `_`). Os `except Exception: pass` marcados com `# nosec B110` continuam sendo de propósito: são limpezas de melhor esforço que nunca podem derrubar o programa. Radon (6 funções complexas) fica como aceito. Ainda não rodado no Windows.

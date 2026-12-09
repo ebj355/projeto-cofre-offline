@@ -1,4 +1,4 @@
-﻿# Procura TODOS os CofreSenhas.exe conhecidos (tambem com nome de disfarce, ex.: 'Lista de Tarefas.exe') (compilação do projeto, instalação no PC e na raiz ou na pasta
+﻿# Procura TODOS os CofreSenhas.exe conhecidos (tambem com nome de disfarce, ex.: 'Limpeza Profunda.exe') (compilação do projeto, instalação no PC e na raiz ou na pasta
 # CofreSenhas de cada unidade/pendrive), mostra a lista do mais novo para o mais antigo e PERGUNTA qual testar.
 # Sem resposta em $Espera segundos, usa o primeiro (o mais novo): assim o "2 - TESTAR TUDO" nunca fica parado.
 # Escreve o caminho escolhido em $Saida (uma linha) ou deixa o arquivo vazio para "pular".
@@ -14,7 +14,7 @@ foreach ($u in [System.IO.DriveInfo]::GetDrives()) {            # cada unidade p
 }
 # Nomes que o .exe pode ter: o normal e os 15 de disfarce (2026-12-08). A lista vem do PROPRIO instalar_cofre.ps1
 # (tabela $DISFARCES), para nao ter uma segunda copia que fique desatualizada. Sem isso, um cofre instalado com
-# disfarce (ex.: 'Lista de Tarefas.exe') nao era achado e as baterias 7, 9 e 10 eram puladas.
+# disfarce (ex.: 'Limpeza Profunda.exe') nao era achado e as baterias 7, 9 e 10 eram puladas.
 $nomes = @('CofreSenhas.exe')
 $instalador = Join-Path $Raiz 'instalar_cofre.ps1'
 if (Test-Path -LiteralPath $instalador -PathType Leaf) {

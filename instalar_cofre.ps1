@@ -101,18 +101,27 @@ $DISFARCES = @(
     @('pdf', 'Leitor de PDF', 'Leitor de PDF.exe'),
     @('planilha', 'Planilha de Contas', 'Planilha de Contas.exe'),
     @('agenda', 'Agenda', 'Agenda.exe'),
-    @('cronometro', 'Cronômetro', 'Cronometro.exe'),
+    @('limpeza', 'Limpeza Profunda', 'Limpeza Profunda.exe'),
     @('fotos', 'Visualizador de Fotos', 'Visualizador de Fotos.exe'),
     @('musica', 'Player de Música', 'Player de Musica.exe'),
     @('conversor', 'Conversor de Unidades', 'Conversor de Unidades.exe'),
-    @('tarefas', 'Lista de Tarefas', 'Lista de Tarefas.exe'),
-    @('ebooks', 'Leitor de E-books', 'Leitor de Ebooks.exe'),
+    @('clima', 'Clima', 'Clima.exe'),
+    @('arquivos', 'Arquivos', 'Arquivos.exe'),
     @('gravador', 'Gravador de Voz', 'Gravador de Voz.exe'),
     @('documento', 'Documento de Texto', 'Documento de Texto.exe'),
-    @('tabela', 'Tabela de Cálculo', 'Tabela de Calculo.exe'),
+    @('sistema', 'Informações do Sistema', 'Informacoes do Sistema.exe'),
     @('slides', 'Apresentação de Slides', 'Apresentacao de Slides.exe')
 )
-$NOMES_EXE_POSSIVEIS = @('CofreSenhas.exe') + @($DISFARCES | ForEach-Object { $_[2] })
+# Onde cada disfarce convence mais (2026-12-09), mostrado entre parênteses na lista do instalador: 'pendrive' = ferramentas
+# portáteis que as pessoas costumam carregar num pendrive; 'pc' = programas que já vêm em todo computador; 'ambos'.
+$DISFARCE_USO = @{
+    calculadora = 'ambos'; notas = 'ambos'; pdf = 'pendrive'; planilha = 'ambos'; agenda = 'pc'
+    limpeza = 'pc'; fotos = 'pendrive'; musica = 'pendrive'; conversor = 'pendrive'; clima = 'pc'
+    arquivos = 'pc'; gravador = 'pc'; documento = 'ambos'; sistema = 'pendrive'; slides = 'ambos'
+}
+# Nomes de disfarce que já existiram e foram trocados (2026-12-09; o Relógio saiu no mesmo dia): ainda são reconhecidos para o instalador remover o programa antigo.
+$NOMES_EXE_ANTIGOS = @('Cronometro.exe', 'Lista de Tarefas.exe', 'Leitor de Ebooks.exe', 'Tabela de Calculo.exe', 'Relogio.exe')
+$NOMES_EXE_POSSIVEIS = @('CofreSenhas.exe') + @($DISFARCES | ForEach-Object { $_[2] }) + $NOMES_EXE_ANTIGOS
 
 # Arquivos do cofre que ficam escondidos e protegidos na pasta (Oculto + Sistema + Somente leitura). Só o
 # CofreSenhas.exe (e qualquer .bat, por segurança) continua visível -- é a ÚNICA coisa que deve aparecer na pasta:
@@ -444,8 +453,12 @@ function Instalar-Cofre([string]$LetraPedida = '') {
         Write-Host "   (só o nome e o ícone do arquivo; o cofre por dentro é sempre o mesmo)"
         Write-Host ""
         Write-Host "      0 = Normal  (CofreSenhas.exe)" -ForegroundColor Cyan
+        Write-Host "   Entre parênteses: onde o disfarce convence mais. Em verde: os que combinam com a sua instalação ($(if ($modoPc) { 'no computador' } else { 'em pendrive' }))." -ForegroundColor Gray
         for ($k = 0; $k -lt $DISFARCES.Count; $k++) {
-            Write-Host ("     {0,2} = {1}" -f ($k + 1), $DISFARCES[$k][2]) -ForegroundColor Cyan
+            $uso = $DISFARCE_USO[$DISFARCES[$k][0]]
+            $dica = switch ($uso) { 'pendrive' { '(melhor para pendrive)' } 'pc' { '(melhor para PC)' } default { '(serve no pendrive e no PC)' } }
+            $combina = ($uso -eq 'ambos') -or ($uso -eq 'pc' -and $modoPc) -or ($uso -eq 'pendrive' -and -not $modoPc)
+            Write-Host ("     {0,2} = {1}  {2}" -f ($k + 1), $DISFARCES[$k][2], $dica) -ForegroundColor $(if ($combina) { 'Green' } else { 'Cyan' })
         }
         Sep
         for ($q = 0; $q -lt 5; $q++) {

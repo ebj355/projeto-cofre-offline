@@ -83,6 +83,13 @@ ok(fim[4] <= ini[4] + 1, f"threads não se acumulam: {ini[4]} -> {fim[4]}")
 ok(fim[5] <= ini[5] + 1, f"instâncias de Cofre vivas não crescem: {ini[5]} -> {fim[5]}")
 ok((fim[6] - ini[6]) / 1024 < 2048, f"memória do Python sem crescimento descontrolado: {(fim[6] - ini[6]) / 1024:+.0f} KiB (limite 2048)")
 ok(not [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)], "nenhuma janela solta no fim")
+# Solta as imagens em cache ENQUANTO o Tk ainda existe: sem isto o Python as libera no fim do processo, depois do
+# root.destroy(), e o Image.__del__ do tkinter imprime "main thread is not in main loop" (ruído de 4 Tracebacks).
+for _nome in ("_CACHE_ICONES", "_PONTOS", "_CACHE_PECAS", "_IMAGENS_APOSENTADAS", "_MASCARAS_FORMAS"):
+    _cache = getattr(c, _nome, None)
+    if hasattr(_cache, "clear"):
+        _cache.clear()
+gc.collect(); root.update()
 root.destroy()
 print("\nTODOS OK" if all(f) else f"\nFALHAS: {f.count(False)} de {len(f)}")
 sys.exit(0 if all(f) else 1)

@@ -156,7 +156,7 @@ Observação do Linux: `3_teste_pentest_vazamento_memoria.py` (conta cópias de 
 
 ## Soak e cobertura (2026-11-16)
 - `1_TESTE_motor_do_cofre/1_teste_nucleo_soak_longa_duracao.py`: 1.000 ciclos seguidos (descritores, threads, memória, instâncias de Cofre). Roda sem `-X dev` (o modo dev o deixaria 50x mais lento).
-- `2_TESTE_telas_e_botoes/2_teste_gui_soak_longa_duracao.py`: 60 ciclos por padrão (cada um custa ~3 s); `COFRE_SOAK_CICLOS=1000` para a corrida longa.
+- `2_TESTE_telas_e_botoes/2_teste_gui_soak_longa_duracao.py`: 60 ciclos por padrão (cada um custa ~3 s); `COFRE_SOAK_CICLOS=1000` para a corrida longa. Desde 2026-12-09 o teste solta os caches de imagem antes de fechar a janela, para não imprimir o ruído "main thread is not in main loop".
 - `6_TESTE_ferramentas_dos_testes/cobertura_codigo.py` / `cobertura_codigo_windows.bat`: cobertura de código com ramificações (`resultados/cobertura_codigo.txt`, `cobertura_codigo.json` e `cobertura_html.zip`, todos diretamente em `resultados/`, sem subpastas persistentes). Fica fora da bateria padrão por ser lenta; a bateria 8 pergunta se deve incluí-la.
 
 ## Acréscimos de 2026-11-29
@@ -182,7 +182,7 @@ Observação do Linux: `3_teste_pentest_vazamento_memoria.py` (conta cópias de 
 
 - Novos: `1_teste_hibp_ambiente_hostil.py`, `1_teste_zerar_texto_com_acento.py`, `2_teste_gui_grupos_janela_minima.py`.
 - `2_teste_gui_desempenho_usabilidade.py`: o tempo do "Novo item" é medido com o `tracemalloc` desligado (ligado, ele media o próprio medidor); a memória continua medida com 10 aberturas a mais. Limite de 850 ms mantido.
-- Baterias 9 e 10: se ninguém passar o caminho, `7_TESTE_de_compilacao/_escolher_exe.ps1` lista todos os `CofreSenhas.exe` (compilação do projeto, `%USERPROFILE%\CofreSenhas`, pendrives) e pergunta qual; sem resposta em 60 s usa o mais novo. Também acha o `.exe` com nome de disfarce (ex.: `Lista de Tarefas.exe`; lista lida do `instalar_cofre.ps1`), só se tiver mais de 20 MB e a pasta for de cofre (`cofre.dat*` ou `instalacao_detalhada.log`) ou a de compilação (2026-12-08).
+- Baterias 9 e 10: se ninguém passar o caminho, `7_TESTE_de_compilacao/_escolher_exe.ps1` lista todos os `CofreSenhas.exe` (compilação do projeto, `%USERPROFILE%\CofreSenhas`, pendrives) e pergunta qual; sem resposta em 60 s usa o mais novo. Também acha o `.exe` com nome de disfarce (ex.: `Limpeza Profunda.exe`; lista lida do `instalar_cofre.ps1`), só se tiver mais de 20 MB e a pasta for de cofre (`cofre.dat*` ou `instalacao_detalhada.log`) ou a de compilação (2026-12-08).
 - "2 - TESTAR TUDO": pastas 8, 9 e 10 não pedem mais ENTER. No fim, `6_TESTE_ferramentas_dos_testes/encerrar_cofres_dos_testes.py` fecha os cofres abertos pelos testes (pede só o direito de encerrar, o único que a blindagem aceita).
 - Se o antivírus segurar o `.exe` novo, as baterias 7 e 10 recebem "Acesso negado": libere o arquivo no antivírus e rode de novo.
 

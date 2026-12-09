@@ -36,7 +36,7 @@ A tabela completa e a lista de decisões estão no `README.md` e em `documentaca
 **Não abra uma issue pública** com detalhes de uma vulnerabilidade. Avise em particular antes, por um destes caminhos:
 
 - **Relato privado do GitHub:** na página do repositório, aba **Security**, botão **Report a vulnerability** (se estiver ativado).
-- **Contato direto com a Arca Sistemas:** [PREENCHER: e-mail ou canal oficial]
+- **Se esse botão não aparecer:** abra uma issue pública só pedindo contato privado, **sem nenhum detalhe da falha** (escreva apenas "quero relatar um problema de segurança"). O responsável responde por ali e combina um canal privado.
 
 Para ajudar a resolver mais rápido, conte:
 

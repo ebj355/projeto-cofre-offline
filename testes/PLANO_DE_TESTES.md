@@ -199,7 +199,7 @@ Achados: (1) barra lateral (contador à direita espremido por nomes longos): cor
 
 - Novos: `1_teste_hibp_ambiente_hostil.py`, `1_teste_zerar_texto_com_acento.py`, `2_teste_gui_grupos_janela_minima.py`.
 - `2_teste_gui_desempenho_usabilidade.py`: o tempo do "Novo item" é medido com o `tracemalloc` desligado (ligado, ele media o próprio medidor); a memória continua medida com 10 aberturas a mais. Limite de 850 ms mantido.
-- Baterias 9 e 10: se ninguém passar o caminho, `7_TESTE_de_compilacao/_escolher_exe.ps1` lista todos os `CofreSenhas.exe` (compilação do projeto, `%USERPROFILE%\CofreSenhas`, pendrives) e pergunta qual; sem resposta em 60 s usa o mais novo. Também acha o `.exe` com nome de disfarce (ex.: `Lista de Tarefas.exe`; lista lida do `instalar_cofre.ps1`), só se tiver mais de 20 MB e a pasta for de cofre (`cofre.dat*` ou `instalacao_detalhada.log`) ou a de compilação (2026-12-08).
+- Baterias 9 e 10: se ninguém passar o caminho, `7_TESTE_de_compilacao/_escolher_exe.ps1` lista todos os `CofreSenhas.exe` (compilação do projeto, `%USERPROFILE%\CofreSenhas`, pendrives) e pergunta qual; sem resposta em 60 s usa o mais novo. Também acha o `.exe` com nome de disfarce (ex.: `Limpeza Profunda.exe`; lista lida do `instalar_cofre.ps1`), só se tiver mais de 20 MB e a pasta for de cofre (`cofre.dat*` ou `instalacao_detalhada.log`) ou a de compilação (2026-12-08).
 - "2 - TESTAR TUDO": pastas 8, 9 e 10 não pedem mais ENTER. No fim, `6_TESTE_ferramentas_dos_testes/encerrar_cofres_dos_testes.py` fecha os cofres abertos pelos testes (pede só o direito de encerrar, o único que a blindagem aceita).
 - Se o antivírus segurar o `.exe` novo, as baterias 7 e 10 recebem "Acesso negado": libere o arquivo no antivírus e rode de novo.
 
