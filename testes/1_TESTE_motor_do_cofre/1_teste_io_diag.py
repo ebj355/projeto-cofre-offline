@@ -212,8 +212,8 @@ ok(P.encode() not in bruto and d.encode() not in bruto and b"cofre" not in bruto
 res = c.diag_ler(P, priv)
 ok(res is not None and len(res[0]) == 2 and res[1] == 0, "com a chave do cofre, lê os 2 registros autenticados")
 m, cod, err, linha, ver = res[0][0]
-ok(cod == c.DIAG_GRAVACAO and err == errno.ENOSPC and ver == c._versao_num() and abs(m - time.time() / 60) < 5,
-   "registro traz código, errno, versão e minuto")
+ok(cod == c.DIAG_GRAVACAO and err == errno.ENOSPC and ver == c._versao_num() and abs(m - time.time() / 3600) < 1,
+   "registro traz código, errno, versão e hora (arredondada para a hora cheia, 2026-12-08)")
 ok("espaço" in c.diag_descrever(cod, err), "o texto legível só existe ao mostrar (dentro do cofre aberto)")
 outra = base64.b64encode(os.urandom(32))
 ok(c.diag_ler(P, os.urandom(32)) is None, "com outra chave não lê nada")

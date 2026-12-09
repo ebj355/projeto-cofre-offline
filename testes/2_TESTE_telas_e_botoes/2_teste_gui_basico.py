@@ -17,7 +17,7 @@ app = c.App(root, P)
 passos = []
 def etapa(nome, f):
     try: f(); passos.append(("OK", nome))
-    except Exception as e: passos.append(("ERRO", f"{nome}: {type(e).__name__}: {e}"))
+    except Exception as e: passos.append(("FALHOU", f"{nome}: {type(e).__name__}: {e}"))
 def roteiro():
     etapa("tela de desbloqueio", lambda: None)
     app.cofre = c.Cofre.abrir(P, senha="cavalo azul come pizza na chuva")
@@ -46,15 +46,16 @@ def roteiro():
             if ch.winfo_class() == "Button" and len(ch.cget("text")) == 1: btns2.append(ch)
             achar_b2(ch)
     achar_b2(vk)
-    passos.append(("OK" if len(entradas[2].get()) == 1 else "ERRO", f"VK inseriu 1 caractere; teclas: {len(btns)}"))
+    passos.append(("OK" if len(entradas[2].get()) == 1 else "FALHOU", f"VK inseriu 1 caractere; teclas: {len(btns)}"))
     passos.append(("INFO", f"layout antes {antes} depois {[b.cget('text') for b in btns2][:5]}"))
     etapa("Ctrl+C bloqueado no campo de senha", lambda: None)
     r = entradas[2].event_generate("<<Copy>>")
     etapa("bloquear (fecha tudo)", app.bloquear)
-    passos.append(("OK" if app.cofre is None and not [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)] else "ERRO", "cofre fechado e janelas destruídas"))
+    passos.append(("OK" if app.cofre is None and not [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)] else "FALHOU", "cofre fechado e janelas destruídas"))
     etapa("copiar/limpar clipboard", lambda: (app._copiar_texto("x", "t"), app._limpar_clip(forcar=True)))
     root.after(100, root.destroy)
 root.after(300, roteiro)
 root.mainloop()
 for s, n in passos: print(f"[{s}] {n}")
 os.remove(P)
+sys.exit(1 if any(s == "FALHOU" for s, n in passos) else 0)   # F16: antes usava "ERRO" (o executor so reconhece [FALHOU]/FALHOU/[X]/FAIL) e nunca saia != 0

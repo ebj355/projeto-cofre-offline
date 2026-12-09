@@ -65,10 +65,14 @@ if os.name == "nt" and os.environ.get("COFRE_GUI_TESTS_BACKGROUND") == "1":
         def init_background_window(self, *args, **kwargs):
             original(self, *args, **kwargs)
             _send_to_background(self)
+            # `event=None`: o Tk às vezes chama este comando SEM evento (um `after` já pendente cujo nome de comando foi
+            # reaproveitado por este bind quando a janela antiga foi destruída: o Python reutiliza o id do objeto). Sem o
+            # padrão, isso virava "TypeError: ... missing 1 required positional argument: 'event'" e derrubava o teste de
+            # fluidez. É a mesma convenção dos binds de <Map> do próprio cofre (`lambda e=None: ...`).
             self.bind(
                 "<Map>",
-                lambda event, window=self: (
-                    _send_to_background(window) if event.widget is window else None
+                lambda event=None, window=self: (
+                    _send_to_background(window) if event is None or event.widget is window else None
                 ),
                 add="+",
             )

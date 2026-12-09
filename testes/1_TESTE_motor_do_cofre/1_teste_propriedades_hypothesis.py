@@ -36,25 +36,32 @@ SENHA = st.text(ALFABETO, min_size=cs.MIN_SENHA, max_size=80).filter(lambda s: s
 ITEM = st.fixed_dictionaries({"servico": TEXTO, "login": TEXTO, "senha": TEXTO})
 
 
+def _copia(txt):
+    """Texto NOVO na memória, com o mesmo conteúdo. O cofre apaga com zeros (de propósito) os textos que recebe ao fechar;
+    se o teste entregasse o objeto do Hypothesis, ele seria zerado por dentro e o Hypothesis quebraria sozinho
+    (ValueError: 0 is not in list) ao tentar reduzir o exemplo. Cada chamada ao cofre recebe a sua própria cópia."""
+    return "".join([txt[:1], txt[1:]]) if len(txt) > 1 else txt
+
+
 @CONF
 @given(senha=SENHA, itens=st.lists(ITEM, max_size=8))
 def ida_e_volta(senha, itens):
     pasta = tempfile.mkdtemp(prefix="cofre_hyp_")
     try:
-        esperado = [{k: v.encode("utf-8").decode("utf-8") for k, v in i.items()} for i in itens]
+        esperado = [{k: _copia(v) for k, v in i.items()} for i in itens]
         caminho = os.path.join(pasta, "cofre.dat")
-        c = cs.Cofre.criar(caminho, senha, modo=cs.MODO_S, nivel="alto")
-        c.registros = [dict(i) for i in itens]
+        c = cs.Cofre.criar(caminho, _copia(senha), modo=cs.MODO_S, nivel="alto")
+        c.registros = [{k: _copia(v) for k, v in i.items()} for i in itens]
         c.salvar()
         c.fechar()
-        c2 = cs.Cofre.abrir(caminho, senha=senha)
+        c2 = cs.Cofre.abrir(caminho, senha=_copia(senha))
         try:
             lidos = [{k: r.get(k) for k in ("servico", "login", "senha")} for r in c2.registros]
             assert lidos == esperado, "itens diferentes depois de salvar e reabrir"
         finally:
             c2.fechar()
         # a forma NFD da mesma senha tambem precisa abrir (o cofre normaliza para NFC)
-        c3 = cs.Cofre.abrir(caminho, senha=unicodedata.normalize("NFD", senha))
+        c3 = cs.Cofre.abrir(caminho, senha=unicodedata.normalize("NFD", _copia(senha)))
         c3.fechar()
     finally:
         shutil.rmtree(pasta, ignore_errors=True)

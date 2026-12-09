@@ -77,6 +77,11 @@ except ImportError:
     sys.exit(0)
 
 import cofre_senhas as cs
+# Janelas em segundo plano nunca recebem foco: sem isto o bloqueio por falta de foco (20 s) tranca o cofre no meio do teste.
+cs.App._app_sem_foco = lambda self: False
+# O bloqueio por INATIVIDADE (padrao 1 min sem uso) tambem sai do caminho: sem cliques, o cofre se trancava no meio do teste
+# (a foto da cena "principal" virava a tela de DESBLOQUEIO e o dialogo "Novo item" era destruido). Tem teste proprio.
+cs.App.INATIVIDADE_MS = 6 * 3600 * 1000
 
 EH_WINDOWS = sys.platform == "win32"
 cs.proteger_contra_captura = lambda janela: True          # SO neste processo de teste: sem isso a janela sai preta nas fotos

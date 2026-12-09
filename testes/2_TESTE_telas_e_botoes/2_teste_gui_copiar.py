@@ -37,7 +37,9 @@ root.clipboard_clear()
 def no_form():
     d = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)][0]
     bs = [b for b in todos(d, "TButton") if b.cget("text") == "Copiar"]
-    ok(len(bs) == 6, f"formulário: copiar em senha, senha extra, PIN, chave, nº da conta e agência ({len(bs)})")
+    # Os campos extras (senha extra, PIN, chave, nº da conta, agência) só são CRIADOS quando o item os tem ou o usuário clica em
+    # "＋ ..." (item 58 do MODELO_DE_AMEACAS: formulário mais leve e limpo). Este item só tem senha e PIN, então são 2 botões.
+    ok(len(bs) == 2, f"formulário: copiar só nos campos secretos que o item tem (senha e PIN) ({len(bs)})")
     bs[0].invoke(); root.update()
     ok(root.clipboard_get() == "S3nha-Do-Banco!", "copiar pelo formulário funciona")
     root.update(); _foto(os.path.join(W, "form.png"))

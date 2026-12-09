@@ -7,8 +7,8 @@ rem   4) 8_14_COBERTURA_DO_CODIGO.py: quanto do cofre_senhas.py os testes do nuc
 rem A pasta pode ficar em qualquer lugar dentro do projeto: o atalho sobe ate achar o cofre_senhas.py.
 rem Como a bateria oficial, cria um ambiente TEMPORARIO com as bibliotecas do lock (usa a pasta pacotes_NAO_MEXER\ se houver
 rem wheels nela; senao baixa, sempre conferindo hash) e apaga o ambiente no fim. Nada e instalado no seu Python.
-rem Uso: 8 - RODAR ESTA PASTA - testes extras.bat                 (roda o 1 e PERGUNTA se roda tambem o 2)
-rem      8 - RODAR ESTA PASTA - testes extras.bat COBERTURA       (roda o 1 e o 2, sem perguntar)
+rem Uso: 8 - RODAR ESTA PASTA - testes extras.bat                 (roda TUDO sozinho, sem perguntar)
+rem      8 - RODAR ESTA PASTA - testes extras.bat COBERTURA       (igual ao sem argumento)
 rem      8 - RODAR ESTA PASTA - testes extras.bat SO-INTEGRIDADE  (roda so o 1, sem perguntar)
 rem Resultados basicos: testes\resultados\resultado_testes_extras.txt e os relatorios individuais.
 rem Uma copia consolidada fica em testes\resultados\resultados completos\RESULTADO COMPLETO - TESTES EXTRAS.txt.
@@ -142,15 +142,7 @@ if "%RC%"=="0" (
 )
 
 if defined SO_INTEGRIDADE goto :fim
-if not defined FAZ_COBERTURA (
-  echo.
-  choice /c SN /n /m "  Rodar tambem a COBERTURA do codigo? E lenta (roda todos os testes do nucleo). S = sim, N = nao: "
-  if not errorlevel 2 set "FAZ_COBERTURA=1"
-)
-if not defined FAZ_COBERTURA (
-  echo [PULADO] Cobertura do codigo - nao pedida nesta rodada >> "%SAIDA%"
-  goto :fim
-)
+rem Sem perguntas: sozinho, este atalho roda TUDO (inclusive a cobertura). So SO-INTEGRIDADE pula a cobertura.
 echo ... 4) Cobertura do codigo (demora)
 "%PY%" "%AQUI%8_14_COBERTURA_DO_CODIGO.py"
 set "RC=%errorlevel%"

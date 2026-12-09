@@ -38,6 +38,7 @@ _Gerado por `testes/6_TESTE_ferramentas_dos_testes/gerar_indices.py` (não edite
 | `1_teste_mensagem_integridade_clara.py` | Mensagem de integridade clara: byte alterado diz que falhou a autenticidade (senha certa, nada gasto, sem dado do cofre); estrutura interna tem texto próprio; datas das cópias automáticas. |
 | `1_teste_disfarce_arquivo_ico_e_nome.py` | Disfarce do arquivo: `.ico` válido e nome de `.exe` seguro para as 15 aparências. |
 | `1_teste_instalador_tabela_de_disfarces.py` | A tabela de disfarces do instalador (PowerShell) é igual à do programa. Só lê texto. |
+| `1_teste_zerar_texto_sem_api_internado.py` | Apagar texto da memória em Python 3.11/3.12 (sem `sys._is_interned`): comum apagado, internado intocado. |
 | `1_teste_nucleo_caminhos_especiais.py` | CAMINHOS COMPLICADOS: espaços, acentos, símbolos, emoji e caminhos muito longos. O cofre pode estar em `D:\Meus Documentos\Cofre de Senhas (Teste)!\`, no perfil de alguém chamado 'José Ção', num |
 | `1_teste_nucleo_concorrencia_multiprocessos.py` | CONCORRÊNCIA ENTRE VÁRIOS PROCESSOS no mesmo cofre (mais pesado que o teste de 2 instâncias). O que já existia: `1_teste_trava_instancias.py` (2-3 processos pedem a trava) e `1_teste_queda_e_memoria.py` (2 instâncias |
 | `1_teste_nucleo_conflito_e_diagnostico.py` | DUAS JANELAS NO MESMO COFRE + DIAGNÓSTICO CIFRADO + SELO DA PLANILHA SEM A ABA DE SELO. 1) Duas instâncias abrem o mesmo .dat; a primeira salva; a segunda NÃO pode sobrescrever em silêncio (ConflitoGravacao) e o |
@@ -84,3 +85,6 @@ _Gerado por `testes/6_TESTE_ferramentas_dos_testes/gerar_indices.py` (não edite
 | `1_teste_vazamento_processos.py` | VAZAMENTO DE MEMÓRIA na lista de processos do Windows (usada ao abrir/criar o cofre e pelo monitor anti-espião). Defeito que este teste pega: se a estrutura do Windows (PROCESSENTRY32W) for declarada DENTRO da função, cada chamada |
 | `1_teste_virtuallock.py` | Testa o VirtualLock da dek e da _ks (adendo 28, ponto 4). Usa um Windows FALSO (mock): nada é travado de verdade, só se confere que o programa pede para travar/destravar na hora certa e que uma falha não derruba nada. |
 | `PECA_DE_TESTE_cofre_versao_4_antiga.py` | FIXTURE (peça de teste, não é teste): cópia do programa na versão 4 antiga. Serve só para o teste_severo provar que cofres do formato antigo ainda abrem. Não apagar. |
+
+## Testes novos de 2026-12-03 (revisão linha a linha)
+- `1_teste_pasta_onefile_nome_com_colchetes.py`, `1_teste_clipboard_falha_zera_bloco.py`, `1_teste_csv_nao_altera_dialeto_global.py`, `1_teste_abrir_nfd_falta_de_memoria_nao_gasta_tentativa.py`, `1_teste_varredura_limite_total_de_bytes.py`

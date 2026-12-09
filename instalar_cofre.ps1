@@ -161,7 +161,7 @@ function Get-InstalacaoLegada([string]$destino) {
     $itemPasta = Get-Item -LiteralPath $pasta -Force -ErrorAction Stop
     $itens = @(Get-ChildItem -LiteralPath $pasta -Force -File -ErrorAction Stop)
     $nomesPrograma = @('CofreSenhas.exe', 'CofreSenhas-arm64.exe', 'Abrir_Cofre.bat',
-                       'CofreSenhas.sha256', 'CofreSenhas-arm64.sha256', 'cofre_senhas.py', 'icones_marcas.py') + @($NOMES_EXE_POSSIVEIS)
+                       'CofreSenhas.sha256', 'CofreSenhas-arm64.sha256', 'cofre_senhas.py', 'icones_marcas.py')
     $programas = @($itens | Where-Object { $_.Name -in $nomesPrograma } | ForEach-Object { $_.Name })
     $cofres = @($itens | Where-Object { $_.Name -like 'cofre.dat*' } | ForEach-Object { $_.Name })
     $chaves = @($itens | Where-Object { $_.Extension -ieq '.key' } | ForEach-Object { $_.Name })
@@ -181,7 +181,7 @@ function Get-OpcaoInstalacaoLegada([string]$resposta) {
 }
 function Remove-ProgramaLegado([string]$pasta) {
     $nomes = @('CofreSenhas.exe', 'CofreSenhas-arm64.exe', 'Abrir_Cofre.bat',
-               'CofreSenhas.sha256', 'CofreSenhas-arm64.sha256', 'cofre_senhas.py', 'icones_marcas.py') + @($NOMES_EXE_POSSIVEIS)
+               'CofreSenhas.sha256', 'CofreSenhas-arm64.sha256', 'cofre_senhas.py', 'icones_marcas.py')
     $removidos = @()
     $falhas = @()
     foreach ($nome in $nomes) {
@@ -307,6 +307,18 @@ function Instalar-Cofre([string]$LetraPedida = '') {
               else { '' }
     if ($LetraPedida) { $padrao = "$LetraPedida".Trim().TrimEnd(':', '\').ToUpper() }   # a letra do .bat é só a SUGESTÃO
     # Sempre pergunta onde instalar: pendrive (recomendado) ou uma pasta no computador.
+    if (-not $testeSandbox) {
+        Write-Host ""
+        Sep
+        Write-Host "   Boas-vindas! Este instalador monta o seu cofre de senhas em 3 passos:" -ForegroundColor White
+        Write-Host "     1. escolher ONDE instalar (pendrive ou pasta no computador)"
+        Write-Host "     2. escolher COMO o arquivo aparece (nome e ícone normais ou de disfarce)"
+        Write-Host "     3. conferir o resumo e começar (leva de 5 a 20 minutos; é só esperar)"
+        Write-Host ""
+        Write-Host "   Dicas: V = voltar uma pergunta  |  N = cancelar  |  ENTER aceita a opção recomendada." -ForegroundColor DarkGray
+        Write-Host "   Antes de compilar você vê um resumo e ainda pode cancelar." -ForegroundColor DarkGray
+        Sep
+    }
     $voltarMenu = $false
     do {   # 'V' (voltar) nas perguntas de baixo retorna a esta escolha (2026-12-03)
     $voltarMenu = $false
@@ -527,7 +539,7 @@ function Instalar-Cofre([string]$LetraPedida = '') {
             }
         }
     }
-    $exeExistente = @($NOMES_EXE_POSSIVEIS | ForEach-Object { Join-Path $destino $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }) | Select-Object -First 1
+    $exeExistente = @($NOMES_EXE_POSSIVEIS | ForEach-Object { Join-Path $destino $_ } | Where-Object { (Test-Path -LiteralPath $_ -PathType Leaf) -and ((Get-Item -LiteralPath $_).Length -gt 20MB) }) | Select-Object -First 1
     if (-not $confirmouVersaoAnterior -and $exeExistente) {
         Write-Host ""
         Write-Host "   Já existe uma versão do programa em $destino." -ForegroundColor Yellow
@@ -689,6 +701,7 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
                         } catch { Info "aviso: não consegui apagar $dadosLocais (apague essa pasta manualmente)." }
                     }
                 }
+                $apagouTudo = $true      # a limpeza final remove também os .exe e as pastas temporárias de nomes antigos
                 Ok "cofre antigo APAGADO: você vai criar um cofre novo, do zero, quando abrir o programa"
             } else { Info ("Você digitou '{0}', e não a palavra APAGAR. NADA foi apagado: o cofre foi MANTIDO. Para apagar, rode de novo e digite APAGAR." -f ([string]$confZero).Trim()) }
         } else { Info "O cofre atual foi mantido; só o programa será atualizado." }
@@ -743,7 +756,7 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
             Write-Host ""
             Write-Host "   ATENÇÃO: há um cofre (.dat) ou chave (.key) em $mesa (disco do Windows)." -ForegroundColor Yellow
             Write-Host "   Ele NÃO foi apagado. Mova-o para o pendrive ($destino) e apague da Área de Trabalho." -ForegroundColor Yellow
-        } elseif (-not ($itens | Where-Object { $_.Name -notin $NOMES_EXE_POSSIVEIS })) {
+        } elseif (-not ($itens | Where-Object { $_.Name -ne 'CofreSenhas.exe' })) {
             Remove-Item $mesa -Recurse -Force -ErrorAction SilentlyContinue
             if (-not (Test-Path $mesa)) { Ok "cópia antiga do programa removida da Área de Trabalho" }
         }
@@ -843,6 +856,18 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
         catch { Info "aviso: não consegui marcar $copiaFonte como somente leitura (a conferência do hash continua valendo)." }
     }
     Ok "usando $($fonte.FullName) (versão $(Versao-Do-Cofre $fonte), modificado em $($fonte.LastWriteTime.ToString('dd/MM/yyyy HH:mm')))"
+    if (-not $testeSandbox) {
+        Write-Host ""
+        Sep
+        Write-Host "   Resumo da instalação" -ForegroundColor White
+        Write-Host ""
+        Write-Host "     Onde:     $destino"
+        Write-Host "     Arquivo:  $nomeExe$(if ($disfarceChave) { '  (disfarce: ' + $disfarceTitulo + ')' } else { '  (normal)' })"
+        Write-Host "     Duração:  de 5 a 20 minutos. Pode deixar o computador trabalhando."
+        Write-Host "     Seguro:   se já houver cofre nesta pasta, ele é mantido; só o programa é trocado."
+        Sep
+        if ("$(Read-Host '   [ENTER = começar / N = cancelar]')".Trim() -match '^[nN]$') { Info "Cancelado pelo usuário. Nada foi instalado."; return }
+    }
     $exe = Join-Path $obra 'CofreSenhas.exe'
     $final = Join-Path $destino $nomeExe
     Marca '1/5 Conferência dos arquivos-fonte'
@@ -1334,11 +1359,31 @@ print(a)
     # não ficar o CofreSenhas.exe velho ao lado do novo (2026-12-03). Só os nomes da lista; o cofre.dat nunca é tocado.
     foreach ($nomeAntigo in @($NOMES_EXE_POSSIVEIS | Where-Object { $_ -ne $nomeFinal })) {
         $exeAntigo = Join-Path $destino $nomeAntigo
-        if (Test-Path -LiteralPath $exeAntigo -PathType Leaf) {
+        # Nomes de disfarce são nomes COMUNS (Agenda.exe...): só apaga se parecer o programa do cofre (mais de 20 MB) e
+        # se a pasta for de cofre (tem cofre.dat ou o log do próprio instalador); nunca mexe num arquivo de outro programa com o mesmo nome.
+        if ((Test-Path -LiteralPath $exeAntigo -PathType Leaf) -and ((Get-Item -LiteralPath $exeAntigo).Length -gt 20MB) -and
+            (@(Get-ChildItem -LiteralPath $destino -Force -Filter 'cofre.dat*' -ErrorAction SilentlyContinue).Count -gt 0 -or
+             (Test-Path -LiteralPath (Join-Path $destino 'instalacao_detalhada.log') -PathType Leaf) -or $apagouTudo -eq $true -or
+             $nomeAntigo -eq 'CofreSenhas.exe')) {
             try {
                 Remove-Item -LiteralPath $exeAntigo -Force -ErrorAction Stop
                 Ok "programa antigo removido: $nomeAntigo"
             } catch { Info "aviso: não consegui remover o programa antigo $nomeAntigo (feche-o se estiver aberto e apague à mão)." }
+        }
+    }
+    # Pastas temporárias que o programa deixou ao lado dos .exe (uma por nome de programa: 'Calculadora', 'Bloco de Notas'...,
+    # com CofreSenhas_em_uso_* dentro) e sobras de execuções que travaram. Só pastas com o nome de um programa da lista E que
+    # tenham dentro somente CofreSenhas_em_uso_*, ou nada; e só os CofreSenhas_em_uso_* (qualquer pasta que não seja isso fica).
+    foreach ($nomeExe in $NOMES_EXE_POSSIVEIS) {
+        $pastaTemp = Join-Path $destino ([IO.Path]::GetFileNameWithoutExtension($nomeExe))
+        if (-not (Test-Path -LiteralPath $pastaTemp -PathType Container)) { continue }
+        $outros = @(Get-ChildItem -LiteralPath $pastaTemp -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike 'CofreSenhas_em_uso_*' })
+        if ($outros.Count -gt 0) { continue }
+        foreach ($sobra in @(Get-ChildItem -LiteralPath $pastaTemp -Force -Directory -ErrorAction SilentlyContinue)) {
+            try { Remove-Item -LiteralPath $sobra.FullName -Recurse -Force -ErrorAction Stop } catch {}
+        }
+        if ($nomeExe -ne $nomeFinal) {
+            try { Remove-Item -LiteralPath $pastaTemp -Force -ErrorAction Stop; Ok "pasta temporária antiga removida: $([IO.Path]::GetFileName($pastaTemp))" } catch {}
         }
     }
     # O destino guarda só o programa compilado: remove fontes soltos de instalações antigas.

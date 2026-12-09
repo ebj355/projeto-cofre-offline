@@ -7,3 +7,4 @@ if "No module named pyflakes" in r.stderr:
     print("pyflakes ausente (pip install pyflakes): só a sintaxe foi conferida"); sys.exit(0)
 ruins = [l for l in r.stdout.splitlines() if "undefined name" in l or "redefinition of unused" in l and "def " in l]
 print("FALHAS:", ruins)
+sys.exit(1 if ruins else 0)   # achado F16: antes sempre saia 0, mesmo achando nome indefinido de verdade

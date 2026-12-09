@@ -97,6 +97,9 @@ import cofre_senhas as cs
 # As janelas deste teste ficam em segundo plano (nunca recebem o foco). Sem isto o cofre se tranca sozinho depois de
 # BLOQUEIO_SEM_FOCO_S (20 s) fora do foco e o teste quebra no meio (cofre = None). O bloqueio por foco tem teste proprio.
 cs.App._app_sem_foco = lambda self: False
+# O bloqueio por INATIVIDADE (padrao 1 min sem uso) tambem sai do caminho: sem cliques, o cofre se trancava no meio do teste
+# (a foto da cena "principal" virava a tela de DESBLOQUEIO e o dialogo "Novo item" era destruido). Tem teste proprio.
+cs.App.INATIVIDADE_MS = 6 * 3600 * 1000
 
 EH_WINDOWS = sys.platform == "win32"
 cs.proteger_contra_captura = lambda janela: True          # SO neste processo de teste: sem isso a janela sai preta nas fotos
@@ -562,9 +565,11 @@ print("\n== 3) Dialogos: abrir, varrer geometria, apertar tudo dentro, fechar")
 
 def abrir_e_varrer(rotulo, abrir_fn, apertar_tudo=True):
     e0 = len(erros_tk)
-    achados = {"probs": None, "fechou": False, "feito": False}
+    achados = {"probs": None, "fechou": False, "feito": False, "encerrado": False}
 
     def visitar():
+        if achados["encerrado"]:      # passada ja terminada (sem janela): sem isto o visitante velho continuava a cada 120 ms,
+            return                    # roubava o dialogo da PROXIMA passada (apertava tudo e fechava) e ela saia como PULADO
         tops = janelas_extras(root)
         if not tops:
             root.after(120, visitar)
@@ -605,6 +610,7 @@ def abrir_e_varrer(rotulo, abrir_fn, apertar_tudo=True):
         except tk.TclError:
             break
         time.sleep(0.02)
+    achados["encerrado"] = True
     try:
         root.after_cancel(guarda)
     except tk.TclError:

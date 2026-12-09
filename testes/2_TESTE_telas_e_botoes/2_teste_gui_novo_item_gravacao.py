@@ -81,6 +81,18 @@ class Formulario:
         except tk.TclError:
             return False
 
+    CHIP_DO_CAMPO = {"senha_extra": "Senha extra", "pin": "PIN", "chave": "Chave / token",
+                     "numero_conta": "Nº da conta", "agencia": "Agência"}
+
+    def _campo(self, k):
+        """Campo extra só existe depois do clique em '＋ ...' (como o usuário faz); abre o chip se ainda não abriu."""
+        if k not in self.campos and k in self.CHIP_DO_CAMPO:
+            chip = A.achar_botao(self.janela, "＋ " + self.CHIP_DO_CAMPO[k])
+            if chip is not None:
+                chip.invoke()
+                A.bombear(self.root, 0.2)
+        return self.campos[k]
+
     def preencher(self, **valores):
         for k, val in valores.items():
             if k in ("notas", "codigos"):
@@ -94,7 +106,7 @@ class Formulario:
             elif k == "ativo":
                 self.v["status"].set(bool(val))
             else:
-                w = self.campos[k]
+                w = self._campo(k)
                 w.delete(0, "end")
                 w.insert(0, val)
 
@@ -105,7 +117,7 @@ class Formulario:
             return self.v["cp"].get()
         if k == "ativo":
             return self.v["status"].get()
-        return self.campos[k].get()
+        return self._campo(k).get()
 
     def apertar_salvar(self):
         b = A.achar_botao(self.janela, "Salvar item")
@@ -354,7 +366,7 @@ def principal():
         for chave, rotulo in CHIPS.items():
             chip = botao_com_texto(f.janela, "＋ " + rotulo)
             rel.verifica(chip is not None, f"existe o chip '＋ {rotulo}'")
-            if chip is None or chave not in f.campos:
+            if chip is None:
                 continue
             chip.invoke()
             A.bombear(root, 0.2)

@@ -64,6 +64,10 @@ for i in range(1, CICLOS + 1):
     if i == AQUECE or i % PASSO == 0:
         gc.collect()
         amostras.append((i, descritores(), threading.active_count(), cofres_vivos(), tracemalloc.get_traced_memory()[0]))
+    if i == 1 or i % 25 == 0:
+        # Progresso com hora: o executor encerra o teste que fica 600 s SEM imprimir nada. Antes só havia saída no fim, então um
+        # soak LENTO (Windows + antivírus gravando 1.000 vezes) parecia "travado" e, se travar de verdade, aqui aparece em que ciclo.
+        print(f"  ... ciclo {i}/{CICLOS} | {time.time() - t0:.0f}s | {(time.time() - t0) / i * 1000:.0f} ms por ciclo", flush=True)
 seg = time.time() - t0
 print(f"  {CICLOS} ciclos em {seg:.1f}s ({1000 * seg / CICLOS:.1f} ms por ciclo)")
 for a in amostras:

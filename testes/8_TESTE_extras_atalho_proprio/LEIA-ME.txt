@@ -13,7 +13,8 @@ O atalho cria um ambiente TEMPORARIO com as bibliotecas do requirements-test-loc
 wheels nela; senao baixa, sempre conferindo hash) e o apaga no fim. Nada e instalado no seu Python.
 
 Argumentos do .bat:
-  COBERTURA        roda o teste de integridade e a cobertura, sem perguntar
+  (sem argumento)  roda TUDO sozinho, sem perguntar nada (integridade, visual, sem rastro e cobertura)
+  COBERTURA        igual ao sem argumento
   SO-INTEGRIDADE   roda so o teste de integridade
 
 Relatorios basicos e individuais: testes\resultados\.

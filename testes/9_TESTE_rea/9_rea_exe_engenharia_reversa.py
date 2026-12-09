@@ -153,11 +153,45 @@ def terminar(codigo=None):
 
 
 # ---------------------------------------------------------------------------------------------------------------
+
+def _nomes_exe_possiveis():
+    """Nomes que o .exe do cofre pode ter: 'CofreSenhas.exe' e os 15 de disfarce (ex.: 'Lista de Tarefas.exe').
+    A lista vem do PROPRIO instalar_cofre.ps1 (tabela $DISFARCES), para nao existir uma segunda copia desatualizada
+    (2026-12-08: um cofre instalado com disfarce nao era achado e a bateria era pulada)."""
+    nomes = ["CofreSenhas.exe"]
+    try:
+        with open(os.path.join(RAIZ, "instalar_cofre.ps1"), encoding="utf-8-sig") as fh:
+            nomes += re.findall(r"@\('[a-z]+',\s*'[^']+',\s*'([^']+\.exe)'\)", fh.read())
+    except OSError:
+        pass
+    return nomes
+
+
+def _exe_na_pasta(pasta):
+    """Devolve o .exe do cofre dentro de 'pasta' (nome normal ou de disfarce) ou None. Nomes de disfarce sao comuns
+    (Agenda.exe...): so aceita, como o instalador, se tiver mais de 20 MB e a pasta for de cofre (cofre.dat* ou o
+    log do instalador), para nunca testar um programa de outra pessoa com o mesmo nome."""
+    for nome in _nomes_exe_possiveis():
+        c = os.path.join(pasta, nome)
+        if not os.path.isfile(c):
+            continue
+        if nome == "CofreSenhas.exe":
+            return c
+        de_cofre = os.path.isfile(os.path.join(pasta, "instalacao_detalhada.log")) or bool(glob.glob(os.path.join(glob.escape(pasta), "cofre.dat*")))
+        if os.path.getsize(c) > 20 * 1024 * 1024 and de_cofre:
+            return c
+    return None
+
+
 def achar_exe():
     """Procura o CofreSenhas.exe: argumento, variaveis de ambiente (qualquer uma que aponte para um CofreSenhas*.exe, como a
     que o _achar_exe.bat define), pastas conhecidas, pendrive e uma busca rasa na pasta do projeto."""
     if CAMINHO_ARG and os.path.isfile(CAMINHO_ARG):
         return os.path.abspath(CAMINHO_ARG)
+    # COFRE_EXE (definido pelo _achar_exe.bat) vale com QUALQUER nome: com disfarce o arquivo nao tem "cofre" no nome.
+    v = os.environ.get("COFRE_EXE", "")
+    if v and os.path.isfile(v):
+        return os.path.abspath(v)
     for k, v in os.environ.items():
         if v and v.lower().endswith(".exe") and os.path.isfile(v) and "cofre" in os.path.basename(v).lower():
             return os.path.abspath(v)
@@ -170,8 +204,8 @@ def achar_exe():
     if LETRA:
         pastas += [f"{LETRA}:\\", f"{LETRA}:\\CofreSenhas"]
     for p in pastas:
-        c = os.path.join(p, "CofreSenhas.exe")
-        if os.path.isfile(c):
+        c = _exe_na_pasta(p)  # nome normal ou de disfarce
+        if c:
             return c
     pular = {"testes", ".git", "pacotes_NAO_MEXER", "__pycache__", "logs_de_compilacao", "CACHE_PROJETO_NAO_MEXER", "documentacao"}
     for atual, subs, arqs in os.walk(RAIZ):

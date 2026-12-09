@@ -97,6 +97,31 @@ ok(c._titulo_da_janela("Arca") == im.APARENCIAS_DISCRETAS[2][1], "título usa o 
 c.APARENCIA_ATUAL = 0
 ok(c._titulo_da_janela("Arca") == "Arca", "Normal mantém o título do cofre")
 
+# 4b) .exe instalado com nome de disfarce: o título/ícone seguem o nome do arquivo, se o usuário nunca escolheu dentro do programa
+_argv = sys.argv[:]
+try:
+    for chave, titulo, _cor in im.APARENCIAS_DISCRETAS:
+        sys.argv[0] = os.path.join(TMP, im.nome_arquivo_discreto(chave))
+        try:
+            os.remove(c._caminho_preferencias())
+        except OSError:
+            pass
+        numero = [k for k, (ch, _t, _c) in enumerate(im.APARENCIAS_DISCRETAS, 1) if ch == chave][0]
+        ok(c._carregar_aparencia_discreta() == numero, f"exe '{im.nome_arquivo_discreto(chave)}' abre com a aparência '{titulo}'")
+    sys.argv[0] = os.path.join(TMP, "CofreSenhas.exe")
+    ok(c._carregar_aparencia_discreta() == 0, "exe com nome normal abre em Normal")
+    sys.argv[0] = os.path.join(TMP, im.nome_arquivo_discreto("tarefas"))
+    c._salvar_aparencia_discreta(0)
+    ok(c._carregar_aparencia_discreta() == 0, "escolha explícita 'Normal' dentro do programa vale mais que o nome do exe")
+    c._salvar_aparencia_discreta(2)
+    ok(c._carregar_aparencia_discreta() == 2, "escolha dentro do programa vale mais que o nome do exe")
+finally:
+    sys.argv[:] = _argv
+    try:
+        os.remove(c._caminho_preferencias())
+    except OSError:
+        pass
+
 # 5) instalador: sem extensão dupla e sem associação de arquivos
 inst = open(os.path.join(RAIZ, "instalar_cofre.ps1"), encoding="utf-8", errors="replace").read().lower()
 proibidos = ["assoc ", "ftype ", "hkcr", "fileexts", "hkey_classes_root", ".txt.exe", ".pdf.exe", ".jpg.exe"]

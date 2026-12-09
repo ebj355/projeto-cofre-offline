@@ -191,7 +191,7 @@ def blindagem():
     """Aplica as defesas do Windows e confere as DLLs da System32."""
     b = list(c.blindar_processo())
     info("blindagens aplicadas: " + ", ".join(b))
-    ver("pelo menos 4 blindagens do processo ativas", len(b) >= 4, f"{len(b)}")
+    ver("pelo menos 5 blindagens do processo ativas (agora com codigo_dinamico)", len(b) >= 5, f"{len(b)}")
     k = ctypes.WinDLL("kernel32", use_last_error=True)
     k.GetModuleHandleW.restype = ctypes.c_void_p; k.GetModuleHandleW.argtypes = [ctypes.c_wchar_p]
     k.GetModuleFileNameW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint]

@@ -222,7 +222,7 @@ def _pasta_onefile_extraida():
     nome_exe = os.path.splitext(os.path.basename(sys.argv[0]))[0]
     cands = []
     for pb in (exe_base, os.path.join(exe_base, nome_exe)):
-        for d in glob.glob(os.path.join(pb, _PREFIXO_PASTA_ONEFILE + "*")):
+        for d in glob.glob(os.path.join(glob.escape(pb), _PREFIXO_PASTA_ONEFILE + "*")):   # [colchetes] no nome da pasta não podem virar curinga
             partes = os.path.basename(d).split("_")          # CofreSenhas_em_uso_<PID>_<HORA>
             if boa(d) and len(partes) >= 5 and partes[3] in pids:
                 cands.append(os.path.abspath(d))
@@ -319,6 +319,57 @@ def conferir_arquivos_extraidos():
 
 
 conferir_arquivos_extraidos()
+
+
+def _pasta_pai_do_onefile():
+    """Pasta que o Nuitka cria só para guardar a pasta temporária (<pasta do .exe>\\<nome do .exe>), ou None se não
+    houver certeza. Só vale se tiver o nome do próprio .exe: nunca mexe em outra pasta."""
+    pasta = _pasta_onefile_extraida()
+    if not pasta:
+        return None
+    pai = os.path.dirname(os.path.normpath(pasta))
+    exe = _exe_original(pasta)
+    if not exe or os.path.basename(pai).lower() != os.path.splitext(os.path.basename(exe))[0].lower():
+        return None
+    if os.path.normcase(os.path.dirname(pai)) != os.path.normcase(os.path.dirname(os.path.abspath(exe))):
+        return None
+    return pai
+
+
+def _esconder_e_remover_pasta_pai():
+    """Só no .exe do Windows. A pasta-pai da temporária (ex.: 'Calculadora') (1) fica OCULTA enquanto o programa roda e
+    (2) é apagada depois que ele fecha, se estiver vazia: um 'rmdir' sem /s (nunca apaga conteúdo) lançado em segundo
+    plano, com argumentos fixos e sem shell, que tenta de novo por alguns segundos até o Nuitka terminar de limpar a
+    pasta temporária. Qualquer falha é ignorada (a pasta só continua, oculta)."""
+    if not (EH_WINDOWS and "__compiled__" in globals()):
+        return
+    try:
+        pai = _pasta_pai_do_onefile()
+        if not pai:
+            return
+        ctypes.windll.kernel32.SetFileAttributesW(pai, 0x2 | 0x4)        # OCULTO + SISTEMA
+        import subprocess
+
+        def tentar_apagar():
+            try:
+                esp = "ping -n {} 127.0.0.1 >nul"
+                cmd = " & ".join([esp.format(3), 'rmdir "%s" 2>nul' % pai, esp.format(6), 'rmdir "%s" 2>nul' % pai,
+                                  esp.format(15), 'rmdir "%s" 2>nul' % pai])
+                oculto = subprocess.STARTUPINFO()
+                oculto.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                oculto.wShowWindow = 0                                     # SW_HIDE
+                # CREATE_NO_WINDOW (0x08000000) + novo grupo de processos (0x200). NÃO usar DETACHED_PROCESS junto: ele
+                # anula o "sem janela" e o ping abria uma janela de console visível (visto em 2026-12-08).
+                subprocess.Popen(["cmd.exe", "/d", "/c", cmd], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, close_fds=True, creationflags=0x08000200, startupinfo=oculto)
+            except (OSError, ValueError):
+                pass
+        atexit.register(tentar_apagar)
+    except (OSError, ValueError, AttributeError, ctypes.ArgumentError):
+        pass
+
+
+_esconder_e_remover_pasta_pai()
 
 
 def _tirar_pastas_inseguras_da_importacao(caminhos, argv0, pasta_codigo, pasta_atual):
@@ -821,7 +872,10 @@ def blindar_processo():
         for nome, politica, bits in (
                 ("ganchos", 6, 0x1),          # bloqueia DLLs de ganchos globais, AppInit e LSP
                 ("dlls", 10, 0x1 | 0x2 | 0x4),  # DLL só local/confiável, nunca de rede ou de baixa integridade
-                ("fontes", 9, 0x1)):          # só fontes do sistema (falhas em fontes são porta de ataque)
+                ("fontes", 9, 0x1),           # só fontes do sistema (falhas em fontes são porta de ataque)
+                ("codigo_dinamico", 2, 0x1)): # proíbe marcar QUALQUER página de memória como executável depois
+                                               # de carregado (bloqueia shellcode/injeção de código); o cofre não
+                                               # gera código em tempo de execução, então não perde nada com isso
             v = wintypes.DWORD(bits)
             try:
                 if k.SetProcessMitigationPolicy(politica, ctypes.byref(v), ctypes.sizeof(v)):
@@ -859,7 +913,33 @@ def blindar_processo():
         wer = ctypes.WinDLL("wer.dll")
         wer.WerRemoveExcludedApplication.argtypes = [wintypes.LPCWSTR, wintypes.BOOL]
         wer.WerRemoveExcludedApplication.restype = ctypes.c_long
-        wer.WerRemoveExcludedApplication("CofreSenhas.exe", False)
+        for _nome_exe in {"CofreSenhas.exe", os.path.basename(sys.argv[0]) or "CofreSenhas.exe"}:   # nome do disfarce também
+            wer.WerRemoveExcludedApplication(_nome_exe, False)
+    except (AttributeError, OSError, ctypes.ArgumentError, TypeError):
+        pass
+    # 5) pede ao Windows Error Reporting para NAO incluir o heap (a memoria de trabalho do processo) no relatorio
+    # de erro, se o programa travar (achado F15, revisao externa do KeePassXC: eles desligam core dump; no Windows
+    # o equivalente e este sinalizador). Diferente de excluir o programa do WER (que grava no Registro e deixa
+    # rastro permanente no computador, contra o principio de "zero rastros"), isto vale so para este processo, nao
+    # grava nada em disco nem no Registro, e nao precisa de administrador.
+    try:
+        # WerSetFlags fica na KERNEL32 (documentação da Microsoft: DLL Kernel32.dll). O Windows 10/11 atual NÃO a exporta
+        # pela wer.dll: antes o cofre procurava só lá, o AttributeError era engolido pelo except abaixo e a proteção nunca
+        # ligava (achado de 2026-12-08, teste real 4_TESTE_so_no_windows/5_teste_wer_sem_heap_no_relatorio.py). Agora tenta
+        # a kernel32 primeiro e só cai para a wer.dll em Windows antigos que a tenham.
+        _wer_set_flags = None
+        for _nome_dll in ("kernel32", "wer.dll"):
+            try:
+                _wer_set_flags = ctypes.WinDLL(_nome_dll).WerSetFlags
+                break
+            except (AttributeError, OSError):
+                continue
+        if _wer_set_flags is not None:
+            _wer_set_flags.argtypes = [wintypes.DWORD]
+            _wer_set_flags.restype = ctypes.c_long   # HRESULT
+            WER_FAULT_REPORTING_FLAG_NOHEAP = 0x2
+            if _wer_set_flags(WER_FAULT_REPORTING_FLAG_NOHEAP) >= 0:   # S_OK ou outro sucesso: HRESULT nao-negativo
+                BLINDAGEM.append("wer_sem_heap")
     except (AttributeError, OSError, ctypes.ArgumentError, TypeError):
         pass
     return BLINDAGEM
@@ -1233,7 +1313,7 @@ def _ler_fido(bruto, pos):
 
 # ---- identidade do computador (fator "computador autorizado") ---------------------------------------------------
 # Usa só o que quase nunca muda: o MachineGuid do Windows e o UUID da placa-mãe (SMBIOS). NÃO usa disco, placa de rede,
-# IP nem nome do computador (trocam com upgrade, Wi-Fi/cabo ou renomeação). Reinstalar o Windows muda o MachineGuid:
+# IP nem nome do computador (trocam com upgrade, rede sem fio/cabo ou renomeação). Reinstalar o Windows muda o MachineGuid:
 # nesse caso o computador precisa ser autorizado de novo (pelo código de recuperação ou por outro computador autorizado).
 def _machine_guid():
     """MachineGuid do Windows (ou /etc/machine-id fora do Windows, para desenvolvimento). b'' se não achar."""
@@ -1564,6 +1644,36 @@ def _cabecalho_str_nao_ascii():
     return _CAB_STR[0]
 
 
+_LEITURA_INTERNADO_VALIDA = None      # None = ainda não provada; True/False depois da 1ª conferência
+
+
+def _estado_internado(o):
+    """Bits 'internado' (0 = texto comum) do cabeçalho de um str do CPython 3.11/3.12 (64 bits): campo `state`, 4 bytes
+    no deslocamento 32 do objeto."""
+    import ctypes as _ct
+    return _ct.c_uint32.from_address(id(o) + 32).value & 3
+
+
+def _str_internado_sem_api(o):
+    """True/False = o str está (ou não) internado, para Python sem sys._is_interned (3.11 e 3.12); None = não deu para
+    saber (então o chamador NÃO apaga). A leitura direta do cabeçalho só vale depois de acertar dois textos de prova
+    neste interpretador (um internado e um comum); se o formato interno for outro, devolve None sempre."""
+    global _LEITURA_INTERNADO_VALIDA
+    try:
+        if _LEITURA_INTERNADO_VALIDA is None:
+            if sys.implementation.name != "cpython" or sys.version_info[:2] not in ((3, 11), (3, 12)) or sys.maxsize <= 2 ** 32:
+                _LEITURA_INTERNADO_VALIDA = False
+            else:
+                interno = sys.intern("".join(["arca_prova_", "internado_", str(os.getpid())]))
+                comum = "".join(["arca_prova_", "comum_", str(os.getpid()), "_x"])
+                _LEITURA_INTERNADO_VALIDA = _estado_internado(interno) != 0 and _estado_internado(comum) == 0
+        if not _LEITURA_INTERNADO_VALIDA:
+            return None
+        return _estado_internado(o) != 0
+    except Exception:
+        return None
+
+
 def zerar_objeto(o, permitir_compartilhado=False):
     """Melhor esforço (só CPython): sobrescreve com zeros o conteúdo de um `bytes` ou de um `str` (com ou sem
     acentos), que o Python normalmente não deixa apagar. Ignora objetos de 0 ou 1 caractere (o Python os compartilha) e, por padrão,
@@ -1581,9 +1691,11 @@ def zerar_objeto(o, permitir_compartilhado=False):
         if n < 2:
             return False
         if t is str:
-            is_interned = getattr(sys, "_is_interned", None)
-            if is_interned is None or is_interned(o):
-                return False                # sem a API de detecção, não arriscar alterar texto compartilhado
+            # Python 3.13+ tem sys._is_interned; no 3.11 e 3.12 usa a leitura própria (_str_internado_sem_api), que só
+            # liga depois de se provar neste interpretador. Qualquer dúvida (None) = não apagar texto compartilhado.
+            is_interned = getattr(sys, "_is_interned", None) or _str_internado_sem_api
+            if is_interned(o) is not False:
+                return False
         if not permitir_compartilhado and sys.getrefcount(o) > 4:
             return False                    # não sobrescrever objetos compartilhados
         import ctypes as _ct
@@ -2039,12 +2151,15 @@ def _limpar_temporarios_interrompidos(caminho):
 
 # ----------------------------------------------------------------------------
 # Registro de diagnóstico: local, rotativo, minimalista e CIFRADO.
-# Só guarda números (código do evento, errno, linha do programa, versão, minuto) - nunca texto, caminho, senha,
+# Só guarda números (código do evento, errno, linha do programa, versão, hora) - nunca texto, caminho, senha,
 # hash ou memória. Cada registro é selado com a chave PÚBLICA do cofre (X25519 + ChaCha20-Poly1305), então dá
 # para registrar mesmo com o cofre trancado; a chave privada fica DENTRO do cofre (meta), e só o cofre aberto lê.
 # ----------------------------------------------------------------------------
-DIAG_MAGIC = b"CDIAG02\x00"
-DIAG_REG = struct.Struct(">BHiHII24s28s28s")  # versão do registro, código, errno, linha, versão do programa, minutos,
+DIAG_MAGIC = b"CDIAG03\x00"          # v03 (2026-12-08): horário arredondado para a HORA (era o minuto); muda
+                                      # só o formato do carimbo de tempo, então um .diag antigo (v02) é só
+                                      # descartado e recomeçado vazio (ver diag_iniciar) -- nada sensível se perde.
+DIAG_REG = struct.Struct(">BHiHII24s28s28s")  # versão do registro, código, errno, linha, versão do programa, HORA
+                                              # (não mais o minuto: menos preciso de propósito, 2026-12-08),
                                               # tipo do erro, função onde parou, função que a chamou (só nomes de código)
 DIAG_TAM = 32 + 12 + DIAG_REG.size + 16       # chave efêmera + nonce + dado + etiqueta
 DIAG_CAB = len(DIAG_MAGIC) + 32               # magic + chave pública
@@ -2219,7 +2334,8 @@ def diag_referencia(ex=None, tb=None):
 @_com_apoio_liberado
 def diag_registrar(codigo, ex=None, tb=None):
     """Acrescenta um registro cifrado ao diagnóstico. NUNCA levanta erro e nunca guarda texto, caminho ou segredo:
-    só o código do evento, o errno do sistema, o tipo do erro, a função e a linha do programa, a versão e o minuto."""
+    só o código do evento, o errno do sistema, o tipo do erro, a função e a linha do programa, a versão e a hora
+    (arredondada para a hora cheia: não dá para saber o minuto exato de um evento, só em qual hora ocorreu)."""
     try:
         arq = _DIAG["arq"]
         if not arq:
@@ -2233,7 +2349,7 @@ def diag_registrar(codigo, ex=None, tb=None):
             if not -2 ** 31 <= err < 2 ** 31:
                 err = 0
         tipo, func, chamador, linha = _diag_local(ex, tb)
-        dado = DIAG_REG.pack(2, int(codigo) & 0xFFFF, err, linha, _versao_num(), int(time.time() // 60) & 0xFFFFFFFF,
+        dado = DIAG_REG.pack(2, int(codigo) & 0xFFFF, err, linha, _versao_num(), int(time.time() // 3600) & 0xFFFFFFFF,
                              _diag_bytes(tipo, 24), _diag_bytes(func, 28), _diag_bytes(chamador, 28))
         with _TRAVA_DIAG:
             pub = _DIAG["pub"]
@@ -2252,7 +2368,7 @@ def diag_registrar(codigo, ex=None, tb=None):
 
 
 def diag_ler(caminho_cofre, priv_bytes):
-    """Igual a diag_ler_completo, mas cada registro traz só (minuto, código, errno, linha, versão)."""
+    """Igual a diag_ler_completo, mas cada registro traz só (hora, código, errno, linha, versão)."""
     res = diag_ler_completo(caminho_cofre, priv_bytes)
     if res is None:
         return None
@@ -2260,7 +2376,7 @@ def diag_ler(caminho_cofre, priv_bytes):
 
 
 def diag_ler_completo(caminho_cofre, priv_bytes):
-    """Lê o registro com a chave privada do cofre. Devolve (lista de (minuto, código, errno, linha, versão, tipo, função,
+    """Lê o registro com a chave privada do cofre. Devolve (lista de (hora, código, errno, linha, versão, tipo, função,
     chamador), quantidade
     de registros que não passaram na autenticação) ou None se o arquivo é de outra chave/não existe."""
     arq = os.path.abspath(caminho_cofre) + ".diag"
@@ -2276,10 +2392,10 @@ def diag_ler_completo(caminho_cofre, priv_bytes):
     corpo = bruto[DIAG_CAB:]
     for i in range(len(corpo) // DIAG_TAM):          # um registro cortado no fim (queda de energia) é ignorado
         try:
-            v, cod, err, linha, ver, minuto, tipo, func, cham = DIAG_REG.unpack(
+            v, cod, err, linha, ver, hora, tipo, func, cham = DIAG_REG.unpack(
                 _diag_abrir(priv_bytes, corpo[i * DIAG_TAM:(i + 1) * DIAG_TAM]))
-            regs.append((minuto, cod, err, linha, ver, *(x.rstrip(b"\x00").decode("ascii", "replace")
-                                                         for x in (tipo, func, cham))))
+            regs.append((hora, cod, err, linha, ver, *(x.rstrip(b"\x00").decode("ascii", "replace")
+                                                       for x in (tipo, func, cham))))
         except Exception:
             ruins += 1
     return regs, ruins
@@ -2305,8 +2421,8 @@ def diag_relatorio(regs):
     """Texto simples (sem segredos) com todos os registros, do mais novo ao mais antigo, para copiar e enviar."""
     import datetime
     linhas = [f"Relatório de diagnóstico do Cofre de Senhas - programa v{_versao_num()}"]
-    for minuto, cod, err, linha, ver, tipo, func, cham in reversed(regs):
-        q = datetime.datetime.fromtimestamp(minuto * 60).strftime("%d/%m/%Y %H:%M")
+    for hora, cod, err, linha, ver, tipo, func, cham in reversed(regs):
+        q = datetime.datetime.fromtimestamp(hora * 3600).strftime("%d/%m/%Y %Hh")
         onde = f"{func or '?'} (linha {linha})" + (f", chamada por {cham}" if cham else "")
         linhas.append(f"- {q} | v{ver} | {diag_descrever(cod, err)} | erro: {tipo or '-'}"
                       f"{f' (errno {err})' if err else ''} | onde: {onde}")
@@ -3195,24 +3311,58 @@ def hibp_vezes(sufixo, texto):
     return achou
 
 
-def hibp_verificar(pedidos, baixar=None, ao_andar=None, cancelar=None):
+def _hibp_gerar_iscas(prefixos_reais, quantidade):
+    """`quantidade` prefixos de 5 caracteres hex sorteados, que não colidem com nenhum prefixo de verdade. Servem só
+    para disfarçar, no tráfego de rede, quantas senhas de verdade estão sendo checadas (ver hibp_verificar)."""
+    rnd = secrets.SystemRandom()
+    reais = set(prefixos_reais)
+    iscas = set()
+    tentativas = 0
+    while len(iscas) < quantidade and tentativas < quantidade * 20 + 50:
+        tentativas += 1
+        p = "".join(rnd.choice("0123456789ABCDEF") for _ in range(5))
+        if p not in reais:
+            iscas.add(p)
+    return list(iscas)
+
+
+def hibp_verificar(pedidos, baixar=None, ao_andar=None, cancelar=None, iscas=None, atraso=(0.4, 1.6)):
     """pedidos = [(rótulo, prefixo, sufixo)]. Faz UMA consulta por prefixo diferente e compara os sufixos aqui.
+
+    `iscas`: prefixos de 5 caracteres hex SEM senha de verdade nenhuma por trás, misturados em ordem aleatória com
+    os de verdade. Quem só observa a rede (o provedor, ou o próprio serviço) vê um número de consultas maior e sem
+    padrão que não entrega quantas senhas de verdade estão sendo checadas; o resultado delas é sempre descartado.
+    `atraso`: (mínimo, máximo) em segundos de espera ALEATÓRIA antes de cada consulta (de verdade ou isca), pelo
+    mesmo motivo -- sem isso, consultas num ritmo constante e sem pausa também entregariam o tamanho da lista real.
     Devolve [(rótulo, vezes)] só dos que apareceram em vazamentos, do mais vazado para o menos."""
     baixar = baixar or _hibp_baixar
     grupos = {}
     for rotulo, pre, suf in pedidos:
         grupos.setdefault(pre, []).append((rotulo, suf))
+    rnd = secrets.SystemRandom()
+    alvos = [("real", pre) for pre in grupos] + [("isca", pre) for pre in (iscas or []) if pre not in grupos]
+    rnd.shuffle(alvos)
     achados = []
-    for i, (pre, lista) in enumerate(grupos.items(), 1):
+    feitas_reais = 0
+    for i, (tipo, pre) in enumerate(alvos):
         if cancelar is not None and cancelar():
             break
+        if i > 0 and atraso:
+            time.sleep(rnd.uniform(*atraso))
+        if tipo == "isca":
+            try:
+                baixar(pre)                # baixa e descarta: nunca entra no resultado nem conta no andamento
+            except Exception:
+                pass
+            continue
         texto = baixar(pre)
-        for rotulo, suf in lista:
+        for rotulo, suf in grupos[pre]:
             n = hibp_vezes(suf, texto)
             if n > 0:
                 achados.append((rotulo, n))
+        feitas_reais += 1
         if ao_andar is not None:
-            ao_andar(i)
+            ao_andar(feitas_reais)
     return sorted(achados, key=lambda x: -x[1])
 
 
@@ -3760,6 +3910,20 @@ def unidade_removivel(caminho):
         return False
 
 
+def unidade_disco_fixo(caminho):
+    """True SÓ quando o Windows confirma que o cofre está num disco FIXO (GetDriveTypeW == DRIVE_FIXED, 2026-12-08).
+    Em caso de dúvida (fora do Windows, erro, pendrive, rede, CD, RAM disk) devolve False -- de propósito: usada só
+    para decidir se o cofre pode ficar preso a 1 computador SEM perguntar (disco fixo não muda de computador; um
+    pendrive sim). Qualquer incerteza mantém o comportamento antigo (pergunta)."""
+    if not EH_WINDOWS or not caminho:
+        return False
+    try:
+        raiz = os.path.splitdrive(os.path.abspath(caminho))[0] + "\\"
+        return ctypes.windll.kernel32.GetDriveTypeW(raiz) == 3          # DRIVE_FIXED
+    except Exception:
+        return False
+
+
 def politica_exigir_ntfs(pasta=None):
     """True se o dono pediu para o cofre RECUSAR abrir em pendrive sem permissões de arquivo (FAT/FAT32/exFAT): variável de
     ambiente COFRE_EXIGIR_NTFS=1 ou arquivo `exigir_ntfs.txt` ao lado do programa. Padrão: desligado (só alerta)."""
@@ -4060,6 +4224,14 @@ def _clipboard_set(formato, dados):
     _k32.GlobalUnlock(h)
     if not _u32.SetClipboardData(formato, h):
         _anotar_erro_clip("SetClipboardData")
+        # o Windows recusou: o bloco ainda é nosso e tem a senha dentro; zera antes de devolver (achado F2, 2026-12-03)
+        try:
+            p2 = _k32.GlobalLock(h)
+            if p2:
+                ctypes.memset(p2, 0, tamanho)
+                _k32.GlobalUnlock(h)
+        except Exception:
+            pass
         _k32.GlobalFree(h)
         return False
     return True
@@ -4791,9 +4963,16 @@ class Cofre:
             c.ultima_abertura = c.meta.get("ultima_abertura")
             c.erros_desde_ultima = 0
             c.somente_leitura = True
+            # F17: _decifrar_dados() acabou de gerar o JSON do cofre inteiro em claro (todas as senhas) para
+            # montar "registros"; os pedaços intermediários (texto/bytes já soltos) ficam em memória livre até
+            # algo os sobrescrever. Varre agora, igual já é feito ao fechar/bloquear o cofre.
+            varrer_memoria_livre(2000)
             return c
         if cand_ok is not None and cand_ok != unicodedata.normalize("NFC", cand_ok):
-            c._definir_senha(unicodedata.normalize("NFC", cand_ok))
+            try:
+                c._definir_senha(unicodedata.normalize("NFC", cand_ok))
+            except (MemoryError, HashingError):
+                pass        # sem memória p/ normalizar: abre mesmo assim, na forma antiga (achado F3, 2026-12-03)
         c.fido, c._F = h["fido"], fator
         c.pc, c._G = h["pc"], fator_g
         c._registrar_abertura(meta, h["max_t"] - h["contador"])
@@ -4809,6 +4988,9 @@ class Cofre:
             raise ErroGravacao("A senha está certa, mas não foi possível gravar no pendrive "
                                "(ele está cheio, protegido contra gravação ou foi removido). "
                                "Nenhuma tentativa foi gasta. Libere espaço ou destrave o pendrive e tente de novo.") from ex
+        # F17: mesma varredura do caminho de consulta acima (aqui "salvar()" já rodou e também varreu os restos
+        # do SEU próprio JSON; isto cobre o que sobrou da decifração inicial de "abrir").
+        varrer_memoria_livre(2000)
         return c
 
     @classmethod
@@ -4895,6 +5077,10 @@ class Cofre:
             # subchaves por operação: mesmo tratamento do resto dos segredos (eram as únicas que escapavam da zeragem)
             zerar_objeto(k_cha)
             zerar_objeto(k_aes)
+        # F17: _json_do_cofre() monta o texto do cofre inteiro (todas as senhas, em claro) em vários passos; os
+        # pedaços intermediários (já soltos pelo Python antes de chegar aqui) não são zerados um por um -- só
+        # "dados" é (acima). Isto sobrescreve os blocos livres agora, igual já é feito ao fechar/bloquear o cofre.
+        varrer_memoria_livre(2000)
         saida = cab + bytes([self.max_t]) + secao + externo
         with _trava_gravacao(self.caminho):
             b1 = self.caminho + ".bak1"                 # cópia de segurança: no máx. 1 a cada 10 min
@@ -5609,6 +5795,9 @@ _EXTENSOES_EXECUTAVEIS = (".exe", ".dll", ".bat", ".cmd", ".ps1", ".js", ".vbs",
 _PARTES_PERMITIDAS_ESTRITO = (".xml", ".rels", ".vml")          # num modelo do cofre só existe texto XML
 
 
+LIMITE_TOTAL_VARREDURA = 256 * 1024 * 1024   # teto de bytes lidos na varredura de uma planilha (anti zip bomba)
+
+
 def varrer_planilha(caminho, estrito=False):
     """Varredura de segurança do ARQUIVO antes de ler qualquer dado. Retorna (bloqueios, alertas).
     'bloqueios' = motivos para RECUSAR a importação (macros, objetos embutidos, vínculos externos, fórmulas de
@@ -5650,12 +5839,18 @@ def varrer_planilha(caminho, estrito=False):
             for d in sorted(achados):
                 bloqueios.append(f"A planilha contém {d}. O cofre NÃO importa isso. Abra no Excel e use 'Salvar como' > "
                                  "Pasta de Trabalho do Excel (.xlsx) ou CSV, só com os valores.")
+            lido_total = 0
             for i in infos:
                 baixo = i.filename.lower()
                 if i.file_size > 64 * 1024 * 1024 or not baixo.endswith((".xml", ".rels")):
                     continue
                 with z.open(i) as f:
                     pedaco = f.read(8 * 1024 * 1024 + 1)
+                lido_total += len(pedaco)
+                if lido_total > LIMITE_TOTAL_VARREDURA:       # zip bomba: muitas partes grandes (achado F4, 2026-12-03)
+                    bloqueios.append("A planilha ocupa espaço demais ao descompactar (suspeita de arquivo armadilha): "
+                                     "importação recusada.")
+                    break
                 if re.search(rb"<!(DOCTYPE|ENTITY)", pedaco[:4096], re.I):
                     bloqueios.append("Uma parte interna usa declarações XML perigosas (DOCTYPE/ENTITY): importação recusada.")
                     break
@@ -5968,7 +6163,8 @@ def _ler_planilha_arquivo(caminho, selo=None, exigir_selo=False, dados_csv=None)
         _, delimitador = max(candidatos, key=lambda item: item[0])
         if max((item[0] for item in candidatos), default=0) == 0:
             delimitador = ","
-        dialeto = csv.excel
+        class dialeto(csv.excel):           # subclasse local: NUNCA mexer no csv.excel global (achado F5, 2026-12-03)
+            pass
         dialeto.delimiter = delimitador
         import io
         try:
@@ -6827,9 +7023,32 @@ def _gravar_preferencias(**novos):
 APARENCIA_ATUAL = 0
 
 
+def _aparencia_do_nome_do_exe():
+    """Número da aparência discreta cujo nome de arquivo é o do .exe aberto (ex.: 'Lista de Tarefas.exe' -> a aparência
+    'Lista de Tarefas'), ou 0 se o .exe tem o nome normal. Assim o programa instalado com disfarce já abre com o TÍTULO e
+    o ícone do disfarce, sem lançador extra. Só vale quando o usuário nunca escolheu uma aparência dentro do programa."""
+    try:
+        from icones_marcas import nome_arquivo_discreto
+        orig = getattr(globals().get("__compiled__"), "original_argv0", None)
+        for cand in (orig, sys.argv[0] if sys.argv else None):
+            if not cand:
+                continue
+            base = os.path.splitext(os.path.basename(str(cand)))[0].casefold()
+            for i, (chave, _nome, _cor) in enumerate(APARENCIAS_DISCRETAS, 1):
+                if nome_arquivo_discreto(chave)[:-4].casefold() == base:
+                    return i
+    except (ImportError, ValueError, OSError, TypeError):
+        pass
+    return 0
+
+
 def _carregar_aparencia_discreta():
-    """Número da aparência salva (0 = Normal). Valor ausente, inválido ou adulterado volta para 0."""
-    v = _ler_preferencias().get("aparencia", 0)
+    """Número da aparência salva (0 = Normal). Valor inválido ou adulterado volta para 0; se NUNCA foi escolhida dentro
+    do programa (chave ausente), vale a do nome do .exe (disfarce da instalação)."""
+    prefs = _ler_preferencias()
+    if "aparencia" not in prefs:
+        return _aparencia_do_nome_do_exe()
+    v = prefs.get("aparencia", 0)
     if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= len(APARENCIAS_DISCRETAS):
         return 0
     return v
@@ -10019,7 +10238,10 @@ class App:
         def sair(e=None):
             """O mouse saiu: cancela e esconde a dica."""
             if estado["t"]:
-                widget.after_cancel(estado["t"])
+                try:
+                    widget.after_cancel(estado["t"])
+                except (tk.TclError, AttributeError):   # widget ja destruido (no Python 3.13 o Tk levanta AttributeError)
+                    pass
                 estado["t"] = None
             if estado["j"] is not None:
                 try:
@@ -10315,7 +10537,7 @@ class App:
                 if estado["pendente"] is not None:
                     try:
                         entrada.after_cancel(estado["pendente"])
-                    except (tk.TclError, ValueError):
+                    except (AttributeError, tk.TclError, ValueError):
                         pass
                 try:
                     if inicial or ja or not v:
@@ -11634,8 +11856,8 @@ class App:
         regs_completos = []
         if res:
             regs_completos, n_ruins = res
-            for minuto, cod, err, linha, ver, tipo, func, _cham in reversed(regs_completos):
-                q = datetime.datetime.fromtimestamp(minuto * 60).strftime("%d/%m/%Y %H:%M")
+            for hora, cod, err, linha, ver, tipo, func, _cham in reversed(regs_completos):
+                q = datetime.datetime.fromtimestamp(hora * 3600).strftime("%d/%m/%Y %Hh")
                 tree.insert("", "end", values=(q, diag_descrever(cod, err), tipo or "-",
                                                f"{func or '?'} · L{linha} · v{ver}"))
         tree.pack(fill="both", expand=True)
@@ -11648,7 +11870,7 @@ class App:
             sel = tree.selection()
             if not sel:
                 return
-            minuto, cod, err, linha, ver, tipo, func, cham = list(reversed(regs_completos))[tree.index(sel[0])]
+            hora, cod, err, linha, ver, tipo, func, cham = list(reversed(regs_completos))[tree.index(sel[0])]
             detalhe.configure(text=f"{diag_descrever(cod, err)}. Tipo: {tipo or 'não informado'}. Parou na função "
                                    f"{func or '?'} (linha {linha})" + (f", chamada por {cham}" if cham else "")
                                    + f". Versão do programa: {ver}.")
@@ -11874,8 +12096,16 @@ class App:
         self._ultima_atividade = agora
         if self._timer_bloqueio:
             self.root.after_cancel(self._timer_bloqueio)
-        self._timer_bloqueio = self.root.after(self._inatividade_ms(), self.bloquear)
+        self._timer_bloqueio = self.root.after(self._inatividade_ms(), self._bloquear_por_inatividade)
         self._rearmar_aviso_bloqueio()
+
+    def _bloquear_por_inatividade(self):
+        """Relógio de inatividade: se uma operação longa (trocar senha, nova chave...) ainda roda em segundo plano, espera
+        ela acabar em vez de apagar as chaves no meio da regravação (achado F10, 2026-12-03)."""
+        if getattr(self, "_em_espera", 0):
+            self._timer_bloqueio = self.root.after(500, self._bloquear_por_inatividade)
+            return
+        self.bloquear()
 
     AVISO_BLOQUEIO_MS = 15000
 
@@ -12264,7 +12494,7 @@ class App:
             if estado["pendente"] is not None:
                 try:
                     d.after_cancel(estado["pendente"])
-                except (tk.TclError, ValueError):
+                except (AttributeError, tk.TclError, ValueError):
                     pass
             try:
                 estado["pendente"] = d.after(30, aplicar)
@@ -12281,7 +12511,7 @@ class App:
             if estado["pendente"] is not None:
                 try:
                     d.after_cancel(estado["pendente"])
-                except (tk.TclError, ValueError):
+                except (AttributeError, tk.TclError, ValueError):
                     pass
                 estado["pendente"] = None
             estado["aplicado"] = None
@@ -12718,6 +12948,11 @@ class App:
             side="right", padx=(16, 0))
         self.root.wait_window(d)
         self._limpar_clip(forcar=True)
+        try:
+            var.set("")                   # a chave não fica na variável do Tk
+        except tk.TclError:
+            pass
+        zerar_objeto(chave_txt)         # nem na memória do Python (achado F11, 2026-12-03)
 
     # ---------- telas ----------
     def _oferecer_apagar_segredo_local(self):
@@ -12874,7 +13109,6 @@ class App:
         self._menu_mais = MenuTema(self, [
             "Uso geral",
             ("Aparência e cores…", "config", self.dialogo_aparencia),
-            ("Aparência discreta…", "config", self.dialogo_aparencia_discreta),
             ("Importar planilha (Excel / CSV)…", "importar", self.importar),
             ("Baixar modelo de planilha…", "documento", self.modelo_planilha),
             ("Gerador e teste de senhas…  (Ctrl+G)", "gerar", lambda: self.dialogo_gerador()),
@@ -13440,6 +13674,23 @@ class App:
             cache[(cor, tam)] = desenhar_avatar(cor, tam).imagem(self.root)
         return cache[(cor, tam)]
 
+    @staticmethod
+    def _tamanho_sem_decifrar(r, campo):
+        """Se existe, e o tamanho real, de um campo secreto de um ItemSelado SEM decifrar (achado F16: o painel
+        de detalhe chamava r.get(campo) para TODO campo secreto mesmo com o campo oculto, so para saber quantas
+        bolinhas mostrar -- o texto claro ficava em memoria o tempo todo que o painel estivesse aberto, nao so
+        quando o usuario clicava "Mostrar"). SegredosEmRAM.selar grava nonce(12)+cifra+tag(16): o blob cifrado
+        tem exatamente 28 bytes a mais que o texto original, e o texto vazio vira b"" (sem os 28). Por isso dá
+        para saber "existe" e "quantos caracteres tem" só olhando o tamanho do blob, sem abrir a cifra."""
+        if campo not in CAMPOS_CIFRADOS_RAM or campo not in r:
+            return False, 0
+        bruto = dict.__getitem__(r, campo)
+        if isinstance(bruto, (bytes, bytearray)):
+            if not bruto:
+                return False, 0
+            return True, max(0, len(bruto) - (12 + 16))   # 12 = nonce, 16 = tag de autenticação (ChaCha20-Poly1305)
+        return bool(bruto), len(bruto or "")   # já era texto puro (SEGREDOS_EM_RAM_LIGADO desligado): mede direto
+
     def _montar_detalhe(self):
         """Monta o painel de detalhes do item selecionado (campos secretos ocultos, copiar, mostrar)."""
         if not hasattr(self, "detalhe"):
@@ -13513,15 +13764,25 @@ class App:
         campos.pack(fill="both", expand=True, pady=(12, 0))
         primeiro = True
         for campo in ("login",) + CAMPOS_SECRETOS:
-            valor = r.get(campo, "")
-            if not valor:
+            secreto = campo in CAMPOS_SECRETOS
+            chave = (r["id"], campo)
+            aberto = chave in self._revelados
+            # F16: só decifra de verdade quando precisa (revelado, não-secreto, ou um dos campos cujo indicador
+            # -- força da senha, PIN óbvio, contagem de códigos -- já mostra uma pista derivada mesmo oculto).
+            # Nos outros casos usa só o TAMANHO (sem decifrar): o campo secreto fica cifrado na RAM o tempo
+            # todo que o painel estiver aberto, em vez de ficar decifrado em texto claro na variável "valor".
+            precisa_decifrar = aberto or not secreto or campo in ("senha", "senha_extra", "pin", "codigos")
+            if precisa_decifrar:
+                valor = r.get(campo, "")
+                presente, tamanho = bool(valor), len(valor)
+            else:
+                valor = None
+                presente, tamanho = self._tamanho_sem_decifrar(r, campo)
+            if not presente:
                 continue
             if not primeiro:
                 ttk.Separator(campos).pack(fill="x", pady=6)
             primeiro = False
-            secreto = campo in CAMPOS_SECRETOS
-            chave = (r["id"], campo)
-            aberto = chave in self._revelados
             bloco = ttk.Frame(campos, style="C.TFrame")
             bloco.pack(fill="x")
             ttk.Label(bloco, text=ROTULOS[campo].upper(), style="C.Campo.TLabel").pack(anchor="w")
@@ -13530,7 +13791,7 @@ class App:
             if campo == "codigos" and not aberto:
                 mostra = f"••••••  ({len([x for x in valor.splitlines() if x.strip()])} código(s))"
             elif secreto and not aberto:
-                mostra = "•" * min(max(len(valor), 8), 16)
+                mostra = "•" * min(max(tamanho, 8), 16)
             else:
                 mostra = valor
             bc = ttk.Button(linha, text=" Copiar", image=imagem_icone(self.root, "copiar", C["suave"]),
@@ -14073,8 +14334,10 @@ class App:
         nome = grupo[:1].upper() + grupo[1:]
         existente = next((p for p in self._pessoas() if p and p.lower() == nome.lower()), None)
         nome = existente or nome
+        if nome.lower() == self.TITULAR.lower():          # grupo 'eu': vai para o titular, não vira um 'Eu' duplicado (F7)
+            nome = ""
         if not messagebox.askyesno("Transformar em pessoa",
-                                   f'As {len(contas)} conta(s) do grupo "{grupo}" passam a ser da pessoa "{nome}" '
+                                   f'As {len(contas)} conta(s) do grupo "{grupo}" passam a ser da pessoa "{self._nome_pessoa(nome)}" '
                                    "(e saem do grupo).\n\nContinuar?"):
             return
         ids = {r["id"] for r in contas}
@@ -14723,7 +14986,7 @@ class App:
             if estado_cod["timer"] is not None:
                 try:
                     d.after_cancel(estado_cod["timer"])
-                except (tk.TclError, ValueError):
+                except (AttributeError, tk.TclError, ValueError):
                     pass
                 estado_cod["timer"] = None
 
@@ -14805,16 +15068,27 @@ class App:
         codigos.bind("<KeyRelease>", contar_codigos, add="+")
         codigos.bind("<KeyPress>", reiniciar_timer_cod, add="+")
         blocos["codigos"] = bloco_cod
-        for k_ in ("senha_extra", "pin", "chave", "numero_conta", "agencia"):
-            criar_bloco_secreto(k_)
-        campo_foco = {k: campos[k] for k in ("senha_extra", "pin", "chave", "numero_conta", "agencia")}
-        campo_foco["codigos"] = codigos
+        # Os 5 campos extras (Senha extra, PIN, Chave, Nº da conta, Agência) só são CRIADOS quando aparecem (clique em
+        # "＋ ..." ou item que já tem o campo). Antes eram montados todos, escondidos, a cada "Novo item": ~60 widgets a
+        # mais por abertura, o que deixava o formulário lento no Windows (item 58 do MODELO_DE_AMEACAS). Ficam dentro de
+        # area_extras, então o Tab segue a ordem em que aparecem na tela.
+        EXTRAS_SECRETOS = ("senha_extra", "pin", "chave", "numero_conta", "agencia")
+
+        def garantir_bloco(chave):
+            """Cria o bloco do campo extra na primeira vez que ele é usado (depois, só reaproveita)."""
+            if chave == "codigos" or chave in blocos:
+                return
+            criar_bloco_secreto(chave)
+            if chave in ("senha_extra", "pin"):
+                campos[chave].event_generate("<<AtualizarJa>>")     # medidor de força já pronto ao aparecer
+
+        def campo_foco(chave):
+            """Campo que recebe o cursor quando a credencial é adicionada."""
+            return codigos if chave == "codigos" else campos[chave]
         contar_codigos()
         if reg:
             codigos.insert("1.0", reg.get("codigos", ""))
             atualizar_pista_codigos()
-        for _k in ("senha_extra", "pin"):
-            campos[_k].event_generate("<<AtualizarJa>>")
 
         def reorganizar_botoes():
             """Redistribui só os botões das credenciais que ainda NÃO foram adicionadas; sem sobra, a barra some."""
@@ -14855,6 +15129,7 @@ class App:
             """UM clique: o campo aparece logo abaixo dos já adicionados, na ordem de chegada, em largura total."""
             if chave in ativos:
                 return
+            garantir_bloco(chave)
             blocos[chave].pack(fill="x", pady=(14, 0))
             ativos.append(chave)
             if chave == "codigos":
@@ -14863,7 +15138,7 @@ class App:
             self._recalcular_dialogo(d)
             if focar:
                 try:
-                    campo_foco[chave].focus_set()
+                    campo_foco(chave).focus_set()
                 except tk.TclError:
                     pass
                 self._depois_do_widget(d, 80, lambda: trazer_para_vista(blocos[chave]))
@@ -14897,6 +15172,7 @@ class App:
 
         for k_ in ORDEM_EXTRA:                  # edição: só aparecem as credenciais que o item já tem
             if reg and (reg.get(k_) or "").strip():
+                garantir_bloco(k_)
                 blocos[k_].pack(fill="x", pady=(14, 0))
                 ativos.append(k_)
                 if k_ == "codigos":
@@ -14920,11 +15196,12 @@ class App:
         def impressao(sem_senha=False):
             """Resumo (hash) de tudo o que está digitado; serve só para saber se algo mudou desde que abriu."""
             h = hashlib.blake2b(key=chave_impressao, digest_size=16)
-            for k, e in campos.items():
+            # campo extra ainda não criado conta como vazio: abrir "＋ PIN" sem digitar nada não vira "alteração"
+            for k in [k for k in campos if k not in EXTRAS_SECRETOS] + list(EXTRAS_SECRETOS):   # ordem fixa
                 if sem_senha and k == "senha":
                     h.update(b"\x01")
                     continue
-                h.update(e.get().encode("utf-8", "surrogatepass"))
+                h.update(campos[k].get().encode("utf-8", "surrogatepass") if k in campos else b"")
                 h.update(b"\x00")
             h.update(codigos.get("1.0", "end").encode("utf-8", "surrogatepass"))
             h.update(b"\x00")
@@ -14999,6 +15276,8 @@ class App:
             """Valida e grava o item (novo ou editado) numa transação e fecha o formulário."""
             dados = {k: _limpar_texto(e.get()).strip() if k in ("grupo", "servico", "login") else e.get()
                      for k, e in campos.items()}       # títulos sem controles/bidi (RLO forja nomes na lista)
+            for k in EXTRAS_SECRETOS:                    # campo extra que nem chegou a ser criado = vazio (como antes)
+                dados.setdefault(k, "")
             if dados.get("grupo", "").startswith("＋"):      # a opção "criar novo" nunca vira nome de grupo
                 dados["grupo"] = ""
             dados["codigos"] = codigos.get("1.0", "end").strip("\n")
@@ -15426,25 +15705,26 @@ class App:
 
         def confirmar():
             """Grava o que foi marcado; se falhar, desfaz tudo."""
-            backup_regs = [r.copy() if isinstance(r, ItemSelado) else dict(r) for r in self.cofre.registros]
             padrao = self._valor_pessoa(cbp.get())
-            for r in inserir:
-                item = novo_item(**{k: r.get(k, "") for k in CAMPOS})
-                if not item.get("pessoa"):
-                    item["pessoa"] = padrao
-                else:
-                    item["pessoa"] = self._valor_pessoa(item["pessoa"])
-                self.cofre.registros.append(item)
-            n_atual = 0
-            if atualizar.get():
-                for atual, r in conflitos:
-                    for c in CAMPOS_SECRETOS + ("notas", "grupo"):
-                        if r.get(c):
-                            atual[c] = r[c]
-                    n_atual += 1
-            if not self._salvar():
-                self.cofre.registros[:] = backup_regs
+            contagem = {"atualizadas": 0}
+
+            def mudar():
+                for r in inserir:
+                    item = novo_item(**{k: r.get(k, "") for k in CAMPOS})
+                    if not item.get("pessoa"):
+                        item["pessoa"] = padrao
+                    else:
+                        item["pessoa"] = self._valor_pessoa(item["pessoa"])
+                    self.cofre.registros.append(item)
+                if atualizar.get():
+                    for atual, r in conflitos:
+                        for c in CAMPOS_SECRETOS + ("notas", "grupo"):
+                            if r.get(c):
+                                atual[c] = r[c]
+                        contagem["atualizadas"] += 1
+            if not self._transacao(mudar):          # desfaz TUDO na memória se a gravação falhar (F8)
                 return
+            n_atual = contagem["atualizadas"]
             d.destroy()
             self.atualizar_lista()
             self.status.config(text=f"Importadas {len(inserir)} conta(s); atualizadas {n_atual}.")
@@ -15596,7 +15876,7 @@ class App:
             if atual["timer"]:
                 try:
                     olho_g.after_cancel(atual["timer"])
-                except tk.TclError:
+                except (AttributeError, tk.TclError):
                     pass
                 atual["timer"] = None
             atual["ver"] = not atual["ver"]
@@ -15640,8 +15920,11 @@ class App:
             """Junta várias mudanças seguidas do controle deslizante numa geração só (evita travar ao arrastar)."""
             if pendente["id"] is not None:
                 try:
+                    # Python 3.13: after_cancel num widget JÁ destruído levanta AttributeError ('NoneType' ... 'remove'), não
+                    # TclError; o controle deslizante do gerador pode disparar isto no instante em que a janela fecha
+                    # (achado do teste visual bruto, 2026-12-08). Vale também para os outros after_cancel de widgets de diálogo.
                     d.after_cancel(pendente["id"])
-                except tk.TclError:
+                except (AttributeError, tk.TclError):
                     pass
             pendente["id"] = d.after(30, executar_pendente)
 
@@ -15959,6 +16242,13 @@ class App:
                     self.dialogo_registro(mapa[sel[0]])
 
         tree.bind("<Double-1>", abrir)
+        # Lembrete PASSIVO (nenhuma consulta sai para a rede sozinha): só conta, localmente, quantas senhas nunca
+        # foram checadas contra vazamentos ou mudaram desde a última vez. A checagem em si continua manual, pelo
+        # botão -- de propósito, para o usuário decidir quando e quais senhas saem (mesmo que só o prefixo) à rede.
+        pendentes = sum(1 for c in self._itens_para_checar_vazamento() if c["nova_ou_alterada"])
+        if pendentes:
+            ttk.Label(fr, text=f"💡 {pendentes} senha(s) nunca checada(s) ou trocada(s) desde a última checagem de "
+                               "vazamento.", foreground=CORES["alerta"], wraplength=_px(520)).pack(anchor="w", pady=(10, 0))
         base = ttk.Frame(fr)
         base.pack(fill="x", pady=(14, 0))
         ttk.Button(base, text="Fechar", command=d.destroy, style="Primario.TButton").pack(side="right")
@@ -15966,36 +16256,132 @@ class App:
 
     # ---------- Checagem de vazamentos online e impressão ----------
 
+    def _hash_vazamento(self, v):
+        """SHA-256 da senha (só para saber se mudou desde a última checagem de vazamento; não sai do computador e
+        fica protegido pela mesma criptografia do item, então não precisa de chave extra como o cache de força)."""
+        return hashlib.sha256(v.encode("utf-8", "surrogatepass")).hexdigest()
+
+    def _itens_para_checar_vazamento(self):
+        """Lista (item, campo, rótulo, hash, já_checada_com_essa_senha, data_da_última_checagem) de cada senha
+        preenchida no cofre. "campos desconhecidos são mantidos como estão" (ver `_sanear_itens`): a marca de
+        checagem (`_hibp_<campo>`) é só mais um campo extra no item, como o `id`, e não mexe no formato do arquivo."""
+        candidatos = []
+        for r in self.cofre.registros:
+            for campo in ("senha", "senha_extra"):
+                v = r.get(campo)
+                if not v:
+                    continue
+                h = self._hash_vazamento(v)
+                marca = r.get("_hibp_" + campo, "") or ""
+                h_salvo, _, data_salva = marca.partition("|")
+                candidatos.append({"item": r, "campo": campo, "rotulo": (r.get("servico", ""), ROTULOS[campo]),
+                                   "hash": h, "nova_ou_alterada": h != h_salvo, "data": data_salva})
+        return candidatos
+
+    def _escolher_itens_vazamento(self, candidatos, pai):
+        """Tela de seleção: por padrão só marca as senhas novas ou trocadas desde a última checagem; o usuário pode
+        marcar/desmarcar à vontade antes de qualquer consulta sair para a rede. Devolve a lista escolhida, ou None
+        se cancelou."""
+        escolha = {"itens": None}
+        d = self._nova_janela("Checar vazamentos", pai)
+        self._modal(d)
+        novas = sum(1 for c in candidatos if c["nova_ou_alterada"])
+        rodape = ttk.Frame(d, padding=(26, 0, 26, 20))
+        bt_ok = ttk.Button(rodape, text="Checar selecionadas", style="Primario.TButton")
+        bt_ok.pack(side="right")
+        ttk.Button(rodape, text="Cancelar", command=d.destroy).pack(side="right", padx=(0, 8))
+        rodape.pack(side="bottom", fill="x")
+        fr = self._corpo_dialogo(d, (26, 22, 26, 0), rodape=rodape)
+        self._cabecalho_dialogo(fr, "verificar", "Quais senhas checar?",
+                                f"{novas} de {len(candidatos)} nunca foram checadas ou mudaram desde a última vez. "
+                                "Só os 5 primeiros caracteres do SHA-1 de cada uma selecionada saem para a internet "
+                                "(Have I Been Pwned); veja mais em Ajuda.")
+        barra = ttk.Frame(fr)
+        barra.pack(fill="x", pady=(4, 10))
+        variaveis = []
+
+        def marcar_todas(valor):
+            for v in variaveis:
+                v.set(valor)
+
+        def marcar_novas():
+            for v, c in zip(variaveis, candidatos):
+                v.set(c["nova_ou_alterada"])
+
+        ttk.Button(barra, text="Só novas/alteradas", command=marcar_novas).pack(side="left")
+        ttk.Button(barra, text="Todas", command=lambda: marcar_todas(True)).pack(side="left", padx=(8, 0))
+        ttk.Button(barra, text="Nenhuma", command=lambda: marcar_todas(False)).pack(side="left", padx=(8, 0))
+        lista = ttk.Frame(fr)
+        lista.pack(fill="both", expand=True)
+        for c in candidatos:
+            var = tk.BooleanVar(value=c["nova_ou_alterada"])
+            variaveis.append(var)
+            serv, campo_rot = c["rotulo"]
+            texto = f'{serv or "(sem nome)"} — {campo_rot}'
+            if not c["nova_ou_alterada"] and c["data"]:
+                texto += f'  (checada em {c["data"]})'
+            elif not c["nova_ou_alterada"]:
+                texto += "  (já checada com esta senha)"
+            else:
+                texto += "  (nunca checada / senha mudou)"
+            ttk.Checkbutton(lista, text=texto, variable=var).pack(anchor="w", pady=2)
+
+        def confirmar():
+            escolha["itens"] = [c for v, c in zip(variaveis, candidatos) if v.get()]
+            d.destroy()
+
+        bt_ok.config(command=confirmar)
+        d.wait_window()
+        return escolha["itens"]
+
     def checar_vazamentos(self, pai=None):
         """Confere se as senhas do cofre aparecem em vazamentos conhecidos (Have I Been Pwned, k-anonymity).
-        Sai pela rede só o começo (5 caracteres) do SHA-1 de cada senha; a comparação final é feita aqui."""
+        Sai pela rede só o começo (5 caracteres) do SHA-1 de cada senha (nunca a senha, nunca o SHA-1 inteiro); a
+        comparação final é feita aqui. Por padrão só propõe checar senhas novas ou trocadas desde a última vez
+        (ver `_itens_para_checar_vazamento`); o usuário escolhe o que entra. Iscas e atrasos aleatórios (ver
+        `hibp_verificar`) disfarçam, no tráfego de rede, quantas senhas de verdade estão sendo checadas."""
         pai = pai or self.root
+        candidatos = self._itens_para_checar_vazamento()
+        if not candidatos:
+            messagebox.showinfo("Checar vazamentos", "Não há senhas no cofre para checar.", parent=pai)
+            return
         if not messagebox.askyesno(
                 "Checar vazamentos (online)",
                 "Isto usa a internet.\n\nDe cada senha, só os 5 primeiros caracteres do SHA-1 dela (nunca a senha, "
                 "nunca o SHA-1 inteiro) são enviados ao serviço Have I Been Pwned; ele devolve uma lista e a "
-                "comparação final é feita neste computador.\n\nO serviço não recebe suas senhas, mas vê o seu "
+                "comparação final é feita neste computador. Junto vão algumas consultas falsas (sem senha nenhuma "
+                "por trás) e pausas aleatórias, para dificultar que alguém só observando a rede descubra quantas "
+                "senhas de verdade estão sendo checadas.\n\nO serviço não recebe suas senhas, mas vê o seu "
                 "endereço de internet e que você fez a consulta.\n\nContinuar?", parent=pai):
             return
-        pedidos = []
-        for r in self.cofre.registros:
-            for campo in ("senha", "senha_extra"):
-                v = r.get(campo)
-                if v:
-                    pre, suf = hibp_dividir(v)
-                    pedidos.append(((r.get("servico", ""), ROTULOS[campo]), pre, suf))
-        if not pedidos:
-            messagebox.showinfo("Checar vazamentos", "Não há senhas no cofre para checar.", parent=pai)
+        selecionados = self._escolher_itens_vazamento(candidatos, pai)
+        if not selecionados:
             return
+        pedidos = []
+        prefixos_reais = []
+        for c in selecionados:
+            v = c["item"].get(c["campo"])
+            if not v:
+                continue
+            pre, suf = hibp_dividir(v)
+            prefixos_reais.append(pre)
+            c["pre"], c["suf"] = pre, suf
+            pedidos.append((c["rotulo"], pre, suf))
+        if not pedidos:
+            return
+        iscas = _hibp_gerar_iscas(prefixos_reais, min(len(set(prefixos_reais)) + 2, 12))
         estado = {"feito": 0, "total": len({p[1] for p in pedidos}), "achados": None, "erro": None, "cancelar": False}
 
         def trabalho():
             """Thread: consulta o serviço e guarda o resultado (nenhuma senha passa por aqui, só prefixo e sufixo)."""
             try:
                 estado["achados"] = hibp_verificar(pedidos, ao_andar=lambda n: estado.__setitem__("feito", n),
-                                                   cancelar=lambda: estado["cancelar"])
+                                                   cancelar=lambda: estado["cancelar"], iscas=iscas)
             except Exception as ex:
                 estado["erro"] = ex
+            finally:
+                for c in selecionados:           # apaga mesmo se a janela já fechou (achado F9, 2026-12-03)
+                    zerar_objeto(c["suf"])
         d = self._nova_janela("Checar vazamentos", pai)
         self._modal(d)
         fr = ttk.Frame(d, padding=(26, 22, 26, 20))
@@ -16017,17 +16403,27 @@ class App:
                 info.config(text=f"Consultando… {estado['feito']} de {estado['total']}")
                 self._depois_do_widget(d, 300, sondar)
                 return
-            for _, _, suf in pedidos:
-                zerar_objeto(suf)
+            for c in selecionados:
+                zerar_objeto(c["suf"])
             bt.config(text="Fechar", command=d.destroy)
             if estado["erro"] is not None or estado["achados"] is None:
                 info.config(text="Não foi possível consultar o serviço (sem internet, bloqueio de rede ou serviço fora do ar). "
                                  "Nada foi alterado.", foreground=CORES["alerta"])
                 return
+            if estado["cancelar"]:
+                info.config(text="Checagem cancelada. Nada foi marcado como checado.", foreground=CORES["alerta"])
+                return
+            # só marca como "checada" quem a consulta realmente terminou (sem cancelar/erro no meio): evita marcar
+            # uma senha como verificada sem ter sido, de fato, comparada com a lista de vazamentos.
+            agora = time.strftime("%Y-%m-%d %H:%M")
+            for c in selecionados:
+                c["item"]["_hibp_" + c["campo"]] = c["hash"] + "|" + agora
+            self._salvar()
             achados = estado["achados"]
             if not achados:
-                info.config(text="Nenhuma das senhas aparece nas listas de vazamento conhecidas. Isso não prova que "
-                                 "sejam fortes: veja também a verificação de força e de repetidas.", foreground=CORES["ok"])
+                info.config(text="Nenhuma das senhas checadas aparece nas listas de vazamento conhecidas. Isso não "
+                                 "prova que sejam fortes: veja também a verificação de força e de repetidas.",
+                            foreground=CORES["ok"])
                 return
             info.config(text=f"{len(achados)} senha(s) apareceram em vazamentos. Troque-as pelo gerador.",
                         foreground=CORES["perigo"])
@@ -16039,7 +16435,6 @@ class App:
                 tv.insert("", "end", values=(serv, campo, f"{n:,}".replace(",", ".")))
             tv.pack(fill="both", expand=True)
         sondar()
-
     # ---------- impressão ----------
     # Únicos documentos que o cofre imprime: a cópia de emergência da chave de acesso e do código de recuperação.
     # Senhas, itens, backups e a senha mestra NUNCA são impressos (nenhuma outra tela chama esta função).
@@ -16149,6 +16544,7 @@ class App:
         th = threading.Thread(target=alvo, daemon=True)
         th.start()
         visivel = atraso <= 0
+        self._em_espera = getattr(self, "_em_espera", 0) + 1
         try:
             while th.is_alive():
                 if not visivel and j is not None and time.monotonic() - t0 >= atraso:
@@ -16165,6 +16561,7 @@ class App:
                 time.sleep(0.02)
             th.join()
         finally:
+            self._em_espera = max(0, getattr(self, "_em_espera", 1) - 1)
             if j is not None:
                 try:
                     j.grab_release()
@@ -16566,7 +16963,12 @@ class App:
             except ValueError:
                 self.cofre.restaurar_pc(anterior)
                 codigo = self.cofre.pc_adicionar(nome, local=False)    # sem o reforço do Windows
-            self.cofre.definir_pcs_multiplos(self._perguntar_mais_computadores())
+            _caminho_cofre = getattr(self, "caminho", None) or getattr(self.cofre, "caminho", None)
+            if unidade_disco_fixo(_caminho_cofre):
+                # Disco fixo não troca de computador como um pendrive: tranca direto em 1 PC, sem perguntar.
+                self.cofre.definir_pcs_multiplos(False)
+            else:
+                self.cofre.definir_pcs_multiplos(self._perguntar_mais_computadores())
         except ValueError as ex:
             desfazer()
             messagebox.showwarning("Computadores autorizados",

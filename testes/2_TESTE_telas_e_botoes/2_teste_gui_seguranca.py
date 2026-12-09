@@ -42,6 +42,20 @@ def esperar(cond, seg=15):
     return False
 
 # --- checagem de vazamentos
+# Desde 2026-12-08 a checagem mostra, depois da pergunta da internet, a tela MODAL "Quais senhas checar?" (escolha de itens),
+# que trava a chamada até fechar: o teste a confirma sozinho (marca "Todas" e aperta "Checar selecionadas"). Sem isso a chamada
+# ficava parada até o bloqueio por inatividade (~60 s) fechar a tela e o teste caía em `topos()[-1]` (IndexError).
+def confirmar_escolha(tentativas=0):
+    for w in topos():
+        botoes = {str(b.cget("text")): b for b in filhos(w) if b.winfo_class() == "TButton"}
+        if "Checar selecionadas" in botoes:
+            botoes["Todas"].invoke(); botoes["Checar selecionadas"].invoke()
+            return
+    if tentativas < 400:
+        root.after(50, lambda: confirmar_escolha(tentativas + 1))
+_hibp_original = c.hibp_verificar                    # as consultas isca/pausas aleatórias (0,4-1,6 s cada) só atrasariam o teste
+c.hibp_verificar = lambda *a, **k: _hibp_original(*a, **{**k, "atraso": (0, 0)})
+root.after(50, confirmar_escolha)
 app.checar_vazamentos(); root.update()
 ok(any(x[0] == "pergunta" and "internet" in x[1].lower() or "Checar vazamentos" in x[1] for x in log), "pede confirmação antes de usar a rede")
 d = topos()[-1]
@@ -50,11 +64,13 @@ tv = next(w for w in filhos(d) if isinstance(w, ttk.Treeview))
 linhas = [tv.item(i)["values"] for i in tv.get_children()]
 ok(len(linhas) == 1 and linhas[0][0] == "Banco" and "10.434.004" in str(linhas[0][2]), "só a senha vazada aparece: %s" % linhas)
 ok(all(len(p) == 5 for p in pedidos_rede) and "5BAA6" in pedidos_rede, "só prefixos de 5 caracteres saíram: %s" % pedidos_rede)
+ok(len(pedidos_rede) > 2, "saíram também consultas isca (mais pedidos que senhas de verdade: %d)" % len(pedidos_rede))
 d.destroy(); root.update()
 
 # --- erro de rede não quebra nada
 def rede_ruim(prefixo, timeout=15): raise OSError("sem internet")
 c._hibp_baixar = rede_ruim
+root.after(50, confirmar_escolha)
 app.checar_vazamentos(); root.update(); d = topos()[-1]
 ok(esperar(lambda: any("Não foi possível" in str(w.cget("text")) for w in filhos(d) if w.winfo_class() == "TLabel")), "sem internet: avisa e não quebra")
 d.destroy(); root.update()

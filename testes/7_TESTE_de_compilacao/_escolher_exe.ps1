@@ -1,4 +1,4 @@
-﻿# Procura TODOS os CofreSenhas.exe conhecidos (compilação do projeto, instalação no PC e na raiz ou na pasta
+﻿# Procura TODOS os CofreSenhas.exe conhecidos (tambem com nome de disfarce, ex.: 'Lista de Tarefas.exe') (compilação do projeto, instalação no PC e na raiz ou na pasta
 # CofreSenhas de cada unidade/pendrive), mostra a lista do mais novo para o mais antigo e PERGUNTA qual testar.
 # Sem resposta em $Espera segundos, usa o primeiro (o mais novo): assim o "2 - TESTAR TUDO" nunca fica parado.
 # Escreve o caminho escolhido em $Saida (uma linha) ou deixa o arquivo vazio para "pular".
@@ -12,14 +12,37 @@ $locais = @(
 foreach ($u in [System.IO.DriveInfo]::GetDrives()) {            # cada unidade pronta (pendrive, outro disco)
     if ($u.IsReady -and $u.Name -notlike 'C*') { $locais += $u.RootDirectory.FullName; $locais += (Join-Path $u.RootDirectory.FullName 'CofreSenhas') }
 }
+# Nomes que o .exe pode ter: o normal e os 15 de disfarce (2026-12-08). A lista vem do PROPRIO instalar_cofre.ps1
+# (tabela $DISFARCES), para nao ter uma segunda copia que fique desatualizada. Sem isso, um cofre instalado com
+# disfarce (ex.: 'Lista de Tarefas.exe') nao era achado e as baterias 7, 9 e 10 eram puladas.
+$nomes = @('CofreSenhas.exe')
+$instalador = Join-Path $Raiz 'instalar_cofre.ps1'
+if (Test-Path -LiteralPath $instalador -PathType Leaf) {
+    $txtInst = [IO.File]::ReadAllText($instalador)
+    foreach ($m in [regex]::Matches($txtInst, "@\('[a-z]+',\s*'[^']+',\s*'([^']+\.exe)'\)")) { $nomes += $m.Groups[1].Value }
+}
+$cache = Join-Path $Raiz 'CACHE_PROJETO_NAO_MEXER\compilacao'
 $achados = @{}
 foreach ($l in $locais) {
-    $c = Join-Path $l 'CofreSenhas.exe'
-    if ($l -and (Test-Path -LiteralPath $c -PathType Leaf)) { $f = Get-Item -LiteralPath $c -Force; $achados[$f.FullName.ToLower()] = $f }
+    if (-not $l) { continue }
+    foreach ($n in $nomes) {
+        $c = Join-Path $l $n
+        if (-not (Test-Path -LiteralPath $c -PathType Leaf)) { continue }
+        $f = Get-Item -LiteralPath $c -Force
+        # Nomes de disfarce sao nomes COMUNS (Agenda.exe, Calculadora.exe...): so aceita se parecer o cofre, com a
+        # mesma regra do instalador: mais de 20 MB E pasta de cofre (tem cofre.dat* ou o log do instalador) ou a
+        # pasta de compilacao do projeto. Assim nunca testa um programa de outra pessoa com o mesmo nome.
+        if ($n -ne 'CofreSenhas.exe') {
+            $pastaDeCofre = ($l -eq $cache) -or (Test-Path -LiteralPath (Join-Path $l 'instalacao_detalhada.log') -PathType Leaf) -or
+                (@(Get-ChildItem -LiteralPath $l -Force -Filter 'cofre.dat*' -ErrorAction SilentlyContinue).Count -gt 0)
+            if ($f.Length -le 20MB -or -not $pastaDeCofre) { continue }
+        }
+        $achados[$f.FullName.ToLower()] = $f
+    }
 }
 $lista = @($achados.Values | Sort-Object LastWriteTime -Descending)
 [IO.File]::WriteAllText($Saida, '')
-if ($lista.Count -eq 0) { Write-Host '  Nenhum CofreSenhas.exe encontrado (compile com "1 - INSTALAR O COFRE").'; exit 0 }
+if ($lista.Count -eq 0) { Write-Host '  Nenhum CofreSenhas.exe (nem com nome de disfarce) encontrado (compile com "1 - INSTALAR O COFRE").'; exit 0 }
 Write-Host ''
 Write-Host '  Qual CofreSenhas.exe testar? (baterias 7, 9 e 10)'
 for ($i = 0; $i -lt $lista.Count; $i++) {

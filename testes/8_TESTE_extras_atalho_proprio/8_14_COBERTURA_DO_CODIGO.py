@@ -39,6 +39,9 @@ MAX_CHARS_ERRO = 6000       # guarda so o final da saida de cada teste que falho
 # Testes que dependem de recursos que o Windows nao tem (teste_memoria le /proc/<pid>/mem, que so existe no Linux).
 # Aqui eles sao apenas registrados como "nao se aplica", sem contar como erro.
 SO_LINUX = {"1_teste_memoria.py"}
+# Teste de estresse de longa duracao (1000 ciclos, ~20 min; sob a medicao passa de LIMITE_POR_TESTE e era INTERROMPIDO,
+# o que gerava um [ALERTA] falso). Repete os mesmos caminhos do codigo que os outros testes: nao acrescenta cobertura.
+LONGOS = {"1_teste_nucleo_soak_longa_duracao.py"}
 
 
 def rodar(args, **k):
@@ -61,6 +64,7 @@ def main():
         return 2
     testes = sorted(glob.glob(os.path.join(RAIZ, "testes", "1_TESTE_motor_do_cofre", "1_teste_*.py")))
     testes = [t for t in testes if filtro in os.path.basename(t).lower()]
+    testes = [t for t in testes if os.path.basename(t) not in LONGOS or filtro]
     if not testes:
         print("[PULADO] nenhum teste do nucleo encontrado em testes\\1_TESTE_motor_do_cofre.")
         return 2

@@ -1,40 +1,53 @@
-import tkinter as tk
+"""Formulario 'Novo item': o dialogo de verdade nasce dentro da tela (nao extrapola a borda) e,
+depois de recalculado (_recalcular_dialogo), continua dentro da tela, mesmo com o cofre cheio de
+itens com textos enormes (o mesmo cenario de corte usado em 2_teste_gui_telas_fixas_sem_cortes.py).
+
+Antes este arquivo so conferia, lendo o texto-fonte, se a funcao _recalcular_dialogo existia -- nao
+abria nenhuma janela real nem provava nada sobre o layout. Agora abre o app de verdade e mede o
+dialogo na tela."""
 import os
 import sys
 
-# Script simples para verificar bounds de botões e janelas
-# Simula a criação de um "Novo Item" e checa se os bounds extrapolam uma área esperada
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _apoio_gui_novos as A          # noqa: E402
 
-def verificar_bounds_novo_item():
-    # Isso é um teste conceitual. Como a GUI é Canvas baseada,
-    # precisamos validar se as coordenadas calculadas pelo _pecas
-    # ou o posicionamento final no diálogo excede o limite.
+TMP = A.preparar("cofre_gui_layout_novo_item_")
+cs = A.importar_cofre()
 
-    print("[INFO] Iniciando teste de layout do diálogo Novo Item...")
+rel = A.Relatorio("Novo item: dialogo nasce e fica dentro da tela")
 
-    # 1. Verificar se o arquivo existe
-    raiz = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-    caminho = os.path.join(raiz, "cofre_senhas.py")
-    if not os.path.exists(caminho):
-        print("[ERRO] cofre_senhas.py não encontrado na pasta raiz do projeto.")
-        return 1
+ITENS = [
+    dict(servico="Nome de conta absurdamente comprido " * 4, login="login" * 30, senha="s" * 200,
+         grupo="Um grupo com nome muito muito comprido para testar o corte", notas="linha\n" * 60),
+]
 
-    # 2. Mock de lógica de layout (simplificada)
-    # Em um cenário real, rodaríamos a aplicação com um driver.
-    # Aqui, verificamos estaticamente as constantes ou lógicas de layout.
 
-    # Exemplo: Ler o código para verificar se _recalcular_dialogo é chamado
-    with open(caminho, encoding="utf-8") as f:
-        texto = f.read()
+def dentro_da_tela(d):
+    d.update_idletasks()
+    x0, y0 = d.winfo_rootx(), d.winfo_rooty()
+    x1, y1 = x0 + d.winfo_width(), y0 + d.winfo_height()
+    sw, sh = d.winfo_screenwidth(), d.winfo_screenheight()
+    return x0 >= 0 and y0 >= 0 and x1 <= sw and y1 <= sh, (x0, y0, x1, y1, sw, sh)
 
-    if "_recalcular_dialogo" in texto:
-        print("[OK] Função _recalcular_dialogo encontrada.")
-    else:
-        print("[FALHA] Função _recalcular_dialogo ausente!")
-        return 1
 
-    print("[OK] Teste de layout concluído sem erros críticos de definição.")
-    return 0
+app, root, erros, msgs = A.abrir_app(cs, TMP, itens=ITENS)
 
-if __name__ == "__main__":
-    sys.exit(verificar_bounds_novo_item())
+app.novo()
+A.bombear(root, 0.3)
+dialogo = next((w for w in root.winfo_children() if getattr(w, "_formulario_item", False)), None)
+rel.verifica(dialogo is not None, "o formulario 'Novo item' realmente abriu uma janela")
+
+if dialogo is not None:
+    ok, medida = dentro_da_tela(dialogo)
+    rel.verifica(ok, "o dialogo nasce dentro dos limites da tela (nao extrapola)", str(medida))
+
+    app._recalcular_dialogo(dialogo)
+    A.bombear(root, 0.2)
+    ok2, medida2 = dentro_da_tela(dialogo)
+    rel.verifica(ok2, "depois de _recalcular_dialogo continua dentro da tela", str(medida2))
+
+    rel.verifica(not erros.pegar(), "nenhum erro de verdade durante a abertura/recalculo do dialogo")
+    dialogo.destroy()
+
+A.fechar_app(cs, app)
+sys.exit(rel.fim())

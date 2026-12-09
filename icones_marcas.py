@@ -889,41 +889,26 @@ def ico_discreto(chave):
 
 def icone_discreto(chave, tam=32):
     """Imagem (Pillow, RGBA) do ícone da aparência discreta 'chave', no tamanho 'tam' (lado em pixels).
-    Estilo de aplicativo do Windows: quadrado arredondado com degradê, brilho no alto, desenho colorido com sombra
-    suave. Desenha 4x maior e reduz, para bordas suaves em todos os tamanhos (16 a 256)."""
+    Estilo Windows 11 (Fluent): símbolo chapado e colorido, sem placa de fundo, com contorno fino e sombra suave. Desenha 4x maior e reduz, para bordas suaves em todos os tamanhos (16 a 256)."""
     cor = next((c for k, _n, c in APARENCIAS_DISCRETAS if k == chave), None)
     if cor is None:
         raise ValueError(f"Aparência discreta desconhecida: {chave}")
     s = max(16, int(tam)) * 4
-    mascara = Image.new("L", (s, s), 0)
-    ImageDraw.Draw(mascara).rounded_rectangle([0, 0, s - 1, s - 1], radius=int(s * 0.22), fill=255)
-    # degradê vertical: mais claro em cima, mais escuro embaixo
-    topo, fundo = _misturar(cor, (255, 255, 255), 0.08), _misturar(cor, (0, 0, 0), 0.12)   # quase chapado, como os ícones comuns do PC
-    faixa = Image.new("RGB", (1, s))
-    faixa.putdata([tuple(int(topo[i] + (fundo[i] - topo[i]) * y / (s - 1)) for i in range(3)) for y in range(s)])
-    tile = faixa.resize((s, s)).convert("RGBA")
-    # brilho suave na metade de cima
-    brilho = Image.new("L", (1, s), 0)
-    brilho.putdata([int(14 * max(0.0, 1 - y / (s * 0.45))) for y in range(s)])
-    tile.alpha_composite(Image.merge("RGBA", (*Image.new("RGB", (s, s), (255, 255, 255)).split(),
-                                              brilho.resize((s, s)))))
-    # borda interna clara bem fina
-    borda = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    ImageDraw.Draw(borda).rounded_rectangle([1, 1, s - 2, s - 2], radius=int(s * 0.22), outline=(255, 255, 255, 22),
-                                            width=max(1, s // 64))
-    tile.alpha_composite(borda)
-    # desenho em camada própria + sombra suave por baixo
+    # Estilo Windows 11 (Fluent): só o símbolo, chapado, sobre fundo transparente (sem placa escura arredondada),
+    # com um contorno fino na cor da aparência para o desenho claro não sumir em fundo branco nem preto.
     camada = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     _desenho_discreto(chave, ImageDraw.Draw(camada), s, cor)
+    alfa = camada.getchannel("A")
+    grosso = max(3, s // 40) | 1                      # MaxFilter exige tamanho ímpar
+    contorno = Image.new("RGBA", (s, s), _misturar(cor, (0, 0, 0), 0.30) + (255,))
+    contorno.putalpha(alfa.filter(ImageFilter.MaxFilter(grosso)))
     sombra = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    sombra.putalpha(camada.getchannel("A").point(lambda v: int(v * 0.25)))
-    sombra = sombra.filter(ImageFilter.GaussianBlur(s * 0.018))
-    deslocada = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    deslocada.paste(sombra, (0, int(s * 0.02)))
-    tile.alpha_composite(deslocada)
-    tile.alpha_composite(camada)
+    sombra.putalpha(contorno.getchannel("A").point(lambda v: int(v * 0.22)))
+    sombra = sombra.filter(ImageFilter.GaussianBlur(s * 0.014))
     img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    img.paste(tile, (0, 0), mascara)
+    img.alpha_composite(sombra, (0, int(s * 0.015)))
+    img.alpha_composite(contorno)
+    img.alpha_composite(camada)
     return img.resize((int(tam), int(tam)), Image.LANCZOS)
 
 

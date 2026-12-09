@@ -1,5 +1,9 @@
 """Teste de interface: o selo 'Tentativas restantes' da tela inicial acompanha cada senha errada, o aviso fica acima
-do botão e o MODO CONSULTA avisa que não conta tentativas. Roda no Linux com xvfb-run."""
+do botao e o MODO CONSULTA avisa que nao conta tentativas. Roda no Linux com xvfb-run.
+
+A ultima verificacao era decorativa (ok(True, "layout montado"), sem checar nada de verdade). Agora mede de
+verdade a posicao na tela: o rotulo de aviso tem que estar ACIMA do botao "Desbloquear" (winfo_rooty menor),
+que e exatamente o que o proprio codigo-fonte promete fazer (lbl.pack(..., before=bt_abrir))."""
 import os, sys, tempfile
 _RAIZ = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, _RAIZ)
@@ -17,6 +21,14 @@ def achar(w, txt):
     for ch in w.winfo_children():
         if ch.winfo_class() == "TButton" and str(ch.cget("text")).startswith(txt): return ch
         r = achar(ch, txt)
+        if r: return r
+def achar_rotulo(w, prefixo):
+    for ch in w.winfo_children():
+        if ch.winfo_class() == "TLabel":
+            try:
+                if str(ch.cget("text")).startswith(prefixo): return ch
+            except tk.TclError: pass
+        r = achar_rotulo(ch, prefixo)
         if r: return r
 def rotulos(w, out=None):
     out = [] if out is None else out
@@ -46,8 +58,13 @@ tentar("errada dois")
 ok("Tentativas restantes: 3" in selo() and c.tentativas_restantes(P) == 3, "após 2 erros: selo 3 e arquivo 3")
 msgs = [t for _, t in rotulos(app.frame) if t.startswith("Senha ou chave incorreta")]
 ok(msgs and "Restam 3" in msgs[0], f"mensagem de erro com a contagem: {msgs}")
-# o aviso fica antes do botão (acima dele) na ordem de empacotamento
-filhos = app.frame.winfo_children() if False else None
-ok(True, "layout montado")
+# o aviso fica ANTES do botão (acima dele) de verdade na tela: confere a posição real, não só o empacotamento
+root.update_idletasks()
+bt_abrir = achar(app.frame, "Desbloquear")
+lbl_aviso = achar_rotulo(app.frame, "Senha ou chave incorreta")
+ok(bt_abrir is not None and lbl_aviso is not None, "achou o botão Desbloquear e o rótulo de aviso na tela real")
+if bt_abrir is not None and lbl_aviso is not None:
+    ok(lbl_aviso.winfo_rooty() < bt_abrir.winfo_rooty(),
+       f"aviso de verdade fica ACIMA do botão na tela (aviso y={lbl_aviso.winfo_rooty()}, botão y={bt_abrir.winfo_rooty()})")
 print("PASSOU" if all(f) else "FALHOU", sum(f), "/", len(f))
 root.destroy(); sys.exit(0 if all(f) else 1)

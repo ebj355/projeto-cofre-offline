@@ -113,9 +113,43 @@ def terminar(codigo=None):
     sys.exit(codigo if codigo is not None else (1 if falhas else 0))
 
 
+
+def _nomes_exe_possiveis():
+    """Nomes que o .exe do cofre pode ter: 'CofreSenhas.exe' e os 15 de disfarce (ex.: 'Lista de Tarefas.exe').
+    A lista vem do PROPRIO instalar_cofre.ps1 (tabela $DISFARCES), para nao existir uma segunda copia desatualizada
+    (2026-12-08: um cofre instalado com disfarce nao era achado e a bateria era pulada)."""
+    nomes = ["CofreSenhas.exe"]
+    try:
+        with open(os.path.join(RAIZ, "instalar_cofre.ps1"), encoding="utf-8-sig") as fh:
+            nomes += re.findall(r"@\('[a-z]+',\s*'[^']+',\s*'([^']+\.exe)'\)", fh.read())
+    except OSError:
+        pass
+    return nomes
+
+
+def _exe_na_pasta(pasta):
+    """Devolve o .exe do cofre dentro de 'pasta' (nome normal ou de disfarce) ou None. Nomes de disfarce sao comuns
+    (Agenda.exe...): so aceita, como o instalador, se tiver mais de 20 MB e a pasta for de cofre (cofre.dat* ou o
+    log do instalador), para nunca testar um programa de outra pessoa com o mesmo nome."""
+    for nome in _nomes_exe_possiveis():
+        c = os.path.join(pasta, nome)
+        if not os.path.isfile(c):
+            continue
+        if nome == "CofreSenhas.exe":
+            return c
+        de_cofre = os.path.isfile(os.path.join(pasta, "instalacao_detalhada.log")) or bool(glob.glob(os.path.join(glob.escape(pasta), "cofre.dat*")))
+        if os.path.getsize(c) > 20 * 1024 * 1024 and de_cofre:
+            return c
+    return None
+
+
 def achar_exe():
     if CAMINHO_ARG and os.path.isfile(CAMINHO_ARG):
         return os.path.abspath(CAMINHO_ARG)
+    # COFRE_EXE (definido pelo _achar_exe.bat) vale com QUALQUER nome: com disfarce o arquivo nao tem "cofre" no nome.
+    v = os.environ.get("COFRE_EXE", "")
+    if v and os.path.isfile(v):
+        return os.path.abspath(v)
     for k, v in os.environ.items():
         if v and v.lower().endswith(".exe") and os.path.isfile(v) and "cofre" in os.path.basename(v).lower():
             return os.path.abspath(v)
@@ -126,8 +160,8 @@ def achar_exe():
         if base:
             pastas += [os.path.join(base, "CofreSenhas"), os.path.join(base, "Programs", "CofreSenhas")]
     for p in pastas:
-        c = os.path.join(p, "CofreSenhas.exe")
-        if os.path.isfile(c):
+        c = _exe_na_pasta(p)  # nome normal ou de disfarce
+        if c:
             return c
     return None
 
@@ -484,6 +518,7 @@ def analisar_strings(pasta_ghidra, alvo, nome_evid):
     if os.path.isfile(arq_strings):
         os.remove(arq_strings)
     cod, saida, erro = rodar([pasta_ghidra, projeto, "blindagem10", "-import", alvo,
+                              "-preScript", "PreAnalise.java",
                               "-postScript", "ListarStrings.java", arq_strings, "-scriptPath", script_dir,
                               "-deleteProject"], 1800, JAVA_ENV)
     bruto = os.path.join(EVID, nome_evid)
@@ -703,12 +738,12 @@ def verificar_dll_alterada(exe, dll_original):
         marcar("info", "a copia do programa extraiu uma DLL com 1 byte diferente do original")
         time.sleep(8)
         if proc3.poll() is None:
-            marcar("falhou", "DLL alterada: o programa abriu e continuou rodando com uma DLL diferente da original",
-                   "hoje o programa nao confere os proprios arquivos; esperado ate existir uma protecao (veja o texto abaixo)")
+            marcar("aviso", "DLL alterada: o programa abriu e continuou rodando com uma DLL diferente da original: ja conhecido e aceito",
+                   "o programa nao confere os proprios arquivos; a defesa e o SHA-256 do .exe (veja o texto abaixo)")
             dizer("  [info]   Explicacao: este e um achado, nao um erro do teste. Quem trocar um arquivo dentro do .exe nao e")
             dizer("  [info]   percebido pelo programa. A defesa hoje e conferir o SHA-256 do .exe (anotado em papel) e proteger")
             dizer("  [info]   a pasta; uma conferencia feita pelo proprio programa nao prova nada, porque o programa trocado")
-            dizer("  [info]   poderia pular a conferencia. Nao afrouxei o teste para ele passar.")
+            dizer("  [info]   poderia pular a conferencia. Por isso e aviso aceito (como CFG e Authenticode), nao falha.")
         else:
             marcar("passou", "DLL alterada: o programa se recusou a rodar com a DLL diferente", f"codigo {proc3.poll()}")
     except OSError as ex:

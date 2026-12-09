@@ -60,8 +60,12 @@ for _ in range(12):
 distintos = len({id(w) for w in vistos if w is not None})
 ok(distintos >= 3, f"12 Tabs consecutivos visitam pelo menos 3 widgets diferentes ({distintos} distintos) - o foco não fica 'preso'")
 ok(all(w is None or w.winfo_toplevel() == root for w in vistos), "o foco nunca escapa para fora da janela do programa")
+antes_de_voltar = atual
 voltou = tab(root, re_=True)
-ok(True, "Shift+Tab não lança exceção (navegação para trás funciona sem travar)")
+ok(voltou is not None, "Shift+Tab de verdade move o foco para um widget real (não null)")
+ok(voltou is None or voltou.winfo_toplevel() == root, "Shift+Tab não lança o foco para fora da janela do programa")
+ok(voltou is not None and antes_de_voltar is not None and (id(voltou) != id(antes_de_voltar) or distintos < 2),
+   f"Shift+Tab de verdade volta para outro widget (saiu de {antes_de_voltar}, foi para {voltou})")
 
 print("\n3) O botão 'Avançado' responde à barra de espaço (ativação por teclado, não só clique)")
 # Convenção padrão do Tk/ttk: um TButton com foco é ativado pela BARRA DE ESPAÇO (bind de classe "TButton"

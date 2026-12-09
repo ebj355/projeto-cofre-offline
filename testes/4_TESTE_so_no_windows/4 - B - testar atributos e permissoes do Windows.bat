@@ -32,6 +32,11 @@ py -3.13 -m venv "%VENV%" || (echo  Falhou criar o ambiente Python 3.13. & pause
 if errorlevel 1 (echo  Falhou instalar as bibliotecas. & pause & exit /b 9)
 "%VENV%\Scripts\python.exe" -X utf8 "%~dp0teste_nativo_windows.py" %* > "%SAIDA%" 2>&1
 set "COD=%errorlevel%"
+echo.>> "%SAIDA%"
+"%VENV%\Scripts\python.exe" -X utf8 "%~dp04_teste_virtuallock_sob_pressao_real.py" >> "%SAIDA%" 2>&1
+if not "%errorlevel%"=="0" set "COD=%errorlevel%"
+"%VENV%\Scripts\python.exe" -X utf8 "%~dp05_teste_wer_sem_heap_no_relatorio.py" >> "%SAIDA%" 2>&1
+if not "%errorlevel%"=="0" set "COD=%errorlevel%"
 type "%SAIDA%"
 rmdir /s /q "%VENV%" >nul 2>nul
 echo.
