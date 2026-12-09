@@ -223,15 +223,24 @@ function Instalar-Cofre([string]$LetraPedida = '') {
         $cheio = [int][math]::Floor($largura * $feitas / [math]::Max(1, $total))
         Write-Host ("   [{0}{1}] {2}%" -f ('#' * $cheio), ('.' * ($largura - $cheio)), $pct) -ForegroundColor Cyan
     }
+    function Linha([string]$c, [ConsoleColor]$cor = 'DarkGray') { Write-Host ("   " + ($c * 64)) -ForegroundColor $cor }
     function Etapa([string]$t) {
+        # Cada etapa abre com um quadro de "=" (título + barra de progresso) e fecha, em Marca, com uma linha "[OK] ... concluída".
         Write-Host ""
+        Write-Host ""
+        Linha '=' Cyan
         $m = [regex]::Match($t, '^(\d+)/(\d+)\s+(.*)$')
         if ($m.Success) {
             $n = [int]$m.Groups[1].Value; $tot = [int]$m.Groups[2].Value
+            if ($n -ge 1) { Write-Host ("   ETAPA {0} DE {1}  -  {2}" -f $n, $tot, $m.Groups[3].Value) -ForegroundColor White }
+            else          { Write-Host ("   PREPARAÇÃO  -  {0}" -f $m.Groups[3].Value) -ForegroundColor White }
+            Linha '=' Cyan
             Barra ([math]::Max(0, $n - 1)) $tot
-            if ($n -ge 1) { Write-Host (">> Etapa {0} de {1}: {2}" -f $n, $tot, $m.Groups[3].Value) -ForegroundColor White }
-            else          { Write-Host (">> {0}" -f $m.Groups[3].Value) -ForegroundColor White }
-        } else { Write-Host ">> $t" -ForegroundColor White }
+        } else {
+            Write-Host "   $t" -ForegroundColor White
+            Linha '=' Cyan
+        }
+        Linha '-'
     }
     function Ok([string]$t)    { Write-Host "   [OK] $t" -ForegroundColor Green }
     function Info([string]$t)  { Write-Host "   $t" -ForegroundColor Gray }
@@ -265,6 +274,17 @@ function Instalar-Cofre([string]$LetraPedida = '') {
     Write-Host "Não feche esta janela. A 1ª compilação leva de 5 a 20 minutos; as seguintes são bem mais rápidas." -ForegroundColor Cyan
     Write-Host "Se algo falhar, é só rodar de novo: o que já foi baixado e compilado fica guardado e é aproveitado." -ForegroundColor Cyan
     Write-Host "A cada 5 segundos a compilação mostra que está viva, a fase atual e o tempo restante." -ForegroundColor Cyan
+    Write-Host ""
+    Linha '='  Cyan
+    Write-Host "   O QUE VAI ACONTECER" -ForegroundColor White
+    Linha '-'
+    Write-Host "   Preparação  Escolher onde instalar e conferir o pendrive/disco" -ForegroundColor Gray
+    Write-Host "   Etapa 1/5   Conferir os arquivos-fonte (nada é compilado antes de conferir)" -ForegroundColor Gray
+    Write-Host "   Etapa 2/5   Verificar o Python" -ForegroundColor Gray
+    Write-Host "   Etapa 3/5   Instalar as bibliotecas (ambiente isolado, com verificação de hash)" -ForegroundColor Gray
+    Write-Host "   Etapa 4/5   Testar o cofre antes de compilar" -ForegroundColor Gray
+    Write-Host "   Etapa 5/5   Compilar o programa (5 a 20 minutos)  <-- só começa depois das etapas 1 a 4 passarem" -ForegroundColor Gray
+    Linha '='  Cyan
     # MODO TESTE (opt-in, NUNCA ligado por padrão): só existe para testar em máquina virtual/Sandbox descartável,
     # onde quem aperta ENTER e quem "entregou" o arquivo são a MESMA pessoa -- aí as perguntas de segurança (pasta,
     # SIM, SHA-256) não defendem contra ninguém, só atrasam o teste. Numa instalação de verdade (pendrive, PC do
@@ -286,7 +306,11 @@ function Instalar-Cofre([string]$LetraPedida = '') {
     function Marca([string]$nome) {
         $agora = $cron.Elapsed.TotalSeconds
         [void]$tempos.Add([pscustomobject]@{ Etapa = $nome; Tempo = ('{0:N0} s' -f ($agora - $estadoT.ultimo)) })
+        $gasto = $agora - $estadoT.ultimo
         $estadoT.ultimo = $agora
+        Write-Host ""
+        Linha '-'
+        Write-Host ("   [OK] {0}: concluída em {1:N0} s" -f $nome, $gasto) -ForegroundColor Green
     }
     function Mostrar-Tempos {
         if ($tempos.Count -gt 0) {
@@ -340,6 +364,7 @@ function Instalar-Cofre([string]$LetraPedida = '') {
         for ($q = 0; $q -lt 5 -and $onde -notin '1', '2'; $q++) {
             Write-Host ""
             Sep
+            Write-Host "   PASSO 1 DE 3  -  ONDE INSTALAR" -ForegroundColor Cyan
             Write-Host "   Onde você quer instalar o cofre?" -ForegroundColor White
             Write-Host ""
             Write-Host "     1 = PORTÁTIL" -ForegroundColor Cyan
@@ -421,6 +446,14 @@ function Instalar-Cofre([string]$LetraPedida = '') {
         if ($voltarMenu) { continue }
         if (-not $letra) { Erro "Nenhuma pasta válida escolhida."; return }
     }
+    if (-not $letra) {
+        Write-Host ""
+        Sep
+        Write-Host "   Em qual pendrive ou disco externo instalar?" -ForegroundColor White
+        Write-Host "   Digite SÓ A LETRA que aparece na lista acima (por exemplo: H)."
+        Write-Host "   O disco do Windows ($($sistema):) nunca é aceito: o cofre não fica nele." -ForegroundColor Gray
+        Sep
+    }
     for ($i = 0; $i -lt 5 -and -not $letra; $i++) {
         if ($i -eq 0 -and $LetraPedida -and -not $padrao) { $resp = $LetraPedida; Info "pendrive informado: $resp" }
         else {
@@ -440,6 +473,7 @@ function Instalar-Cofre([string]$LetraPedida = '') {
             if ((Read-Host "   Digite SIM para instalar o cofre em $($resp): mesmo assim") -ne 'SIM') { Info "Não confirmado. Escolha outra letra."; continue }
         }
         $letra = $resp
+        Ok "pendrive escolhido: $($letra):"
     }
     if ($voltarMenu) { continue }
     if (-not $letra) { Erro "Nenhum pendrive válido escolhido."; return }
@@ -449,6 +483,7 @@ function Instalar-Cofre([string]$LetraPedida = '') {
     if (-not $testeSandbox) {
         Write-Host ""
         Sep
+        Write-Host "   PASSO 2 DE 3  -  COMO O ARQUIVO APARECE" -ForegroundColor Cyan
         Write-Host "   Como o arquivo do programa deve aparecer na pasta?" -ForegroundColor White
         Write-Host "   (só o nome e o ícone do arquivo; o cofre por dentro é sempre o mesmo)"
         Write-Host ""
@@ -490,6 +525,7 @@ function Instalar-Cofre([string]$LetraPedida = '') {
     $destino = if ($modoPc) { $pastaPc } else { "$($letra):\" }
     if ($avisoFs -and -not $modoPc) {
         $marcadorNtfs = Join-Path $destino 'exigir_ntfs.txt'
+        Sep
         $respostaNtfs = Read-Host "   Deseja ativar a opção de exigir NTFS e recusar FAT32/exFAT? Digite SIM para ativar [ENTER = não]"
         if ($respostaNtfs -eq 'SIM') {
             try {
@@ -510,6 +546,7 @@ function Instalar-Cofre([string]$LetraPedida = '') {
             Info "Encontrei $($instalacaoLegada.Path), mas ela é um link/junção. Por segurança, não vou atualizar nem apagar o conteúdo dela."
         } else {
             Write-Host ""
+            Sep
             Write-Host "   Encontrei uma versão/pasta antiga em $($instalacaoLegada.Path)." -ForegroundColor Yellow
             if ($instalacaoLegada.Cofres.Count -gt 0 -or $instalacaoLegada.Chaves.Count -gt 0) {
                 Write-Host "   Há $($instalacaoLegada.Cofres.Count) arquivo(s) do cofre e $($instalacaoLegada.Chaves.Count) chave(s)." -ForegroundColor Yellow
@@ -525,7 +562,9 @@ function Instalar-Cofre([string]$LetraPedida = '') {
                 $opcaoLegada = '1'
                 Info "[MODO TESTE] atualizando no local antigo; dados preservados."
             } else {
+                Sep
                 $opcaoLegada = Get-OpcaoInstalacaoLegada (Read-Host "   Escolha 1, 2 ou 3 [ENTER = 2]")
+                Sep
             }
             if ($opcaoLegada -eq '1') {
                 $destino = $instalacaoLegada.Path
@@ -555,6 +594,7 @@ function Instalar-Cofre([string]$LetraPedida = '') {
     $exeExistente = @($NOMES_EXE_POSSIVEIS | ForEach-Object { Join-Path $destino $_ } | Where-Object { (Test-Path -LiteralPath $_ -PathType Leaf) -and ((Get-Item -LiteralPath $_).Length -gt 20MB) }) | Select-Object -First 1
     if (-not $confirmouVersaoAnterior -and $exeExistente) {
         Write-Host ""
+        Sep   # separação visual: início do bloco "versão já instalada"
         Write-Host "   Já existe uma versão do programa em $destino." -ForegroundColor Yellow
         Write-Host "   A atualização substituirá somente o programa ($(Split-Path -Leaf $exeExistente)); o cofre e as cópias serão mantidos."
         if (-not $testeSandbox -and (Read-Host "   Continuar e atualizar? [ENTER = sim, N = cancelar]").Trim() -match '^[nN]$') {
@@ -562,6 +602,7 @@ function Instalar-Cofre([string]$LetraPedida = '') {
             return
         }
         if ($testeSandbox) { Info "[MODO TESTE] confirmando atualização do executável existente." }
+        Sep   # separação visual: fim do bloco
     }
     $raizObra = if ($modoPc) { $pastaPc } else { "$($letra):" }
     # Compilação dentro do pendrive, numa pasta de nome CURTO na raiz: o compilador C tem arquivos de nome
@@ -571,10 +612,26 @@ function Instalar-Cofre([string]$LetraPedida = '') {
         if (-not (Test-Path -LiteralPath $pasta)) { return }
         $pai = Split-Path -Parent $pasta
         $lixo = Join-Path $pai ("_cb_lixo_" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
-        try { Rename-Item -LiteralPath $pasta -NewName (Split-Path -Leaf $lixo) -ErrorAction Stop } catch { $lixo = $pasta }
+        $cmd = Join-Path $env:SystemRoot 'System32\cmd.exe'
+        $estadoT.erroRemocao = ''
+        # 1) Sobras da compilação anterior (python/zig/nuitka ainda rodando DENTRO da pasta) seguram a pasta e
+        #    impedem renomear/apagar. Só encerra programas cujo arquivo .exe está dentro da própria pasta _cb.
         try {
-            $cmd = Join-Path $env:SystemRoot 'System32\cmd.exe'
-            Start-Process -FilePath $cmd -ArgumentList '/d', '/c', ('rmdir /s /q "{0}"' -f $lixo) -WindowStyle Hidden -ErrorAction SilentlyContinue
+            foreach ($pr in @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($pasta + '\', [StringComparison]::OrdinalIgnoreCase) })) {
+                try { Stop-Process -Id $pr.Id -Force -ErrorAction Stop; Info "encerrei uma sobra da compilação anterior: $($pr.ProcessName)" } catch {}
+            }
+        } catch {}
+        # 2) Renomear (instantâneo); se algo ainda segura a pasta, tenta de novo por até ~6 s (antivírus, Explorer).
+        $renomeou = $false
+        for ($t = 1; $t -le 6 -and -not $renomeou; $t++) {
+            try { Rename-Item -LiteralPath $pasta -NewName (Split-Path -Leaf $lixo) -ErrorAction Stop; $renomeou = $true }
+            catch { $estadoT.erroRemocao = $_.Exception.Message; Start-Sleep -Seconds 1 }
+        }
+        # 3) Se não renomeou, apaga AGORA e espera terminar (antes disparava em segundo plano e conferia cedo demais).
+        #    Se renomeou, a remoção segue em segundo plano.
+        try {
+            $alvo = if ($renomeou) { $lixo } else { $pasta }
+            Start-Process -FilePath $cmd -ArgumentList '/d', '/c', ('rmdir /s /q "{0}"' -f $alvo) -WindowStyle Hidden -Wait:(-not $renomeou) -ErrorAction SilentlyContinue
         } catch {}
     }
     $velha = Join-Path $destino '_compilacao'
@@ -586,7 +643,18 @@ function Instalar-Cofre([string]$LetraPedida = '') {
     if (Test-Path $base) {
         Info "Preparando uma pasta de compilacao limpa: a antiga sera renomeada agora e removida em segundo plano."
         Remover-Pasta-Rapida $base
-        if (Test-Path $base) { Erro "Nao consegui liberar $base rapidamente. Feche o programa que esta usando a pasta e rode novamente."; return }
+        if (Test-Path $base) {
+            Erro "Nao consegui liberar a pasta de compilacao antiga: $base"
+            Write-Host ""
+            Write-Host "   Motivo informado pelo Windows: $($estadoT.erroRemocao)" -ForegroundColor Gray
+            Write-Host ""
+            Write-Host "   O que fazer (nesta ordem):" -ForegroundColor White
+            Write-Host "     1. Feche OUTRAS janelas deste instalador, do Explorador de Arquivos aberto nessa pasta e do cofre."
+            Write-Host "     2. Espere 1 minuto (o antivírus pode estar examinando a pasta) e rode de novo."
+            Write-Host "     3. Se continuar, reinicie o computador e rode de novo: a pasta é liberada na inicialização."
+            Write-Host "     Nada do seu cofre foi tocado." -ForegroundColor Green
+            return
+        }
     }
     try { New-Item -ItemType Directory -Path $base -Force -ErrorAction Stop | Out-Null }
     catch { Erro "Não consegui criar $base : $($_.Exception.Message)"; return }
@@ -659,10 +727,12 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
                    })
     if ($arqsCofre.Count -gt 0) {
         Write-Host ""
+        Sep   # separação visual: início do bloco "cofre já existe"
         Write-Host "   Já existe um cofre em $destino ($($arqsCofre.Count) arquivo(s): cofre, cópias de segurança e registro)." -ForegroundColor Yellow
         Write-Host "     1 = MANTER o cofre e só atualizar o programa  (recomendado)"
         Write-Host "     2 = APAGAR TUDO e começar do ZERO: cofre, cópias e registro. NÃO TEM VOLTA." -ForegroundColor Red
         $respZero = Read-Host "   Digite 1 ou 2 [ENTER = 1]"
+        Sep   # separação visual: fim da pergunta
         if ($respZero.Trim() -eq '2') {
             Write-Host "   Isso apaga TODAS as suas senhas guardadas neste cofre. Se tem backup, ótimo; se não tem, pare agora." -ForegroundColor Red
             $confZero = Read-Host "   Para confirmar digite a palavra APAGAR (qualquer outra coisa mantém o cofre)"
@@ -757,7 +827,17 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
 
     # restos de instalações antigas no disco do Windows
     $antigo = Join-Path $env:SystemDrive 'CofreBuild'
-    if ((Test-Path $antigo) -and ((Read-Host "Existe uma pasta antiga de instalação do cofre em $antigo (no disco do Windows). Apagar? [ENTER = sim, N = não]") -notmatch '^[nN]')) {
+    $apagarAntigo = $false
+    if (Test-Path $antigo) {
+        Write-Host ""
+        Sep
+        Write-Host "   Existe uma pasta antiga de instalação em $antigo (no disco do Windows)." -ForegroundColor Yellow
+        Write-Host "   Ela não é mais usada. Apagar libera espaço e não afeta o seu cofre." -ForegroundColor Gray
+        Sep
+        $apagarAntigo = ("$(Read-Host '   Apagar essa pasta antiga? [ENTER = sim, N = não]')" -notmatch '^[nN]')
+        Sep
+    }
+    if ($apagarAntigo) {
         Remove-Item $antigo -Recurse -Force -ErrorAction SilentlyContinue
         if (Test-Path $antigo) { Info "aviso: não consegui apagar $antigo (apague manualmente)." }
         else { Ok "pasta antiga $antigo removida do disco do Windows" }
@@ -872,6 +952,7 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
     if (-not $testeSandbox) {
         Write-Host ""
         Sep
+        Write-Host "   PASSO 3 DE 3  -  CONFERIR E COMEÇAR" -ForegroundColor Cyan
         Write-Host "   Resumo da instalação" -ForegroundColor White
         Write-Host ""
         Write-Host "     Onde:     $destino"
@@ -1126,7 +1207,11 @@ ziglang==0.16.0 --hash=sha256:089a16a4eb5a2f45151993342f8fabad24ff1a0723dc146642
 
     # ------------------------------------------------------------------
     Etapa "5/5  Compilando o CofreSenhas.exe (5 a 20 minutos)"
+    Write-Host "   TUDO CONFERIDO. A COMPILAÇÃO COMEÇA AGORA." -ForegroundColor Green
+    Info "Nome do programa gerado: $nomeExe"
+    Info "Pasta de destino      : $destino"
     Info "Tudo acontece dentro do pendrive, por isso pode demorar um pouco mais."
+    Linha '-'
     # Um ajuste no compilador (não muda o programa gerado): ele cria um 'scons-debug.bat' só para depuração;
     # o Avast bloqueia .bat e a compilação quebra.
     $patch = Join-Path $base 'ajustar_compilador.py'

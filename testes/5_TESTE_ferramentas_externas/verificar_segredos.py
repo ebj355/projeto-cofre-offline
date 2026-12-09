@@ -1,5 +1,7 @@
 """Procura arquivos de cofre/chave/copias e segredos em texto antes de enviar o projeto ao GitHub.
 Uso: python verificar_segredos.py [pasta]  |  Saida: 0 = limpo | 1 = achados ou falha da auditoria."""
+import ast
+import base64
 import fnmatch
 import json
 import os
@@ -17,6 +19,32 @@ PULAR = {
     # impressoes digitais e o grafo dele davam ~2.800 falsos "possivel segredo" no detect-secrets; ver a regex abaixo)
     "backup_revisao",  # copias de antes de cada revisao (documentacao/backup_revisao): esta no .gitignore e nunca e publicada
 }
+
+
+def linhas_de_png_embutido(caminho):
+    """Linhas de `ICONES_PRONTOS` (icones_marcas.py) cujo texto e MESMO um PNG em base64 (cabecalho PNG conferido).
+    So essas linhas deixam de contar como "Base64 High Entropy String": os 12 icones embutidos davam ~2.860 falsos
+    positivos. Qualquer outra coisa no arquivo (ou um valor que nao decodifica para PNG) continua sendo achado."""
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            arvore = ast.parse(f.read())
+    except (OSError, SyntaxError, ValueError):
+        return set()
+    linhas = set()
+    for no in ast.walk(arvore):
+        if not (isinstance(no, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "ICONES_PRONTOS" for t in no.targets)
+                and isinstance(no.value, ast.Dict)):
+            continue
+        for valor in no.value.values:
+            if not (isinstance(valor, ast.Constant) and isinstance(valor.value, str)):
+                continue
+            try:
+                if base64.b64decode(valor.value, validate=True)[:8] != b"\x89PNG\r\n\x1a\n":
+                    continue
+            except ValueError:
+                continue
+            linhas.update(range(valor.lineno, (valor.end_lineno or valor.lineno) + 1))
+    return linhas
 
 
 def main():
@@ -54,7 +82,11 @@ def main():
         else:
             dados = json.loads(r.stdout)
             for arq, lista in dados.get("results", {}).items():
+                png_embutido = (linhas_de_png_embutido(os.path.join(raiz, arq))
+                                if os.path.basename(arq) == "icones_marcas.py" else set())
                 for s in lista:
+                    if s["type"] == "Base64 High Entropy String" and s["line_number"] in png_embutido:
+                        continue
                     caminho = os.path.join(raiz, arq)
                     try:
                         with open(caminho, encoding="utf-8", errors="replace") as f:

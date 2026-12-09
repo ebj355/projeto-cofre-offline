@@ -1,0 +1,22 @@
+digraph G {
+  graph [fontname="DejaVu Sans", bgcolor="white", pad=0.3, nodesep=0.35, ranksep=0.5, labelloc=t, fontsize=16];
+  node  [shape=box, style="rounded,filled", fillcolor="#EAF2FB", color="#2F5D8A", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=10, color="#555555"];
+  label="12. Ameaça → defesa (resumo do modelo de ameaças)";
+  rankdir=LR; node [shape=box];
+  a1 [label="Ladrão leva o pendrive/arquivo\n(ataque offline)", fillcolor="#FBD5D5", color="#B71C1C"];
+  d1 [label="Argon2id 256 MiB–1 GiB + senha forte\ncascata AES-256-GCM + ChaCha20-Poly1305\n+ BitLocker To Go", fillcolor="#D9F2DC", color="#2E7D32"];
+  a2 [label="Chute de senha na tela", fillcolor="#FBD5D5", color="#B71C1C"];
+  d2 [label="Contador de tentativas com autodestruição\n(gasto antes de testar)", fillcolor="#D9F2DC", color="#2E7D32"];
+  a3 [label="Print, gravação de tela, keylogger simples", fillcolor="#FBD5D5", color="#B71C1C"];
+  d3 [label="Janela invisível a captura, teclado virtual\nembaralhado, clipboard 15 s fora do histórico", fillcolor="#D9F2DC", color="#2E7D32"];
+  a4 [label="Depurador / dump de memória / pagefile", fillcolor="#FBD5D5", color="#B71C1C"];
+  d4 [label="Segredos cifrados na RAM, VirtualLock,\nvigias + watchdog, strings ofuscadas", fillcolor="#D9F2DC", color="#2E7D32"];
+  a5 [label=".exe ou arquivos trocados por falsos", fillcolor="#FBD5D5", color="#B71C1C"];
+  d5 [label="Conferência dos arquivos extraídos,\nSHA-256 anotado em papel, hashes do instalador", fillcolor="#D9F2DC", color="#2E7D32"];
+  a6 [label="Queda de energia / pendrive arrancado\ndurante a gravação", fillcolor="#FBD5D5", color="#B71C1C"];
+  d6 [label="Gravação atômica (.tmp + replace) +\ncópias .bak1..5 + restauração", fillcolor="#D9F2DC", color="#2E7D32"];
+  a7 [label="Acesso remoto ao PC", fillcolor="#FBD5D5", color="#B71C1C"];
+  d7 [label="Detecta remoto novo → bloqueia e apaga chaves;\ncomputador autorizado + FIDO2", fillcolor="#D9F2DC", color="#2E7D32"];
+  a1->d1; a2->d2; a3->d3; a4->d4; a5->d5; a6->d6; a7->d7;
+}

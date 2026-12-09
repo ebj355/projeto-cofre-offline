@@ -1,0 +1,20 @@
+digraph G {
+  graph [fontname="DejaVu Sans", bgcolor="white", pad=0.3, nodesep=0.35, ranksep=0.5, labelloc=t, fontsize=16];
+  node  [shape=box, style="rounded,filled", fillcolor="#EAF2FB", color="#2F5D8A", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=10, color="#555555"];
+  label="5. O que acontece ao salvar (Cofre.salvar): nunca perde dados";
+  rankdir=TB;
+  a [label="Ação na tela (App._salvar / _transacao)", fillcolor="#EEEEEE", color="#777777"];
+  ro [label="Modo consulta?", shape=diamond, style="filled", fillcolor="#FFF3C4", color="#B8860B"];
+  er [label="ErroGravacao: nada é gravado\n_transacao restaura o estado anterior na memória", fillcolor="#FBD5D5", color="#B71C1C"];
+  t1 [label="Trava de salvamento (um por vez) e, na tela,\ngravação em OUTRA thread (janela não congela)"];
+  s1 [label="Serializa itens + sequência (seq maior que a de qualquer cópia)\npreenche até múltiplo de 4096 B"];
+  s2 [label="Subchaves HKDF novas → ChaCha20-Poly1305 (camada 1)\n→ AES-256-GCM (camada 2), nonces novos aleatórios", fillcolor="#FFF3C4", color="#B8860B"];
+  s3 [label="Zera da memória: texto em claro, subchaves, blocos livres"];
+  t2 [label="Trava do arquivo + confere se OUTRA janela alterou\n(ConflitoGravacao se alterou)"];
+  c [label="_rodar_copias: .bak1 → .bak2 … .bak5\n(no máx. 1 geração a cada 10 min; cópia nasce com contador cheio)"];
+  g [label="_gravar_atomico: escreve .tmp, força ao disco (fsync)\ne troca por os.replace (tudo ou nada)", fillcolor="#D9F2DC", color="#2E7D32"];
+  fim [label="cofre.dat novo íntegro + cópias anteriores intactas", fillcolor="#D9F2DC", color="#2E7D32"];
+  a -> ro; ro -> er [label="sim"]; ro -> t1 [label="não"]; t1 -> s1 -> s2 -> s3 -> t2 -> c -> g -> fim;
+  g -> er [label="falhou", style=dashed];
+}

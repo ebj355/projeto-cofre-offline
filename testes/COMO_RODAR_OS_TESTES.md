@@ -196,3 +196,13 @@ Observação do Linux: `3_teste_pentest_vazamento_memoria.py` (conta cópias de 
 - 2026-12-02: teste novo `1_teste_apagar_utf16_travado.py` (pasta 1, roda sem janela). O smoke visual do .exe (pasta 7) passou a exigir que o .exe ignore a variável de teste de segundo plano.
 
 **Isolamento das preferências (2026-12-02):** o executor `rodar_todos.py` roda cada teste de tela (`gui/`) com `LOCALAPPDATA` e `XDG_CONFIG_HOME` numa pasta temporária. Assim a "aparência discreta" e o tema escolhidos no cofre real não alteram os testes (antes, as janelas viravam "Bloco de Notas" e os testes que procuram "Novo item" falhavam). Os testes extras da pasta 8 ainda usam a preferência real: volte a aparência para "Normal" antes de rodá-los.
+
+## Imagens dos testes de tela (o cofre esconde a janela de prints)
+
+O cofre faz a própria janela sair PRETA em print e gravação de tela (`proteger_contra_captura`). Para analisar a tela de verdade:
+
+- `2 - TESTAR TUDO - roda todos os testes.bat CAPTURAS` (ou `rodar_todos.py --so gui --capturas`).
+- Só nos testes de tela, a proteção fica desligada **apenas no código-fonte** (`COFRE_TESTE_CAPTURAS`, ignorada no `.exe`) e o cofre grava um PNG numerado, a cada ~0,7 s, sempre que a janela principal ou uma janela aberta MUDA (`PrintWindow`, funciona mesmo atrás de outras janelas).
+- As imagens ficam em `testes\resultados\capturas\<teste>\0001_<titulo>.png` (no máximo 600 por teste). A pasta é apagada a cada bateria nova.
+- Sem `CAPTURAS`, nada muda: a proteção continua ligada nos testes e no programa real.
+

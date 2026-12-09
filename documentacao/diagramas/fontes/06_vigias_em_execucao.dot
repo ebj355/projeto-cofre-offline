@@ -1,0 +1,17 @@
+digraph G {
+  graph [fontname="DejaVu Sans", bgcolor="white", pad=0.3, nodesep=0.35, ranksep=0.5, labelloc=t, fontsize=16];
+  node  [shape=box, style="rounded,filled", fillcolor="#EAF2FB", color="#2F5D8A", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=10, color="#555555"];
+  label="6. Defesas enquanto o cofre está aberto";
+  rankdir=LR;
+  subgraph cluster_a { label="Vigia na tela (a cada ~2 s)  _vigiar_sistema"; style="rounded,dashed"; color="#2F5D8A";
+    v1 [label="ambiente_suspeito()\ndepurador / espiões"]; v2 [label="tempo_suspeito()\npausa de depurador"]; v3 [label="acesso remoto\nnovo durante o uso"]; v4 [label="sessão do Windows\nbloqueada"]; v5 [label="janela sem foco\npor tempo demais"]; }
+  subgraph cluster_b { label="Watchdog (thread separada, 3 s)"; style="rounded,dashed"; color="#2F5D8A";
+    w1 [label="repete as conferências sozinho"]; w2 [label="laço da tela parou\npor mais de 12 s?"]; }
+  subgraph cluster_c { label="Relógios do usuário"; style="rounded,dashed"; color="#2F5D8A";
+    r1 [label="bloqueio por inatividade"]; r2 [label="bloqueio ao minimizar"]; r3 [label="área de transferência\nlimpa em 15 s"]; }
+  acao [label="BLOQUEIA: apaga as chaves da memória,\nzera segredos, volta à tela de senha\n(o arquivo do cofre NÃO é apagado)", fillcolor="#FBD5D5", color="#B71C1C"];
+  v1 -> acao; v2 -> acao; v3 -> acao; v4 -> acao; v5 -> acao; w1 -> acao; w2 -> acao; r1 -> acao; r2 -> acao;
+  r3 -> clip [label="limpa"]; clip [label="clipboard vazio", fillcolor="#D9F2DC", color="#2E7D32"];
+  extra [label="Sempre ativo: janela invisível a print/gravação (SetWindowDisplayAffinity),\nteclado virtual embaralhado, campos sem cópia, DEK travada na RAM (VirtualLock)", fillcolor="#FFF3C4", color="#B8860B"];
+}

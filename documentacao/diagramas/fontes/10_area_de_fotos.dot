@@ -1,0 +1,17 @@
+digraph G {
+  graph [fontname="DejaVu Sans", bgcolor="white", pad=0.3, nodesep=0.35, ranksep=0.5, labelloc=t, fontsize=16];
+  node  [shape=box, style="rounded,filled", fillcolor="#EAF2FB", color="#2F5D8A", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=10, color="#555555"];
+  label="10. Área de fotos (Etapa 1: fotos_cofre.py)";
+  rankdir=TB;
+  foto [label="Foto (até 25 MB)", fillcolor="#EEEEEE", color="#777777"];
+  pad [label="Preenche até múltiplo de 4096 B\n(esconde o tamanho real)"];
+  casc [label="ChaCha20-Poly1305 dentro de AES-256-GCM\nchaves HKDF 'cofre-fotos-*' (independentes do cofre.dat)", fillcolor="#FFF3C4", color="#B8860B"];
+  arq [label="cofre.dat.fotos/<id>.foto\narquivo imutável por foto", fillcolor="#D9F2DC", color="#2E7D32"];
+  idx [label="indice.dat (+ .bak1..3)\nlista, miniaturas ≤ 64 KB, tipos", fillcolor="#D9F2DC", color="#2E7D32"];
+  chave [label="Chave própria de 256 bits", fillcolor="#FFF3C4", color="#B8860B"];
+  m1 [label="MODO PADRÃO\na chave fica guardada DENTRO do cofre\n(abre junto com o cofre)"];
+  m2 [label="MODO EXTRA\nchave embrulhada por senha própria (Argon2id)\n+ código de recuperação"];
+  lim [label="Limites: 25 MB/foto · 2 GB no total · 20.000 fotos · índice ≤ 64 MB", fillcolor="#EEEEEE", color="#777777"];
+  foto -> pad -> casc -> arq; casc -> idx [style=dashed, label="registra"]; chave -> casc; chave -> m1; chave -> m2; arq -> lim [style=invis];
+}

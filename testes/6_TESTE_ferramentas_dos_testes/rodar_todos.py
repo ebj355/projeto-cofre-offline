@@ -63,6 +63,11 @@ def roda(nome, cmd, cwd, limite):
             caminhos_python.insert(0, pasta_gui)
             amb["COFRE_GUI_TESTS_BACKGROUND"] = "1"
         amb["PYTHONPATH"] = os.pathsep.join(p for p in caminhos_python if p)
+        if nome.startswith("gui/") and os.environ.get("COFRE_CAPTURAS") == "1":
+            # --capturas: o cofre esconde a janela de prints; em teste ele a deixa visivel e grava PNGs numerados a cada
+            # mudanca de tela em testes/resultados/capturas/<teste>/ (ver _iniciar_capturas_de_teste no cofre_senhas.py)
+            amb["COFRE_TESTE_CAPTURAS"] = os.path.join(RAIZ_TESTES, "resultados", "capturas",
+                                                       re.sub(r"[^A-Za-z0-9_.-]", "_", nome))
         if nome.startswith("gui/"):
             # Preferências (tema, "aparência discreta") ficam em %LOCALAPPDATA%. Sem isto, quem escolheu outra aparência
             # no cofre de verdade fazia os testes de tela falharem (o título da janela vira "Bloco de Notas", etc.).
@@ -141,10 +146,14 @@ def main():
     ap.add_argument("--rapido", action="store_true", help="só o núcleo, sem janelas")
     ap.add_argument("--so", choices=("nucleo", "gui"))
     ap.add_argument("--filtro", default="")
+    ap.add_argument("--capturas", action="store_true",
+                    help="nos testes de tela, grava PNGs do que aparece (a protecao contra print fica desligada so em teste)")
     ap.add_argument("--limpar", action="store_true", help="apaga os resultados da bateria anterior antes de começar")
     ap.add_argument("--sem-dev", action="store_true", help="sem -X dev/-W error (para Pythons em que o modo dev trava no Windows)")
     ap.add_argument("-v", action="store_true", help="mostra a saída dos que falharam")
     a = ap.parse_args()
+    if a.capturas:
+        os.environ["COFRE_CAPTURAS"] = "1"
     if a.limpar:
         _resultado.limpar_resultados_antigos()
     py = sys.executable

@@ -1,0 +1,18 @@
+digraph G {
+  graph [fontname="DejaVu Sans", bgcolor="white", pad=0.3, nodesep=0.35, ranksep=0.5, labelloc=t, fontsize=16];
+  node  [shape=box, style="rounded,filled", fillcolor="#EAF2FB", color="#2F5D8A", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=10, color="#555555"];
+  label="8. Instalador e compilação: do clique ao .exe";
+  rankdir=TB;
+  bat [label="1 - INSTALAR O COFRE.bat → instalar_cofre.ps1", fillcolor="#EEEEEE", color="#777777"];
+  p [label="PREPARAÇÃO (Passo 1, 2 e 3 de 3)\nonde instalar (pendrive / PC) · aparência do arquivo (15 disfarces)\nversão ou cofre já existente (MANTER ou APAGAR) · resumo → ENTER"];
+  e1 [label="Etapa 1/5  Conferir os fontes\nSHA-256 combinado dos 2 arquivos: VOCÊ digita os 16 primeiros\ncaracteres (anotados em papel). Diferente = nada é compilado", fillcolor="#FBD5D5", color="#B71C1C"];
+  e2 [label="Etapa 2/5  Verificar o Python (x64)"];
+  e3 [label="Etapa 3/5  Instalar bibliotecas\nambiente isolado, só pacotes com HASH conferido"];
+  e4 [label="Etapa 4/5  Testar o cofre ANTES de compilar\ntestes automáticos do motor"];
+  e5 [label="Etapa 5/5  Compilar (Nuitka + Zig, 5 a 20 min)\nfontes copiados somente-leitura e re-conferidos por hash", fillcolor="#FFF3C4", color="#B8860B"];
+  fim [label="CofreSenhas.exe (ou o nome do disfarce) na pasta de destino\ntabela de tempos · LOG guardado · pasta _cb apagada", fillcolor="#D9F2DC", color="#2E7D32"];
+  cache [label="CACHE_PROJETO_NAO_MEXER\npip, zig, nuitka, compilação parcial\n(só o que é conferido por hash)", fillcolor="#EEEEEE", color="#777777"];
+  bat -> p -> e1 -> e2 -> e3 -> e4 -> e5 -> fim; cache -> e3 [style=dashed]; cache -> e5 [style=dashed];
+  e1 -> bat [style=dashed, label="não confere: para", constraint=false];
+}

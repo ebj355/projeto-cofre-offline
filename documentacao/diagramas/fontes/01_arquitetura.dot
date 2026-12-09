@@ -1,0 +1,26 @@
+digraph G {
+  graph [fontname="DejaVu Sans", bgcolor="white", pad=0.3, nodesep=0.35, ranksep=0.5, labelloc=t, fontsize=16];
+  node  [shape=box, style="rounded,filled", fillcolor="#EAF2FB", color="#2F5D8A", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=10, color="#555555"];
+  label="1. Arquitetura: quem faz o quê";
+  rankdir=TB;
+  usuario [label="Você\n(teclado e mouse)", fillcolor="#EEEEEE", color="#777777"];
+  subgraph cluster_pc { label="Programa (CofreSenhas.exe / cofre_senhas.py)"; style="rounded,dashed"; color="#2F5D8A"; fontsize=12;
+    app [label="App + telas (Tkinter)\ntela_criar, tela_desbloqueio, tela_principal\nSÓ interface: não conhece a criptografia"];
+    vigias [label="Vigias de segurança\n_vigiar_sistema (2 s) + watchdog em thread (3 s)\nbloqueio por inatividade/foco, clipboard 15 s", fillcolor="#FBD5D5", color="#B71C1C"];
+    cofre [label="class Cofre (motor)\nabrir, criar, salvar, transacao, fechar\nsenha, fatores, tentativas, registros", fillcolor="#FFF3C4", color="#B8860B"];
+    ram [label="SegredosEmRAM / ItemSelado\ncampos secretos cifrados na memória\n(ChaCha20-Poly1305 + CryptProtectMemory)", fillcolor="#FFF3C4", color="#B8860B"];
+    helpers [label="Funções do motor (helpers)\nderivar_chave (Argon2id), _embrulhar, _subchaves (HKDF)\n_gravar_atomico, _rodar_copias, _trava_gravacao"];
+    win [label="Proteções do Windows\nSetWindowDisplayAffinity (anti-print), VirtualLock,\nFIDO2, identidade do PC, área de transferência segura"];
+    icones [label="icones_marcas.py\nícones das marcas, disfarces do .exe"];
+    fotos [label="fotos_cofre.py (Etapa 1 pronta)\nárea de fotos cifrada, independente do cofre.dat"];
+  }
+  disco [label="Pendrive ou pasta no PC\ncofre.dat + .bak1..5 + .key (chave de acesso)\ncofre.dat.fotos/ (fotos)", fillcolor="#EEEEEE", color="#777777"];
+  usuario -> app [label="digita senha,\nclica"];
+  app -> cofre [label="pede operações"];
+  app -> icones; app -> win; app -> fotos [style=dashed, label="futuro: Etapas 2-6"];
+  vigias -> app [label="bloqueia /\nesconde"]; vigias -> cofre [label="apaga chaves\nse suspeito"];
+  cofre -> helpers; cofre -> ram; cofre -> win;
+  helpers -> disco [label="grava só cifrado"];
+  fotos -> disco [style=dashed];
+}

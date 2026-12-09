@@ -1,0 +1,28 @@
+digraph G {
+  graph [fontname="DejaVu Sans", bgcolor="white", pad=0.3, nodesep=0.35, ranksep=0.5, labelloc=t, fontsize=16];
+  node  [shape=box, style="rounded,filled", fillcolor="#EAF2FB", color="#2F5D8A", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=10, color="#555555"];
+  label="2. Hierarquia de chaves: o que abre o quê";
+  rankdir=TB;
+  senha [label="Senha mestra\n(só na sua cabeça)", fillcolor="#EEEEEE", color="#777777"];
+  keyf [label="Arquivo .key\n(chave de acesso)", fillcolor="#EEEEEE", color="#777777"];
+  fido [label="Chave FIDO2\n(toque físico)", fillcolor="#EEEEEE", color="#777777"];
+  pcid [label="Identidade do computador\nautorizado (até 8)", fillcolor="#EEEEEE", color="#777777"];
+  rec [label="Código de recuperação\n(papel)", fillcolor="#EEEEEE", color="#777777"];
+  arg [label="Argon2id\nnível alto: 4 passes, 256 MiB\nnível máximo: 6 passes, 1 GiB\n(deixa cada tentativa lenta e cara)"];
+  kekpw [label="KEK da senha"]; kekk [label="KEK da chave .key\n(abrir_chave_selada)"];
+  hf [label="HKDF-SHA256\nrótulos: cofre-kek-chave-fido,\ncofre-kek-computador,\ncofre-codigo-recuperacao-fido"];
+  dek [label="DEK: chave interna aleatória de 256 bits\n(nasce no momento da criação; nunca é a senha)", fillcolor="#FFF3C4", color="#B8860B"];
+  wraps [label="Cabeçalho do cofre.dat guarda a DEK\nEMBRULHADA (AES-GCM) uma vez por fator:\nwrap_pw, wrap_k, seção FIDO, seção computadores, recuperação"];
+  fator [label="fator_total = HKDF(FIDO + computador)\n(fatores extras entram na chave dos dados)"];
+  dados [label="chave dos dados\nHKDF 'cofre-dados-com-fido'", fillcolor="#FFF3C4", color="#B8860B"];
+  kcha [label="k_cha  (HKDF 'cofre-camada-chacha20')", fillcolor="#FFF3C4", color="#B8860B"];
+  kaes [label="k_aes  (HKDF 'cofre-camada-aes256')", fillcolor="#FFF3C4", color="#B8860B"];
+  cam [label="Dados do cofre: ChaCha20-Poly1305 dentro de AES-256-GCM\n(cabeçalho autenticado; blocos de 4 KiB)", fillcolor="#D9F2DC", color="#2E7D32"];
+  senha -> arg -> kekpw; keyf -> kekk;
+  fido -> hf; pcid -> hf; rec -> hf;
+  kekpw -> wraps [label="embrulha"]; kekk -> wraps; hf -> wraps;
+  wraps -> dek [label="desembrulha\n(qualquer fator permitido\npelo modo OU / E / S)"];
+  hf -> fator; fator -> dados; dek -> dados;
+  dados -> kcha; dados -> kaes; kcha -> cam; kaes -> cam;
+}

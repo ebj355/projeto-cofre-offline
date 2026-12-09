@@ -19,6 +19,8 @@ No VS Code, `Ctrl+Shift+F` localiza um nome de função ou classe; o painel **Es
 
 ## Mapa do arquivo
 
+> Prefere figuras? Veja [`DIAGRAMAS_DO_FUNCIONAMENTO.md`](DIAGRAMAS_DO_FUNCIONAMENTO.md): 12 diagramas (arquitetura, hierarquia de chaves, formato do arquivo, abrir, salvar, vigias, segredos na RAM, instalador, proteção do .exe, fotos, testes, ameaças).
+
 Os títulos das seções no próprio `cofre_senhas.py` são os pontos de referência. Os nomes abaixo são bons termos para busca:
 
 | Parte | Responsabilidade | Símbolos para localizar |

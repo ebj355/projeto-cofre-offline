@@ -1,0 +1,27 @@
+digraph G {
+  graph [fontname="DejaVu Sans", bgcolor="white", pad=0.3, nodesep=0.35, ranksep=0.5, labelloc=t, fontsize=16];
+  node  [shape=box, style="rounded,filled", fillcolor="#EAF2FB", color="#2F5D8A", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=10, color="#555555"];
+  label="4. O que acontece ao abrir o cofre (Cofre.abrir)";
+  rankdir=TB;
+  ini [label="Você digita senha / escolhe .key / toca FIDO", fillcolor="#EEEEEE", color="#777777"];
+  amb [label="ambiente_suspeito()?\ndepurador, ferramentas espiãs", shape=diamond, style="filled", fillcolor="#FFF3C4", color="#B8860B"];
+  err_amb [label="AmbienteSuspeito:\nrecusa, NADA é apagado, nenhuma tentativa gasta", fillcolor="#FBD5D5", color="#B71C1C"];
+  cab [label="Lê o cabeçalho e confere formato + checksum"];
+  err_arq [label="ArquivoInvalido / Corrompido:\ncofre preservado, nenhuma tentativa gasta,\noferece restaurar a cópia .bak", fillcolor="#FBD5D5", color="#B71C1C"];
+  fat [label="Fatores exigidos pelo modo presentes?\n(senha, .key, FIDO, computador autorizado)", shape=diamond, style="filled", fillcolor="#FFF3C4", color="#B8860B"];
+  err_fat [label="FatorFaltando / PcNaoAutorizado:\npede o que falta, sem gastar tentativa", fillcolor="#FBD5D5", color="#B71C1C"];
+  gasta [label="GASTA uma tentativa ANTES de testar a senha\n(contador no arquivo diminui e é gravado)", fillcolor="#FBD5D5", color="#B71C1C"];
+  der [label="Argon2id (lento de propósito) → KEK\n→ desembrulha a DEK"];
+  ok1 [label="Chave certa?", shape=diamond, style="filled", fillcolor="#FFF3C4", color="#B8860B"];
+  errpw [label="SenhaIncorreta: mostra tentativas restantes", fillcolor="#FBD5D5", color="#B71C1C"];
+  dest [label="Tentativas = 0: CofreDestruido\narquivo sobrescrito com aleatório e apagado", fillcolor="#B71C1C", fontcolor=white, color="#7f0000"];
+  dec [label="Subchaves HKDF → abre as 2 camadas\n(AES-GCM depois ChaCha20-Poly1305), confere o AAD"];
+  rest [label="Devolve o contador ao máximo\nSegredos entram cifrados na RAM (ListaSelada)", fillcolor="#D9F2DC", color="#2E7D32"];
+  main [label="Tela principal abre → integridade das cópias → _alerta_invasao()", fillcolor="#D9F2DC", color="#2E7D32"];
+  ini -> amb; amb -> err_amb [label="sim"]; amb -> cab [label="não"];
+  cab -> err_arq [label="falha"]; cab -> fat [label="ok"];
+  fat -> err_fat [label="não"]; fat -> gasta [label="sim"];
+  gasta -> der -> ok1; ok1 -> errpw [label="não"]; errpw -> dest [label="se acabou", style=dashed];
+  ok1 -> dec [label="sim"]; dec -> rest -> main;
+}

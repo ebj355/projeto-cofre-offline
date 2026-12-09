@@ -1,0 +1,16 @@
+digraph G {
+  graph [fontname="DejaVu Sans", bgcolor="white", pad=0.3, nodesep=0.35, ranksep=0.5, labelloc=t, fontsize=16];
+  node  [shape=box, style="rounded,filled", fillcolor="#EAF2FB", color="#2F5D8A", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=10, color="#555555"];
+  label="7. Segredos na memória (RAM) com o cofre aberto";
+  rankdir=LR;
+  disco [label="cofre.dat\n(cifrado)", fillcolor="#EEEEEE", color="#777777"];
+  abre [label="Cofre.abrir\ndecifra"];
+  lista [label="Cofre.registros = ListaSelada\ncada item vira ItemSelado", fillcolor="#FFF3C4", color="#B8860B"];
+  sess [label="SegredosEmRAM\nchave da sessão protegida por\nCryptProtectMemory (só este processo lê)", fillcolor="#FFF3C4", color="#B8860B"];
+  campo [label="Campos secretos (senha, notas...)\nficam CIFRADOS (ChaCha20-Poly1305)\namarrados ao item e ao campo"];
+  uso [label="item[\"senha\"] decifra só na hora do uso\nrepr mostra <cifrado>; sem pickle; sem dict(item) em massa", fillcolor="#D9F2DC", color="#2E7D32"];
+  fechar [label="fechar() / bloqueio:\nfecha a sessão e ZERA a chave\n(não precisa decifrar nada para limpar)", fillcolor="#FBD5D5", color="#B71C1C"];
+  dek [label="DEK e _ks: travadas na RAM (VirtualLock)\nnão vão para pagefile/hibernação", fillcolor="#FFF3C4", color="#B8860B"];
+  disco -> abre -> lista; lista -> campo; sess -> campo [label="cifra"]; campo -> uso; lista -> fechar; sess -> fechar; abre -> dek;
+}

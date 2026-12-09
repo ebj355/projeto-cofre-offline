@@ -7,6 +7,7 @@ rem Uso: rodar_todos_windows.bat                 (nativo testa o disco do sistem
 rem      rodar_todos_windows.bat H               (nativo testa tambem o pendrive H:)
 rem      rodar_todos_windows.bat OFFLINE         (pula consultas online do pip-audit)
 rem      rodar_todos_windows.bat H OFFLINE       (pendrive H: e sem consultas online)
+rem      rodar_todos_windows.bat CAPTURAS        (os testes de tela gravam PNGs do que aparece em testes\resultados\capturas)
 rem      rodar_todos_windows.bat POS-COMPILACAO  (compatibilidade; a pasta 7 tambem roda sem esta opcao)
 rem      rodar_todos_windows.bat H OFFLINE POS-COMPILACAO (procura H:\CofreSenhas.exe)
 rem
@@ -241,7 +242,7 @@ echo  Resultado completo (arquivos individuais): testes\resultados\resultados co
 echo  Resultado da compilacao: testes\resultados\resultados completos\RESULTADO COMPLETO DE COMPILACAO.txt
 echo  Resultado por baterias: testes\resultados\resultados completos\resultado_rodar_todos_windows.txt
 echo  Resumo: resumo_testes.md  ^|  Log de depuracao: testes\resultados\log_depuracao.txt
-echo  Erros da bateria: logs_de_compilacao\erros de compilação\TODOS_OS_ERROS.txt
+echo  Falhas reais (resumo no topo; "NENHUMA FALHA" se tudo passou): logs_de_compilacao\erros de compilação\TODOS_OS_ERROS.txt
 echo ============================================================
 set "COFRE_OFFLINE="
 echo Pressione uma tecla para fechar esta janela.
@@ -251,6 +252,10 @@ exit /b %FALHAS%
 :argumento
 if /I "%~1"=="OFFLINE" (
   set "AUDIT_MODO=OFFLINE"
+  exit /b 0
+)
+if /I "%~1"=="CAPTURAS" (
+  set "COFRE_CAPTURAS=1"
   exit /b 0
 )
 if /I "%~1"=="POS-COMPILACAO" (

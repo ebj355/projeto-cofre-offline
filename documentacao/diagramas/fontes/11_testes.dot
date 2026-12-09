@@ -1,0 +1,17 @@
+digraph G {
+  graph [fontname="DejaVu Sans", bgcolor="white", pad=0.3, nodesep=0.35, ranksep=0.5, labelloc=t, fontsize=16];
+  node  [shape=box, style="rounded,filled", fillcolor="#EAF2FB", color="#2F5D8A", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=10, color="#555555"];
+  label="11. Como os testes cobrem o cofre";
+  rankdir=LR;
+  bat [label="2 - TESTAR TUDO.bat\n(letra do pendrive, OFFLINE,\nPOS-COMPILACAO, CAPTURAS)", fillcolor="#EEEEEE", color="#777777"];
+  run [label="rodar_todos.py\nexecuta cada teste e reúne os resultados"];
+  t1 [label="1_TESTE_motor_do_cofre\ncriptografia, formato, tentativas,\ngravação, cópias, fotos"];
+  t2 [label="2_TESTE_telas_e_botoes\ninterface Tkinter (+ capturas de tela\nem tempo real, só Windows)"];
+  t3 [label="3_TESTE_ataques_simulados\npentest, extensão de comprimento"];
+  t5 [label="5_TESTE_ferramentas_externas\nruff, mypy, bandit, vulture,\nverificar_segredos"];
+  t6 [label="6_TESTE_ferramentas_dos_testes\nresumos e TODOS_OS_ERROS.txt"];
+  gh [label="GitHub Actions\n(Windows + varredura de segredos)", fillcolor="#EEEEEE", color="#777777"];
+  res [label="testes\\resultados\\...", fillcolor="#D9F2DC", color="#2E7D32"];
+  bat -> run; run -> t1; run -> t2; run -> t3; run -> t5; run -> t6; t1 -> res; t2 -> res; t3 -> res; t5 -> res; t6 -> res; gh -> t5 [style=dashed];
+}

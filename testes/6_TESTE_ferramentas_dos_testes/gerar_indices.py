@@ -18,7 +18,7 @@ PASTAS = {
 MANUAL = {   # arquivos que não são .py (ou que não têm texto de abertura): para que serve + por que está aqui
     "6_TESTE_ferramentas_dos_testes/rodar_todos_windows.bat": "Roda as 7 baterias no Windows, incluindo a verificação pós-compilação. Pode incluir a letra do pendrive. Limpa resultados antigos e gera resultado completo/RESULTADO COMPLETO.txt.",
     "6_TESTE_ferramentas_dos_testes/consolidar_resultados.py": "Gera resumo_testes.md, resumo_testes.json e resultados.sarif em resultados/, além de resultado completo/RESULTADO COMPLETO.txt com todos os resultados individuais.",
-    "6_TESTE_ferramentas_dos_testes/reunir_erros_compilacao.py": "Limpa e reúne os arquivos de erro da bateria em logs_de_compilacao/erros de compilação/TODOS_OS_ERROS.txt.",
+    "6_TESTE_ferramentas_dos_testes/reunir_erros_compilacao.py": "Limpa e reúne só as FALHAS REAIS da bateria (ignora FALHAS: [] e avisos) em logs_de_compilacao/erros de compilação/TODOS_OS_ERROS.txt, com contagem no topo.",
     "6_TESTE_ferramentas_dos_testes/cobertura_codigo_windows.bat": "Atalho de dois cliques para medir a cobertura de código no Windows (chama cobertura_codigo.py). Fora do Testar_Tudo de propósito: é lento.",
     "2_TESTE_telas_e_botoes/2 - RODAR ESTA PASTA - testes das telas e botoes.bat": "Atalho de dois cliques da bateria de INTERFACE no Windows (chama 2_teste_gui_windows.ps1).",
     "2_TESTE_telas_e_botoes/2_teste_gui_windows.ps1": "Prepara um ambiente Python temporário e roda a bateria de interface (rodar_todos.py --so gui) no Windows, gravando o resultado.",

@@ -1,0 +1,16 @@
+digraph G {
+  graph [fontname="DejaVu Sans", bgcolor="white", pad=0.3, nodesep=0.35, ranksep=0.5, labelloc=t, fontsize=16];
+  node  [shape=box, style="rounded,filled", fillcolor="#EAF2FB", color="#2F5D8A", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=10, color="#555555"];
+  label="9. O .exe compilado se protege ao iniciar";
+  rankdir=TB;
+  ini [label="Você abre o .exe", fillcolor="#EEEEEE", color="#777777"];
+  ext [label="Nuitka onefile extrai o código para\npasta CofreSenhas_em_uso_..."];
+  conf [label="conferir_arquivos_extraidos()\ncompara cada arquivo com o conteúdo DENTRO do .exe", shape=diamond, style="filled", fillcolor="#FFF3C4", color="#B8860B"];
+  bad [label="Arquivo trocado: recusa abrir", fillcolor="#FBD5D5", color="#B71C1C"];
+  trav [label="Trava os arquivos extraídos (ninguém apaga/escreve)\noculta a pasta (Oculto+Sistema) e restringe ao dono"];
+  blind [label="blindar_processo(): proteções do processo\nanti-print, anti-depurador"];
+  tela [label="Tela de senha (vigia depurador a cada 2 s mesmo fechada)", fillcolor="#D9F2DC", color="#2E7D32"];
+  lim [label="Limites assumidos: .exe trocado por inteiro leva a conferência junto\n→ vale o SHA-256 anotado em papel; malware com poder de administrador\ncontrola o Windows", fillcolor="#EEEEEE", color="#777777"];
+  ini -> ext -> conf; conf -> bad [label="difere"]; conf -> trav [label="igual"]; trav -> blind -> tela; conf -> lim [style=dotted];
+}

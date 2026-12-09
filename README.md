@@ -919,6 +919,7 @@ projeto-cofre-offline/
 ├── documentacao/
 │   ├── GUIA_TECNICO_DO_CODIGO.md     # mapa técnico para ler e manter a implementação
 │   ├── MANUAL_COMPLETO.md           # manual técnico completo
+│   ├── DIAGRAMAS_DO_FUNCIONAMENTO.md # 12 figuras: arquitetura, chaves, formato, abrir, salvar, defesas, instalador, testes
 │   ├── MODELO_DE_AMEACAS.md         # quem pode atacar, o que consegue, o que NÃO é defendido
 │   └── HISTORICO_*                  # relatório de 13/11, lista de mudanças, SHA-256 do programa
 │
@@ -983,6 +984,7 @@ Quem vai ler ou manter a implementação pode começar pelo [guia técnico do c�
 |---|---|
 | `README.md` (este arquivo) | Guia único de entrada: instalação, uso, dependências, testes, estrutura do projeto e orientação para iniciantes. |
 | [`documentacao/GUIA_TECNICO_DO_CODIGO.md`](documentacao/GUIA_TECNICO_DO_CODIGO.md) | Ponto de partida para quem vai ler ou manter o Python: mapa do arquivo, responsabilidades e fluxos de criação, abertura, gravação e importação. |
+| [`documentacao/DIAGRAMAS_DO_FUNCIONAMENTO.md`](documentacao/DIAGRAMAS_DO_FUNCIONAMENTO.md) | Figuras (fluxogramas e organogramas) de como o cofre funciona por dentro: chaves, formato do arquivo, abrir, salvar, vigias, instalador, testes e ameaças. |
 | [`documentacao/MANUAL_COMPLETO.md`](documentacao/MANUAL_COMPLETO.md) | Manual técnico completo: formato do arquivo, detalhes de cada proteção, instalador, tabela de todos os testes e perguntas frequentes. |
 | [`documentacao/MODELO_DE_AMEACAS.md`](documentacao/MODELO_DE_AMEACAS.md) | Quem pode atacar, o que cada atacante consegue, onde cada recurso realmente ajuda, o que **não** é defendido e as sugestões avaliadas e recusadas (adendo por adendo). |
 | [`documentacao/HISTORICO_lista_de_mudancas.md`](documentacao/HISTORICO_lista_de_mudancas.md) | O que mudou em cada rodada de desenvolvimento. |

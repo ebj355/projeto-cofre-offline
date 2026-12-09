@@ -1,0 +1,19 @@
+digraph G {
+  graph [fontname="DejaVu Sans", bgcolor="white", pad=0.3, nodesep=0.35, ranksep=0.5, labelloc=t, fontsize=16];
+  node  [shape=box, style="rounded,filled", fillcolor="#EAF2FB", color="#2F5D8A", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.08"];
+  edge  [fontname="DejaVu Sans", fontsize=10, color="#555555"];
+  label="3. Formato do arquivo cofre.dat (versão 5)";
+  rankdir=TB; node [shape=plaintext, style="", fillcolor=none];
+  t [label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" BGCOLOR="white">
+   <TR><TD BGCOLOR="#EAF2FB"><B>CABEÇALHO</B> (autenticado: qualquer mudança invalida tudo)</TD><TD BGCOLOR="#EAF2FB">tamanho</TD></TR>
+   <TR><TD ALIGN="LEFT">MAGIC "COFRE05" (versão do formato)</TD><TD>8 B</TD></TR>
+   <TR><TD ALIGN="LEFT">custo do Argon2id: t, m, p  +  máximo de tentativas  +  modo (OU/E/S)</TD><TD>11 B</TD></TR>
+   <TR><TD ALIGN="LEFT">sal_pw · nonce_pw · wrap_pw  (DEK embrulhada pela senha)</TD><TD>16+12+48 B</TD></TR>
+   <TR><TD ALIGN="LEFT">sal_k · nonce_k · wrap_k  (DEK embrulhada pela chave .key)</TD><TD>16+12+48 B</TD></TR>
+   <TR><TD ALIGN="LEFT">nonce da camada ChaCha20 · nonce da camada AES</TD><TD>12+12 B</TD></TR>
+   <TR><TD ALIGN="LEFT">checksum SHA-256 truncado (separa arquivo estragado de senha errada)</TD><TD>8 B</TD></TR>
+   <TR><TD BGCOLOR="#FBD5D5" ALIGN="LEFT"><B>contador de tentativas restantes</B> (FORA da parte autenticada)</TD><TD>1 B</TD></TR>
+   <TR><TD BGCOLOR="#FFF3C4" ALIGN="LEFT"><B>SEÇÃO DE FATORES EXTRAS</B>: FIDO (até 8 chaves) e/ou computadores (até 8) + recuperação</TD><TD>variável</TD></TR>
+   <TR><TD BGCOLOR="#D9F2DC" ALIGN="LEFT"><B>DADOS</B>: AES-256-GCM( ChaCha20-Poly1305( JSON dos itens + número de sequência, preenchido até múltiplo de 4096 B ) )</TD><TD>variável</TD></TR>
+  </TABLE>>];
+}

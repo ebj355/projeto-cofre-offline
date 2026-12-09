@@ -1,5 +1,22 @@
 # Pendências e defeitos conhecidos (atualizado em 2026-12-09)
 
+## PRÓXIMOS PASSOS (anotado em 2026-12-09, para retomar em outro chat)
+
+**Do seu lado (Windows)**
+1. Recompilar o .exe (mudaram `cofre_senhas.py`, `icones_marcas.py` e `instalar_cofre.ps1`: SHA-256 novo; anotar em papel).
+2. Rodar `2 - TESTAR TUDO ... CAPTURAS` (gera PNGs em `testes\resultados\capturas\<teste>\`) e mandar o resultado + algumas capturas.
+3. Conferir na tela do instalador o novo visual (quadro "O QUE VAI ACONTECER", `=====` por etapa, `[OK] ... concluída`); se o PowerShell reclamar de sintaxe, mandar o erro.
+4. Enviar para o GitHub e ver se o job do Windows passa (o falso "segredo" dos PNGs de `icones_marcas.py` foi isento em `verificar_segredos.py`).
+5. Rodar o teste novo das fotos e os 2 novos da pasta 1 no Windows (`1_teste_fotos_cofre.py`, `1_teste_fotos_ataques.py`, `1_teste_pendrive_removido_no_meio_da_gravacao.py`, `1_teste_mudancas_de_09_12_icones_capturas_ferramentas.py`).
+
+**Para o Claude fazer**
+- Descobrir por que a interface "se monta na frente" do usuário: analisar as capturas da bateria; suspeitas = avatares da lista (Pillow na hora de desenhar), `_aquecer_cache` depois de abrir, troca desbloqueio -> tela principal. Depois transformar em teste automático.
+- Confirmar que o `__del__` seguro do Tk (`Image.__del__`) acabou com as 297 linhas de ruído (só a próxima rodada mostra).
+- Área de fotos: Etapa 1 feita (`fotos_cofre.py`, sem tela). Faltam as Etapas 2 a 6 de `PLANO_AREA_DE_FOTOS.md` (validação com Pillow em processo separado, integração, tela, instalador, documentação). A Etapa 3 (mexe em `cofre_senhas.py`: `_todas_as_copias`, `destruir`, `apagar_copias`, `meta`) e a 5 exigem confirmação do usuário antes de gravar. Decidir na Etapa 3 o contador anti-rollback do índice (hoje um `indice.dat` antigo recolocado reabre).
+- Padronizar com `-----` os blocos de perguntas da Preparação do instalador (opcional).
+- Itens antigos: tela de criação 3,31 s vs 3,0 s; `TypeError` do teste de fluidez; causa do soak não comprovada; alerta de ~260 ms; itens 59-60 do MODELO_DE_AMEACAS; contato de segurança em `SECURITY.md` (não perguntar de novo).
+- Radon: 6 funções grandes aceitas (não refatorar sem pedido).
+
 ## Do seu lado (Windows), nesta ordem
 0. Antes de tudo: o build testado em 08/12 não tem o disfarce 6 Limpeza Profunda nem os ícones novos (12 recortes da arte escolhida + 3 desenhados). Recompile e rode de novo.
 1. Recompilar o .exe (mudou: lista de disfarces e ícones, menu do instalador com dica pendrive/PC, título/ícone seguem o disfarce, `after_cancel` do gerador e do tooltip, WER).
@@ -15,7 +32,7 @@
 - Rodada completa de 08/12 (23:47 a 23:58, build ANTES de Limpeza Profunda e dos ícones novos): `2 - TESTAR TUDO` 6.203 [OK], 0 falhas, 42 pulados (zoom 150%/200% que o Windows não oferece); bateria 8 passou; bateria 9 passou; bateria 10 com 8 passaram e 1 aviso aceito; pip-audit limpo com `filelock` 4.3.3; Nmap, PSScriptAnalyzer, segredos e integridade do repositório sem alertas. O soak passou (331 s) e o limite de 3,0 s da tela de criação e o alerta de ~260 ms não geraram alerta nessa rodada.
 
 ## Corrigido, aguardando confirmação no Windows
-- Ruído "main thread is not in main loop" do soak: o teste agora solta as imagens em cache antes do `root.destroy()` (`2_teste_gui_soak_longa_duracao.py`); a próxima rodada deve vir sem os 4 Tracebacks.
+- Rodada de 09/12 (build com Limpeza Profunda e ícones novos): 188 de 188 etapas ok, 0 falhas reais, soak 328,6 s sem vazamento. Sobrou só o ruído "main thread is not in main loop" (297 linhas em ~15 testes de tela): corrigido em `cofre_senhas.py` (`Image.__del__` seguro) e na lista de revisadas do pentest; precisa de nova compilação e rodada para confirmar que o ruído sumiu. `TODOS_OS_ERROS.txt` agora mostra só falhas reais.
 - Qualidade: Ruff, Vulture, mypy e Bandit limpos (ver "Aceitos").
 - Disfarces: 6 virou Limpeza Profunda; 12 ícones recortados da arte escolhida e 3 desenhados.
 - Título e ícone da janela seguem o disfarce do .exe (só se a aparência nunca foi escolhida dentro do programa).

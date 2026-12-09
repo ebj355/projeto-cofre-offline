@@ -225,3 +225,10 @@ Achados: (1) barra lateral (contador à direita espremido por nomes longos): cor
 
 - Atualização de 2026-12-09: (1) TC29 (bateria 10) passou no Windows em ~2 min; o Ghidra roda com `PreAnalise.java` (desliga analisadores lentos) e "DLL alterada em 1 byte" é aviso aceito, não falha. (2) Bateria 8: o atalho da pasta roda tudo sozinho, sem perguntar; a cobertura pula o teste de estresse longo (`soak`); `sem_rastro` e `visual_brutal` desligam o bloqueio por inatividade e por foco durante o teste, e o `visual_brutal` encerra o visitante de cada passada (antes ele roubava o diálogo da passada seguinte e a aparência saía PULADA). (3) `1_teste_aparencia_discreta.py` ganhou o bloco 4b: o título/ícone seguem o nome do `.exe` disfarçado quando a aparência nunca foi escolhida no programa. (4) `filelock` das dependências de teste passou a 4.3.3.
 
+## Testes novos de 09/12 (pasta 1, rodam sozinhos pelo `rodar_todos.py`, que pega todo `1_teste_*.py`)
+
+| Teste | O que cobre |
+|---|---|
+| `1_teste_fotos_cofre.py` | Área de fotos (Etapa 1), dois modos: criar/abrir, credencial errada, trocar senha/código/modo, cópias do índice, limites. |
+| `1_teste_fotos_ataques.py` | Ataque à pasta cifrada: bit-flip no índice e nas fotos, truncamento, cabeçalho forjado (Argon2 gigante, modo trocado), foto trocada/renomeada/de outra área, ids maliciosos, entropia, tamanho escondido, erro sem segredo, chave zerada, 8 threads, disco cheio. Limitação conhecida (INFO): índice antigo recolocado reabre (rollback). |
+| `1_teste_mudancas_de_09_12_icones_capturas_ferramentas.py` | 12 PNGs prontos íntegros e únicos; captura de tela só em teste e ignorada no `.exe`; `__del__` seguro do Tk; resumo `TODOS_OS_ERROS.txt`; isenção de PNG no verificador de segredos. || `1_teste_pendrive_removido_no_meio_da_gravacao.py` | Dispositivo some no meio da gravação com o cofre ABERTO: falha ao criar o temporário, ao escrever só metade, no fsync, na troca (ENODEV/EIO/PermissionError), na sincronização da pasta e 3 falhas seguidas. Confere: OSError tratado, sem senha na mensagem, arquivo do disco intacto, sem .tmp, salvar de novo persiste tudo. |

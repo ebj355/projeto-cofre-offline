@@ -408,6 +408,21 @@ try:
     from tkinter import font as tkfont
 except ImportError:
     tk = None  # type: ignore[assignment]
+else:
+    # O coletor de lixo pode liberar uma imagem (PhotoImage) numa thread que não é a da interface; aí o tkinter levanta
+    # "RuntimeError: main thread is not in main loop" dentro do __del__ (só barulho "Exception ignored"; a imagem do Tk é
+    # apagada junto com a janela). Engolimos só esse erro, aqui, em vez de deixar o Python imprimir traceback.
+    _del_imagem_original = getattr(tk.Image, "__del__", None)
+
+    def _del_imagem_segura(self):
+        try:
+            if _del_imagem_original is not None:
+                _del_imagem_original(self)
+        except (RuntimeError, tk.TclError):
+            pass
+
+    if _del_imagem_original is not None:
+        tk.Image.__del__ = _del_imagem_segura  # type: ignore[method-assign]
 
 # SEGURANÇA: ao criar a janela, o Tkinter EXECUTA os arquivos ".Tk.py", ".<programa>.py" (e ".tcl") da pasta HOME ou,
 # no Windows (que não tem HOME), da pasta atual: a do próprio programa/pendrive. Um arquivo solto ali rodaria DENTRO
@@ -4153,6 +4168,8 @@ def proteger_contra_captura(janela):
     programas espiões que capturam a tela (Windows 10 versão 2004 ou superior)."""
     if not EH_WINDOWS:
         return False
+    if _variavel_de_teste("COFRE_TESTE_CAPTURAS"):           # SÓ no código-fonte, em teste: a janela precisa poder ser
+        return False                                         # fotografada para a análise (no .exe a variável é ignorada)
     try:
         janela.update_idletasks()
         hwnd = _u32.GetAncestor(janela.winfo_id(), 2)       # GA_ROOT
@@ -4161,6 +4178,96 @@ def proteger_contra_captura(janela):
         return bool(_u32.SetWindowDisplayAffinity(hwnd, 0x01))  # WDA_MONITOR (Windows antigo)
     except Exception:
         return False
+
+
+def _iniciar_capturas_de_teste(root):
+    """SÓ em teste (COFRE_TESTE_CAPTURAS=<pasta>, ignorada no .exe): a cada 700 ms fotografa a janela principal e cada
+    janela aberta (PrintWindow: funciona mesmo atrás de outras janelas) e grava um PNG numerado quando a imagem MUDA.
+    O cofre esconde a janela de prints; em teste essa proteção fica desligada (ver proteger_contra_captura) para que a
+    sequência de imagens mostre, em tempo real, o que o usuário veria. Nunca levanta erro: falhou, só não grava."""
+    pasta = _variavel_de_teste("COFRE_TESTE_CAPTURAS")
+    if not (pasta and EH_WINDOWS):
+        return
+    try:
+        from PIL import Image
+        os.makedirs(pasta, exist_ok=True)
+        gdi = ctypes.windll.gdi32
+        u = ctypes.windll.user32
+        for nome, tipo in (("GetWindowDC", wintypes.HDC), ("CreateCompatibleDC", wintypes.HDC),
+                           ("CreateCompatibleBitmap", wintypes.HBITMAP)):
+            getattr(u if nome == "GetWindowDC" else gdi, nome).restype = tipo
+        u.GetWindowDC.argtypes = [wintypes.HWND]
+        u.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+        u.PrintWindow.argtypes = [wintypes.HWND, wintypes.HDC, wintypes.UINT]
+        u.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+        u.GetAncestor.restype = wintypes.HWND
+        gdi.CreateCompatibleDC.argtypes = [wintypes.HDC]
+        gdi.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+        gdi.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+        gdi.SelectObject.restype = wintypes.HGDIOBJ
+        gdi.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+        gdi.DeleteDC.argtypes = [wintypes.HDC]
+        gdi.GetDIBits.argtypes = [wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT, ctypes.c_void_p,
+                                  ctypes.c_void_p, wintypes.UINT]
+    except (ImportError, OSError, AttributeError):
+        return
+    visto: dict[typing.Any, typing.Any] = {}
+    contador = [0]
+
+    class _Cab(ctypes.Structure):
+        _fields_ = [("tam", wintypes.DWORD), ("larg", wintypes.LONG), ("alt", wintypes.LONG), ("planos", wintypes.WORD),
+                    ("bits", wintypes.WORD), ("comp", wintypes.DWORD), ("imagem", wintypes.DWORD),
+                    ("xppm", wintypes.LONG), ("yppm", wintypes.LONG), ("usadas", wintypes.DWORD),
+                    ("importantes", wintypes.DWORD)]
+
+    def foto(janela):
+        """Devolve a imagem (PIL) da janela inteira, ou None."""
+        hwnd = u.GetAncestor(janela.winfo_id(), 2)
+        r = wintypes.RECT()
+        if not hwnd or not u.GetWindowRect(hwnd, ctypes.byref(r)):
+            return None
+        larg, alt = r.right - r.left, r.bottom - r.top
+        if larg < 20 or alt < 20 or larg > 8000 or alt > 8000:
+            return None
+        dc = u.GetWindowDC(hwnd)
+        mem = gdi.CreateCompatibleDC(dc)
+        bmp = gdi.CreateCompatibleBitmap(dc, larg, alt)
+        antigo = gdi.SelectObject(mem, bmp)
+        try:
+            if not u.PrintWindow(hwnd, mem, 2):               # 2 = PW_RENDERFULLCONTENT
+                return None
+            cab = _Cab(ctypes.sizeof(_Cab), larg, -alt, 1, 32, 0, 0, 0, 0, 0, 0)
+            buf = ctypes.create_string_buffer(larg * alt * 4)
+            if not gdi.GetDIBits(mem, bmp, 0, alt, buf, ctypes.byref(cab), 0):
+                return None
+            return Image.frombuffer("RGBA", (larg, alt), buf, "raw", "BGRA", 0, 1).convert("RGB")
+        finally:
+            gdi.SelectObject(mem, antigo)
+            gdi.DeleteObject(bmp)
+            gdi.DeleteDC(mem)
+            u.ReleaseDC(hwnd, dc)
+
+    def passo():
+        """Fotografa a principal e as janelas filhas; grava só o que mudou (no máximo 600 imagens por execução)."""
+        try:
+            if contador[0] < 600:
+                for j in [root] + [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]:
+                    if not j.winfo_ismapped():
+                        continue
+                    img = foto(j)
+                    if img is None:
+                        continue
+                    marca = hash(img.tobytes())
+                    if visto.get(str(j)) == marca:
+                        continue
+                    visto[str(j)] = marca
+                    contador[0] += 1
+                    titulo = "".join(c if c.isalnum() else "_" for c in (j.title() or "janela"))[:40]
+                    img.save(os.path.join(pasta, f"{contador[0]:04d}_{titulo}.png"))
+            root.after(700, passo)
+        except (tk.TclError, OSError, ValueError, MemoryError):
+            pass
+    root.after(700, passo)
 
 
 _JANELA_CLIP: list[typing.Any] = []
@@ -9932,6 +10039,7 @@ class App:
         root.protocol("WM_DELETE_WINDOW", self.sair)
         root.update()
         self.protegido = proteger_contra_captura(root)
+        _iniciar_capturas_de_teste(root)        # só em teste (variável ignorada no .exe)
         barra_titulo_escura(root)
         root.bind("<Map>", lambda e=None: proteger_contra_captura(root) if e is None or e.widget is root else None,
                   add="+")
