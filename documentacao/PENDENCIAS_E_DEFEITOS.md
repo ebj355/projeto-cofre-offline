@@ -2,6 +2,13 @@
 
 ## PRÓXIMOS PASSOS (anotado em 2026-12-09, para retomar em outro chat)
 
+**Análise da rodada de 09/12 (Testar Tudo local + GitHub Actions)**
+- Baterias 3 (pentest 24/24), 4 (nativo 39/39), 7 (compilação; avisos aceitos CFG/Authenticode), 8 (extras, 0 falhas), 9 (REA) e 10 (blindagem; aviso aceito da DLL) OK. Segredos e integridade locais OK.
+- GitHub: `1_teste_fotos_cofre.py` e `1_teste_fotos_ataques.py` falhavam em 0,7 s porque `fotos_cofre.py` nunca foi enviado (não estava na lista do `ENVIAR PRO GITHUB.bat`). CORRIGIDO: o .bat agora envia TODAS as alterações e exclusões de arquivos já versionados (`git add -u -- .`) e os arquivos novos do projeto (`fotos_cofre.py`, `PLANO_AREA_DE_FOTOS.md`, `consolidar_logs_compilacao.ps1`, bat 4 do trail). Ficam fora de propósito: `CLAUDE.md`, `skills_plugins.txt`, `.claude/`. Detector de segredos rodado sobre exatamente esse conjunto: 0 achados.
+- GitHub: `verificar_segredos.py` acusou `senha_secreta = "..."` em `1_teste_fotos_ataques.py:223` (senha falsa do teste). CORRIGIDO com `# pragma: allowlist secret`. (No PC o mesmo verificador deu 0 achados: o detect-secrets local não pegou essa linha; vale conferir por quê.)
+- Local: `2_teste_gui_item_simples` (1 falha) e `2_teste_gui_visual_varredura` ("⇪ Caps" sobre "Crie uma senha longa") só falharam porque o Caps Lock estava LIGADO no PC (no GitHub passaram). Defeito real: o ícone de Caps aparecia num campo sem foco, ficava escuro sob o mouse e cobria a dica. CORRIGIDO em `cofre_senhas.py` (`_aviso_caps`/`_pista_entrada`): dentro do campo o ícone só aparece com o campo em foco e a dica cinza some enquanto ele está à vista. Conferido no Linux com Caps simulado (código antigo reproduz a falha do item_simples; o novo passa 30/30, caps_fido e varredura OK). Falta confirmar no Windows com o Caps ligado.
+- `1_teste_pendrive_removido_no_meio_da_gravacao.py`: falha SÓ no Windows (local e GitHub), já na 1ª leitura ("ponto de partida"); no Linux passa 37/37. Causa ainda não achada: o teste agora mostra o que leu do disco (ou o erro) em cada [FALHOU]. Rodar de novo no Windows e mandar o resultado.
+
 **Do seu lado (Windows)**
 1. Recompilar o .exe (mudaram `cofre_senhas.py`, `icones_marcas.py` e `instalar_cofre.ps1`: SHA-256 novo; anotar em papel).
 2. Rodar `2 - TESTAR TUDO ... CAPTURAS` (gera PNGs em `testes\resultados\capturas\<teste>\`) e mandar o resultado + algumas capturas.

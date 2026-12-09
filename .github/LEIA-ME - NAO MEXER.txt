@@ -1,0 +1,7 @@
+﻿NÃO MEXER NESTA PASTA
+
+Configuração dos testes automáticos do GitHub (workflows/windows-tests.yml).
+Sem esta pasta o GitHub para de testar o cofre a cada envio.
+
+Não renomeie, não apague e não mude nada aqui dentro: o nome com ponto no começo é obrigatório
+para a ferramenta achar a pasta.

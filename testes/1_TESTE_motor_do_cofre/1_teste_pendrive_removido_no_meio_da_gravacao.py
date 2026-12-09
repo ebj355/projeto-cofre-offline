@@ -31,12 +31,14 @@ import cofre_senhas as c  # noqa: E402
 
 SENHA = "Senha-do-pendrive-777-segredo"
 falhas = []
+ultima_leitura = {"v": None}   # o que servicos() leu por último: aparece no [FALHOU] (no Windows falhou sem dizer o quê)
 
 
 def ok(cond, nome):
     print(("[OK]     " if cond else "[FALHOU] ") + nome)
     if not cond:
         falhas.append(nome)
+        print(f"         ultima leitura do disco: {ultima_leitura['v']!r}")
 
 
 def reg(n):
@@ -44,6 +46,15 @@ def reg(n):
 
 
 def servicos(caminho):
+    try:
+        lido = _servicos(caminho)
+    except Exception as ex:          # diagnóstico: mostra o erro no lugar da lista (a verificação falha do mesmo jeito)
+        lido = f"ERRO {type(ex).__name__}: {ex}"
+    ultima_leitura["v"] = lido
+    return lido
+
+
+def _servicos(caminho):
     v = c.Cofre.abrir(caminho, senha=SENHA, consulta=True)     # consulta não grava (abrir normal altera o arquivo e a janela original veria "outra janela")
     try:
         return sorted(r["servico"] for r in v.registros)

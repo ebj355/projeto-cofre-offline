@@ -1,4 +1,3 @@
-@rem ARCA SISTEMAS | PRODUTO ARCA | IDENTIFICACAO INTERNA; CONSULTE MARCA_ARCA.txt
 @echo off
 setlocal
 cd /d "%~dp0"
@@ -57,10 +56,17 @@ set "MSG="
 set /p MSG=Descreva a mudanca (ou aperte Enter para usar data e hora): 
 if "%MSG%"=="" set "MSG=Atualizacao %date% %time:~0,5%"
 
-rem --- Lista autorizada; os dois arquivos de envio ficam fora do commit ---
-git add -u -- .gitignore LICENSE README.md cofre_senhas.py instalar_cofre.ps1 baixar_pacotes_offline.ps1 requirements.txt requirements-test-direct.in requirements-test-lock.txt ".github" documentacao testes pacotes/LEIA-ME.txt pacotes/SHA256.txt > "%LOG%" 2>&1
+rem --- 1o add: TODO arquivo que o Git ja conhece (alteracoes e arquivos apagados na pasta somem do GitHub tambem).
+rem     2o add: arquivos novos do projeto. Ficam FORA de proposito: CLAUDE.md, skills_plugins.txt e .claude\
+rem     (configuracao pessoal do assistente) e tudo que o .gitignore barra (cofres, chaves, planilhas, .exe).
+rem Os dois arquivos de pacotes entram so se existirem, e apenas no segundo "git add": o primeiro (-u) so aceita
+rem arquivo que o Git ja conhece e parava tudo com "pathspec did not match any file(s) known to git".
+set "PACOTES="
+if exist "pacotes_NAO_MEXER\LEIA-ME.txt" set "PACOTES=pacotes_NAO_MEXER/LEIA-ME.txt"
+if exist "pacotes_NAO_MEXER\SHA256.txt" set "PACOTES=%PACOTES% pacotes_NAO_MEXER/SHA256.txt"
+git -c core.safecrlf=false add -u -- . > "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_ADD
-git add -- .gitignore LICENSE README.md MARCA_ARCA.txt cofre_senhas.py icones_marcas.py instalar_cofre.ps1 baixar_pacotes_offline.ps1 requirements.txt requirements-test-direct.in requirements-test-lock.txt ruff.toml ".github" documentacao testes pacotes/LEIA-ME.txt pacotes/SHA256.txt >> "%LOG%" 2>&1
+git -c core.safecrlf=false add -- .gitignore LICENSE README.md cofre_senhas.py icones_marcas.py fotos_cofre.py PLANO_AREA_DE_FOTOS.md instalar_cofre.ps1 baixar_pacotes_offline.ps1 consolidar_logs_compilacao.ps1 "1 - INSTALAR O COFRE - compila e instala.bat" "2 - TESTAR TUDO - roda todos os testes.bat" "3 - BAIXAR PACOTES - so para instalar sem internet.bat" "4 - ATUALIZAR MAPA DO CODIGO - trail.bat" "ENVIAR PRO GITHUB.bat" requirements.txt requirements-test-direct.in requirements-test-lock.txt ruff.toml ".github" documentacao testes ferramentas_windows_opcionais %PACOTES% >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_ADD
 git diff --cached --quiet
 if errorlevel 1 goto CRIAR_COMMIT

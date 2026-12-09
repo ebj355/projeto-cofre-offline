@@ -220,7 +220,7 @@ try:
     open(principal, "wb").write(original)
 
     # ---------- mensagens de erro não vazam segredo ----------
-    senha_secreta = "SenhaSecretaMuitoEspecifica-777"
+    senha_secreta = "SenhaSecretaMuitoEspecifica-777"  # pragma: allowlist secret  (senha falsa do teste)
     p3, _ids, _c, cod3 = montar(base, "msg", fc.MODO_EXTRA, senha=senha_secreta)
     for credencial in ({"senha": senha_secreta + "x"}, {"codigo": "AAAAAAAAAAAAAAAA"}):
         r, e = tenta(fc.abrir_area, p3, ID, DEPS, **credencial)

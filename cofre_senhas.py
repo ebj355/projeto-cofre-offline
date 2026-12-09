@@ -10388,9 +10388,9 @@ class App:
                 pass
 
         def atualizar(event=None):
-            """Exibe a dica enquanto o campo estiver vazio."""
+            """Exibe a dica enquanto o campo estiver vazio (e sem o ícone de Caps Lock por cima dela)."""
             try:
-                if entrada.get():
+                if entrada.get() or getattr(entrada, "_caps_visivel", False):
                     rotulo.place_forget()
                 else:
                     rotulo.place(x=_px(8), rely=0.5, anchor="w")
@@ -10480,11 +10480,21 @@ class App:
         (com autodestruição, errar a senha por causa disso é o erro mais caro e mais evitável)."""
         estado = {"v": False}
 
+        def pista():
+            """Com o ícone dentro do campo, a dica cinza ('Crie uma senha longa') some enquanto ele aparece: os dois
+            ficavam um sobre o outro (bateria 2, varredura visual com Caps Lock ligado, 09/12)."""
+            campo._caps_visivel = estado["v"] and aviso.master is campo
+            refazer = getattr(campo, "_pista_atualizar", None)
+            if refazer is not None:
+                refazer()
+
         def atualizar(ev=None):
             """Mostra ou esconde o aviso de Caps Lock ligado."""
             try:
-                lig = self._caps_ligado(ev)
                 dentro = aviso.master is campo          # ícone dentro do campo (place) ou texto ao lado (pack)
+                # Dentro do campo, só aparece com o campo em foco: na montagem da tela (sem evento) o ícone surgia
+                # num campo sem foco, ficava escuro quando o campo clareava sob o mouse e cobria a dica.
+                lig = self._caps_ligado(ev) and (not dentro or ev is not None or campo.focus_get() is campo)
                 if lig and not estado["v"]:
                     if dentro:
                         aviso.place(relx=1.0, x=-6, rely=0.5, anchor="e")
@@ -10494,13 +10504,22 @@ class App:
                 elif not lig and estado["v"]:
                     aviso.place_forget() if dentro else aviso.pack_forget()
                     estado["v"] = False
+                pista()
+            except (tk.TclError, KeyError):           # focus_get() pode dar KeyError com diálogo nativo aberto
+                pass
+
+        def sair(ev=None):
+            """Perdeu o foco: esconde o ícone e devolve a dica."""
+            try:
+                aviso.place_forget() if aviso.master is campo else aviso.pack_forget()
+                estado["v"] = False
+                pista()
             except tk.TclError:
                 pass
         campo.bind("<KeyPress>", atualizar, add="+")
         campo.bind("<KeyRelease>", atualizar, add="+")
         campo.bind("<FocusIn>", atualizar, add="+")
-        campo.bind("<FocusOut>", lambda ev: ((aviso.place_forget() if aviso.master is campo else aviso.pack_forget()),
-                                             estado.update(v=False)), add="+")
+        campo.bind("<FocusOut>", sair, add="+")
         atualizar()
 
     def _linha_secreta(self, mestre, largura=40, pref="", olho=True, placeholder="••••••••••••"):
