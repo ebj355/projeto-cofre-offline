@@ -41,6 +41,19 @@ ruim = re.compile(r"\[FALHOU\]|\bFALHOU\b|\[X\]|\bFAIL\b|FALHAS( v\d+)?: \[[^\]]
 bom = re.compile(r"TODOS( OS TESTES)? (PASSARAM|OK)|FALHAS( v\d+)?: \[\]|\[OK\]|FIM-OK")
 
 
+
+def _avisar_teste_atual(nome):
+    """Grava o nome do teste que está rodando em <COFRE_STATUS_ARQ>.teste: o mostrar_que_esta_vivo.ps1 lê e mostra na
+    janela a cada 30 s ("agora: ..."), porque a saída deste script vai para um arquivo e a janela ficava muda."""
+    arq = os.environ.get("COFRE_STATUS_ARQ")
+    if not arq:
+        return
+    try:
+        with open(arq + ".teste", "w", encoding="utf-8") as f:
+            f.write(str(nome) + "\n")
+    except OSError:
+        pass
+
 def python_da_interface():
     """Python que tem o tkinter (no Linux o python3.12 do sistema costuma ter; senão usa o atual)."""
     if os.name == "nt":
@@ -57,11 +70,12 @@ def roda(nome, cmd, cwd, limite):
         # UTF-8 nos filhos e na leitura: o console do Windows usa cp850/cp1252 e quebraria os acentos e símbolos
         amb = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
         caminhos_python = [RAIZ_PROJETO, amb.get("PYTHONPATH", "")]
-        if (os.name == "nt" and nome.startswith("gui/")
-                and os.environ.get("COFRE_GUI_TESTS_FOREGROUND") != "1"):
-            pasta_gui = os.path.join(RAIZ_TESTES, "2_TESTE_telas_e_botoes")
-            caminhos_python.insert(0, pasta_gui)
-            amb["COFRE_GUI_TESTS_BACKGROUND"] = "1"
+        if nome.startswith("gui/"):
+            # sitecustomize.py da pasta de telas entra em TODO teste de tela (também em primeiro plano e no Linux):
+            # ele fixa o Caps Lock como desligado, para o teclado de quem roda não mudar o resultado
+            caminhos_python.insert(0, os.path.join(RAIZ_TESTES, "2_TESTE_telas_e_botoes"))
+            if os.name == "nt" and os.environ.get("COFRE_GUI_TESTS_FOREGROUND") != "1":
+                amb["COFRE_GUI_TESTS_BACKGROUND"] = "1"
         amb["PYTHONPATH"] = os.pathsep.join(p for p in caminhos_python if p)
         if nome.startswith("gui/") and os.environ.get("COFRE_CAPTURAS") == "1":
             # --capturas: o cofre esconde a janela de prints; em teste ele a deixa visivel e grava PNGs numerados a cada
@@ -190,6 +204,7 @@ def main():
         # no nível alto/máximo de propósito devagar — sem isto a tela ficava muda por minutos nesses e parecia
         # travada, já que só imprimíamos o resumo depois que o teste terminava)
         print("[rodando] %s..." % nome, flush=True)
+        _avisar_teste_atual(nome)
         inicio = datetime.datetime.now()
         estado, ruins, tb, seg, saida = roda(nome, cmd, cwd, lim)
         _resultado.log_depuracao('geral', nome, cmd, estado, seg, saida, inicio)   # saída COMPLETA vai para o log de depuração

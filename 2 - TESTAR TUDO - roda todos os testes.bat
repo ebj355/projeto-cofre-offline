@@ -23,6 +23,7 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 set "PYTHONDONTWRITEBYTECODE=1"
+call :limpar_sobras "%~dp0"
 rem --- SEM PERGUNTAS: este atalho roda as 10 baterias seguidas, ate o fim, sem parar para confirmar nada.
 rem     COFRE_AUTO=1 faz as duas perguntas do inicio serem puladas e o REA/Ghidra nunca esperarem resposta
 rem     (se a ferramenta nao estiver em pacotes_NAO_MEXER\rea ou pacotes_NAO_MEXER\ghidra, a bateria avisa e pula; use o bat 3 antes
@@ -69,12 +70,35 @@ if not exist "%~dp0testes\6_TESTE_ferramentas_dos_testes\rodar_todos_windows.bat
   pause
   exit /b 1
 )
+rem --- Quadro "O QUE VAI SER TESTADO": diz com todas as letras qual cofre e quais discos entram nesta rodada.
+set "LETRA_PEN="
+for %%A in (%*) do call :eh_letra "%%~A"
+echo.
+echo  ====================== O QUE VAI SER TESTADO ======================
+rem (sem parenteses em volta do caminho: um caminho com ")" quebraria o bloco)
+if defined COFRE_PULAR_EXE echo  Cofre ^(.exe^): NENHUM - baterias 7, 9 e 10 puladas
+if not defined COFRE_PULAR_EXE if defined COFRE_EXE echo  Cofre ^(.exe^): %COFRE_EXE%
+if not defined COFRE_PULAR_EXE if not defined COFRE_EXE echo  Cofre ^(.exe^): nao encontrado - baterias 7, 9 e 10 puladas
+if defined LETRA_PEN (echo  Discos: o do PC e o PENDRIVE %LETRA_PEN%: ^(bateria 4: atributos e permissoes^)) else (
+  echo  Discos: so o do PC. O pendrive NAO entra nesta rodada.
+  echo          Para incluir o pendrive, rode no Prompt de Comando, nesta pasta:
+  echo          "2 - TESTAR TUDO - roda todos os testes.bat" H      ^(H = letra do pendrive^)
+)
+echo  Pendrive removido no meio da gravacao: teste SIMULADO, nao tire nenhum pendrive.
+echo  Tudo roda sozinho ate o fim; nao precisa apertar nada.
+echo  ===================================================================
+echo.
 rem O rodar_todos_windows.bat, se COFRE_TEST_MINIMIZADO nao estiver definido, ABRE OUTRA JANELA minimizada e devolve o
 rem controle NA HORA: as baterias 8, 9 e 10 comecavam enquanto a 1 a 7 ainda rodavam la (dois cofres abertos ao mesmo
 rem tempo, testes se atrapalhando e resumo dizendo "sem falhas" sem ter esperado nada). Definindo a variavel aqui,
 rem ele roda NESTA janela e so volta quando termina. Nunca mais de um teste por vez.
 set "COFRE_TEST_MINIMIZADO=1"
 rem "< nul": o rodar_todos_windows.bat termina com "Pressione uma tecla"; aqui ele segue sozinho para as baterias 8 a 10.
+rem Aviso de VIVO: a cada 30 s uma linha mostra qual bateria (X de 10) roda, ha quanto tempo e qual teste esta rodando.
+rem Sem isto a janela ficava muda por ate 40 min (cada bateria grava a saida no arquivo de resultado).
+set "COFRE_STATUS_ARQ=%TEMP%\cofre_testes_status_%RANDOM%.txt"
+>"%COFRE_STATUS_ARQ%" echo Preparando os testes
+start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0testes\6_TESTE_ferramentas_dos_testes\mostrar_que_esta_vivo.ps1" -Status "%COFRE_STATUS_ARQ%"
 call "%~dp0testes\6_TESTE_ferramentas_dos_testes\rodar_todos_windows.bat" %* < nul
 set "COD_TESTES=%errorlevel%"
 rem --- 8) testes extras (pasta 8): rodam DEPOIS das baterias 1 a 7, para nao serem apagados pela limpeza da rodada.
@@ -87,7 +111,9 @@ if not exist "%EXTRAS%" (
   goto :bateria9
 )
 echo.
-echo ====== 8/10 testes extras (integridade ao entrar, visual brutal, cobertura) ======
+echo ====== Bateria 8 de 10 - testes extras: integridade ao entrar, visual brutal (pasta 8) ======
+echo  Rodando... a cada 30 s aparece uma linha [VIVO] mostrando que os testes continuam.
+>"%COFRE_STATUS_ARQ%" echo Bateria 8 de 10 - testes extras: integridade ao entrar, visual brutal (pasta 8)
 set "COFRE_TEST_MINIMIZADO=1"
 rem COFRE_TEST_SEM_PAUSA e "< nul": a pasta 8 nao para no fim esperando ENTER (tudo roda de uma vez so).
 set "COFRE_TEST_SEM_PAUSA=1"
@@ -107,7 +133,9 @@ if not exist "%REA_BAT%" (
   goto :bateria10
 )
 echo.
-echo ====== 9/10 REA: engenharia reversa estatica do CofreSenhas.exe ======
+echo ====== Bateria 9 de 10 - REA: engenharia reversa do .exe, sem abrir (pasta 9) ======
+echo  Rodando... a cada 30 s aparece uma linha [VIVO] mostrando que os testes continuam.
+>"%COFRE_STATUS_ARQ%" echo Bateria 9 de 10 - REA: engenharia reversa do .exe, sem abrir (pasta 9)
 call "%REA_BAT%" %* < nul
 set "COD_REA=%errorlevel%"
 :bateria10
@@ -123,7 +151,9 @@ if not exist "%DEP_BAT%" (
   goto :resumo
 )
 echo.
-echo ====== 10/10 Depuracao: blindagem anti-depurador e leitura do programa real ======
+echo ====== Bateria 10 de 10 - depuracao: blindagem anti-depurador e Ghidra (pasta 10) ======
+echo  Rodando... a cada 30 s aparece uma linha [VIVO] mostrando que os testes continuam.
+>"%COFRE_STATUS_ARQ%" echo Bateria 10 de 10 - depuracao: blindagem anti-depurador e Ghidra (pasta 10)
 call "%DEP_BAT%" %* < nul
 set "COD_DEP=%errorlevel%"
 :resumo
@@ -141,15 +171,31 @@ if not "%COD_TESTES%"=="0" (echo Baterias 1 a 7 terminaram com codigo %COD_TESTE
 if not "%COD_EXTRAS%"=="0" (echo Bateria 8 terminou com codigo %COD_EXTRAS%.) else (echo Bateria 8: sem falhas.)
 if not "%COD_REA%"=="0" (echo Bateria 9 ^(REA^) terminou com codigo %COD_REA%.) else (echo Bateria 9 ^(REA^): sem falhas.)
 if not "%COD_DEP%"=="0" (echo Bateria 10 ^(depuracao^) terminou com codigo %COD_DEP%.) else (echo Bateria 10 ^(depuracao^): sem falhas.)
+if defined COFRE_EXE if not defined COFRE_PULAR_EXE echo Cofre testado: %COFRE_EXE%
+if defined LETRA_PEN (echo Discos testados: PC e pendrive %LETRA_PEN%:) else (echo Discos testados: so o do PC ^(pendrive nao entrou^))
+del /q "%COFRE_STATUS_ARQ%" "%COFRE_STATUS_ARQ%.teste" >nul 2>nul
 echo Resultados: testes\resultados\   e   testes\resultados\resultados completos\
 if not "%COD_TESTES%"=="0" exit /b %COD_TESTES%
 if not "%COD_EXTRAS%"=="0" exit /b %COD_EXTRAS%
 if not "%COD_REA%"=="0" exit /b %COD_REA%
 exit /b %COD_DEP%
 
+:eh_letra
+rem Um argumento de UMA letra so (ex.: H ou H:) e a letra do pendrive; OFFLINE e POS-COMPILACAO nao contam.
+set "_ARG=%~1"
+if not defined _ARG exit /b 0
+if "%_ARG:~1%"=="" set "LETRA_PEN=%_ARG%"
+if "%_ARG:~1%"==":" set "LETRA_PEN=%_ARG:~0,1%"
+exit /b 0
+
 :limpar_sobras
-rem Apaga as sobras que o Python/pytest deixam na pasta do projeto: __pycache__ e .pytest_cache (em qualquer nivel).
+rem Apaga as sobras que o Python e as ferramentas deixam na pasta do projeto (em qualquer nivel): __pycache__,
+rem .pytest_cache, .mypy_cache, .ruff_cache e TODAS as pastas temporarias dos testes (%TEMP% e testes\_tmp_*).
+rem Roda no INICIO (limpa o que uma rodada interrompida deixou) e no FIM.
 rem Uso: call :limpar_sobras "RAIZ\DO\PROJETO\"
-for /d /r "%~1" %%D in (__pycache__) do @if exist "%%D" rd /s /q "%%D" >nul 2>nul
-for /d /r "%~1" %%D in (.pytest_cache) do @if exist "%%D" rd /s /q "%%D" >nul 2>nul
+for /d /r "%~1" %%D in (__pycache__ .pytest_cache .mypy_cache .ruff_cache) do @if exist "%%D" rd /s /q "%%D" >nul 2>nul
+rem Pastas temporarias dos testes: em %TEMP% (prefixos lidos dos proprios testes) e _tmp_* dentro de testes\.
+py -3 "%~1testes\6_TESTE_ferramentas_dos_testes\limpar_artefatos_testes.py" 0 >nul 2>nul || python "%~1testes\6_TESTE_ferramentas_dos_testes\limpar_artefatos_testes.py" 0 >nul 2>nul
+rem reserva, se o Python nao rodar:
+for /d /r "%~1testes" %%D in (_tmp_conferencia_*) do @if exist "%%D" (attrib -r -h -s "%%D\*" /s /d >nul 2>nul & rd /s /q "%%D" >nul 2>nul)
 exit /b 0

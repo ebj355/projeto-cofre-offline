@@ -96,49 +96,59 @@ for /L %%R in (1,1,%RODADAS%) do (
 goto :fim
 
 :rodada
+rem Aviso de VIVO a cada 30 s (bateria atual, tempo e teste atual). Se o 2 - TESTAR TUDO ja ligou, so reaproveita.
+if not defined COFRE_STATUS_ARQ (
+  set "COFRE_STATUS_ARQ=%TEMP%\cofre_testes_status_%RANDOM%.txt"
+  set "COFRE_STATUS_DONO=1"
+)
+if defined COFRE_STATUS_DONO (
+  >"%COFRE_STATUS_ARQ%" echo Preparando os testes
+  start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0mostrar_que_esta_vivo.ps1" -Status "%COFRE_STATUS_ARQ%"
+)
 echo ============================================================
 echo  Cofre de Senhas - bateria COMPLETA no Windows real
-echo  1/6 nucleo                2/6 instalador (SO/atributos do instalador)
-echo  3/6 nativo (atributos/ACL/DPAPI)   4/6 interface (automatico)
-echo  5/6 pentest (injecao, forca bruta, DoS, vazamento de memoria, etc.)
-echo  6/7 ferramentas externas (Bandit, pip-audit, Nmap e ferramentas 05, 08-10, 12-13)
+echo  Baterias (o numero e o da pasta em testes\):
+echo   1 motor do cofre     4 so no Windows (instalador; atributos e permissoes)
+echo   2 telas e botoes     3 ataques simulados     5 ferramentas externas (Bandit, pip-audit, Nmap)
+echo   7 o .exe compilado   (8, 9 e 10 rodam depois, pelo 2 - TESTAR TUDO)
+echo  A cada 30 s aparece uma linha [VIVO]: qual bateria, ha quanto tempo e qual teste esta rodando.
 echo  Roda UMA vez cada bateria sem baixar dependencias.
 echo  O pip-audit consulta dados atuais da internet na etapa 6; use OFFLINE para pular.
 echo  Etapa 7: compile o executavel antes para que as verificacoes nao fiquem [PULADO].
 echo ============================================================
 echo.
 
-echo [1/6] nucleo (testes\1_TESTE_motor_do_cofre\1 - RODAR ESTA PASTA - testes do motor do cofre.bat) ...
+call :bateria "Bateria 1 de 10 - motor do cofre (pasta 1, a mais longa: ~40 min)"
 cd /d "%~dp0"
 call "%~dp0..\1_TESTE_motor_do_cofre\1 - RODAR ESTA PASTA - testes do motor do cofre.bat" < nul
 if errorlevel 1 set /a FALHAS+=1
 echo.
 
-echo [2/6] instalador (testes\4_TESTE_so_no_windows\4 - A - testar o instalador.bat) ...
+call :bateria "Bateria 4 de 10 - so no Windows: instalador (pasta 4, parte A)"
 cd /d "%~dp0"
 call "%~dp0..\4_TESTE_so_no_windows\4 - A - testar o instalador.bat" < nul
 if errorlevel 1 set /a FALHAS+=1
 echo.
 
-echo [3/6] nativo: atributos/ACL/DPAPI (testes\4_TESTE_so_no_windows\4 - B - testar atributos e permissoes do Windows.bat %DRIVE%) ...
+call :bateria "Bateria 4 de 10 - so no Windows: atributos e permissoes (pasta 4, parte B)"
 cd /d "%~dp0"
 call "%~dp0..\4_TESTE_so_no_windows\4 - B - testar atributos e permissoes do Windows.bat" %DRIVE% < nul
 if errorlevel 1 set /a FALHAS+=1
 echo.
 
-echo [4/6] interface (testes\2_TESTE_telas_e_botoes\2 - RODAR ESTA PASTA - testes das telas e botoes.bat) ...
+call :bateria "Bateria 2 de 10 - telas e botoes (pasta 2: ~45 min, janelas abrem e fecham sozinhas)"
 cd /d "%~dp0"
 call "%~dp0..\2_TESTE_telas_e_botoes\2 - RODAR ESTA PASTA - testes das telas e botoes.bat" < nul
 if errorlevel 1 set /a FALHAS+=1
 echo.
 
-echo [5/6] pentest (testes\3_TESTE_ataques_simulados\3 - RODAR ESTA PASTA - testes de ataque simulado.bat) ...
+call :bateria "Bateria 3 de 10 - ataques simulados (pasta 3)"
 cd /d "%~dp0"
 call "%~dp0..\3_TESTE_ataques_simulados\3 - RODAR ESTA PASTA - testes de ataque simulado.bat" < nul
 if errorlevel 1 set /a FALHAS+=1
 echo.
 
-echo [6/7] ferramentas externas (testes\5_TESTE_ferramentas_externas\5 - RODAR ESTA PASTA - ferramentas externas.bat) ...
+call :bateria "Bateria 5 de 10 - ferramentas externas: Bandit, pip-audit, Nmap (pasta 5)"
 if /I "%AUDIT_MODO%"=="OFFLINE" (
   set "COFRE_ONLINE_AUDIT="
   echo  Modo OFFLINE: pip-audit sera registrado como PULADO.
@@ -151,7 +161,7 @@ call "%~dp0..\5_TESTE_ferramentas_externas\5 - RODAR ESTA PASTA - ferramentas ex
 if errorlevel 1 set /a FALHAS+=1
 echo.
 
-echo [7/7] verificacoes do executavel compilado (testes\7_TESTE_de_compilacao) ...
+call :bateria "Bateria 7 de 10 - o .exe compilado (pasta 7)"
 echo IMPORTANTE: compile o CofreSenhas.exe antes. Sem ele, as verificacoes dependentes serao marcadas como PULADO.
 cd /d "%~dp0"
 set "COFRE_AUTO=1"
@@ -160,7 +170,7 @@ if errorlevel 1 set /a FALHAS+=1
 echo.
 
 rem limpeza de sobras dos testes em %TEMP%; os relatorios consolidados sao gerados apos juntar as baterias.
-py -3.13 "%~dp0limpar_artefatos_testes.py" >nul 2>nul
+py -3.13 "%~dp0limpar_artefatos_testes.py" 0 >nul 2>nul
 
 cd /d "%~dp0"
 rem junta os resultados individuais numa subpasta separada dentro de testes\resultados\.
@@ -213,6 +223,7 @@ if not exist "%PASTA_COMPLETO%\RESULTADO COMPLETO.txt" (
 exit /b 0
 
 :fim
+if defined COFRE_STATUS_DONO del /q "%COFRE_STATUS_ARQ%" "%COFRE_STATUS_ARQ%.teste" >nul 2>nul
 rem Fecha o que os testes deixaram aberto (so os CofreSenhas.exe que NAO estavam abertos antes) e apaga as sobras.
 rem Fecha so os cofres abertos pelos testes pedindo apenas o direito de ENCERRAR (a blindagem do cofre recusa o
 rem Stop-Process/taskkill, que pedem mais direitos; antes as janelas ficavam esquecidas). O PowerShell abaixo fica de reserva.
@@ -270,4 +281,12 @@ rem Apaga as sobras que o Python/pytest deixam na pasta do projeto: __pycache__ 
 rem Uso: call :limpar_sobras "RAIZ\DO\PROJETO\"
 for /d /r "%~1" %%D in (__pycache__) do @if exist "%%D" rd /s /q "%%D" >nul 2>nul
 for /d /r "%~1" %%D in (.pytest_cache) do @if exist "%%D" rd /s /q "%%D" >nul 2>nul
+exit /b 0
+
+:bateria
+rem Mostra o cabecalho da bateria na janela e avisa o mostrar_que_esta_vivo.ps1 qual bateria esta rodando.
+echo.
+echo ====== %~1 ======
+echo  Rodando... a cada 30 s aparece uma linha [VIVO] mostrando que os testes continuam.
+if defined COFRE_STATUS_ARQ >"%COFRE_STATUS_ARQ%" echo %~1
 exit /b 0

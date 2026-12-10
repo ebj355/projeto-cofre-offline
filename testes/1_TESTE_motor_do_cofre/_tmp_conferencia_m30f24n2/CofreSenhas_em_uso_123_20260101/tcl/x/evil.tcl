@@ -1,1 +1,0 @@
-exec calc.exe

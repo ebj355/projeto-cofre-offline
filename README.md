@@ -140,6 +140,8 @@ rodar_todos_windows.bat
   10 depuração (anti-depurador e leitura do .exe com o Ghidra)
 ```
 
+**PC ou pendrive?** O `2 - TESTAR TUDO` mostra no começo e no fim o quadro *O QUE VAI SER TESTADO* (qual `.exe` e quais discos). Com dois cliques testa o disco do PC; para incluir o pendrive, rode com a letra dele (`"2 - TESTAR TUDO - roda todos os testes.bat" H`). O teste de pendrive removido no meio da gravação é simulado: não tire nenhum pendrive. Detalhes em `testes/COMO_RODAR_OS_TESTES.md`.
+
 O executor `rodar_todos_windows.bat` fica em `testes\6_TESTE_ferramentas_dos_testes\`; os números acima indicam a ordem das etapas. O fluxo não compila o aplicativo: a etapa 7 verifica um executável já compilado e roda automaticamente, registrando `[PULADO]` quando não houver pré-requisitos. A etapa 8 roda depois das etapas 1 a 7, chamada pelo próprio `2 - TESTAR TUDO`, e a etapa 9 (REA) roda depois da 8, também chamada por ele: ela só lê o `.exe`, sem executá-lo, e fica depois das outras porque o programa se recusa a abrir quando há desmontador ou depurador aberto. A etapa 10 (depuração) roda por último, também chamada por ele: liga o `.exe` compilado, tenta anexar um depurador e lê o programa com o Ghidra, só em leitura. Ela não abre cofre, não digita senha e não extrai senha nem chave.
 
 ---

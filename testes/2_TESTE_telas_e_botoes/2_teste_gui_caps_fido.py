@@ -25,6 +25,22 @@ app._caps_ligado = staticmethod(lambda ev=None: False)
 e.event_generate("<KeyRelease-a>"); root.update()
 ok(not ic.winfo_ismapped(), "Caps desligado: ícone some")
 
+# o ícone não cobre a dica cinza (defeito de 09/12: '⇪ Caps' em cima de 'Crie uma senha longa')
+fr2, e2 = app._linha_secreta(raiz, 20, placeholder="Crie uma senha longa"); fr2.pack(); root.update()
+dica2 = next(w for w in e2.winfo_children() if "Crie" in str(w.cget("text")))
+ic2 = next(w for w in e2.winfo_children() if "Caps" in str(w.cget("text")))
+app._caps_ligado = staticmethod(lambda ev=None: True)
+e2.focus_force(); e2.event_generate("<FocusIn>"); root.update()
+ok(ic2.winfo_ismapped() and not dica2.winfo_ismapped(), "Caps ligado com campo vazio: ícone aparece e a dica sai de baixo dele")
+app._caps_ligado = staticmethod(lambda ev=None: False)
+e2.event_generate("<KeyRelease-a>"); root.update()
+ok(not ic2.winfo_ismapped() and dica2.winfo_ismapped(), "Caps desligado: a dica volta")
+app._caps_ligado = staticmethod(lambda ev=None: True)
+fr3, e3 = app._linha_secreta(raiz, 20); fr3.pack(); root.update()
+ic3 = next(w for w in e3.winfo_children() if "Caps" in str(w.cget("text")))
+ok(not ic3.winfo_ismapped(), "campo sem foco não mostra o ícone (antes surgia na montagem da tela)")
+app._caps_ligado = staticmethod(lambda ev=None: False)
+
 # mensagens FIDO: dizem o que fazer e não começam com código técnico
 from fido2.client import ClientError
 def erro(cod, causa=""):

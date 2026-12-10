@@ -110,7 +110,14 @@ if os.name == "nt" and os.environ.get("COFRE_GUI_TESTS_BACKGROUND") == "1":
     tk.Misc.focus_force = _focus_without_activation
 
 
-if os.environ.get("COFRE_GUI_TESTS_BACKGROUND") == "1":
+# Caps Lock: o cofre lê o estado REAL da tecla no Windows (GetKeyState). Com o Caps ligado no PC de quem roda os
+# testes, o ícone "⇪ Caps" aparecia nas telas e dois testes falharam (rodada de 09/12). Em teste o padrão da CLASSE
+# passa a ser "Caps desligado"; o teste do próprio ícone (2_teste_gui_caps_fido.py) troca na instância e continua
+# testando os dois estados. COFRE_TESTE_CAPS_REAL=1 volta a usar a tecla de verdade.
+_CAPS_FIXO = os.environ.get("COFRE_TESTE_CAPS_REAL") != "1"
+_FOCO_FIXO = os.environ.get("COFRE_GUI_TESTS_BACKGROUND") == "1"
+
+if _CAPS_FIXO or _FOCO_FIXO:
     # As janelas de teste em segundo plano são criadas NÃO ATIVÁVEIS (bloco acima): o Windows nunca dá o foco a
     # elas, então App._app_sem_foco() responde "outro programa está na frente" o tempo todo. Com o bloqueio fora do
     # foco em 20 s (BLOQUEIO_SEM_FOCO_S), o cofre se trancava sozinho no meio de quase todo teste de tela (~27 s:
@@ -132,8 +139,10 @@ if os.environ.get("COFRE_GUI_TESTS_BACKGROUND") == "1":
             def exec_module(modulo):
                 executar_original(modulo)
                 app = getattr(modulo, "App", None)
-                if app is not None and hasattr(app, "_app_sem_foco"):
+                if _FOCO_FIXO and app is not None and hasattr(app, "_app_sem_foco"):
                     app._app_sem_foco = lambda self: False
+                if _CAPS_FIXO and app is not None and hasattr(app, "_caps_ligado"):
+                    app._caps_ligado = staticmethod(lambda evento=None: False)
 
             spec.loader.exec_module = exec_module
             return spec

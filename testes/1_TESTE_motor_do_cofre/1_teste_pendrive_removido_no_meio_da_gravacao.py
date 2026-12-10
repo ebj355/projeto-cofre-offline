@@ -57,7 +57,9 @@ def servicos(caminho):
 def _servicos(caminho):
     v = c.Cofre.abrir(caminho, senha=SENHA, consulta=True)     # consulta não grava (abrir normal altera o arquivo e a janela original veria "outra janela")
     try:
-        return sorted(r["servico"] for r in v.registros)
+        # CÓPIA de cada nome (objeto novo): no Windows, fechar() ZERA na memória os textos dos itens (proteção contra
+        # sobras de senha na RAM) e a lista devolvida chegava como '\x00\x00...' (falha falsa de 09/12, só no Windows)
+        return sorted(r["servico"].encode("utf-8").decode("utf-8") for r in v.registros)
     finally:
         v.fechar()
 
@@ -66,6 +68,13 @@ def sobras(pasta):
     return [f for f in os.listdir(pasta) if f.endswith(".tmp") or ".tmp" in f]
 
 
+print("=" * 78)
+print("TESTE AUTOMATICO - VOCE NAO PRECISA TIRAR NENHUM PENDRIVE.")
+print("O teste SIMULA o pendrive sendo arrancado em cada ponto da gravacao (antes de criar o")
+print("temporario, no meio da escrita, no fsync e na troca pelo arquivo definitivo), usando uma")
+print("pasta temporaria do PC. Ele confere que o cofre antigo nao estraga e que, com o pendrive")
+print("\"de volta\", salvar de novo grava tudo. Nao mexe em nenhum cofre de verdade.")
+print("=" * 78)
 pasta = tempfile.mkdtemp(prefix="cofre_pendrive_")
 try:
     caminho = os.path.join(pasta, "c.dat")

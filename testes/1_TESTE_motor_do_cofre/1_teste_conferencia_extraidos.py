@@ -19,6 +19,32 @@ import cofre_senhas as C  # noqa: E402
 falhas = []
 
 
+def apagar_pasta(tmp):
+    """Apaga a pasta temporária do teste. No Windows o antivírus pode segurar por instantes o .exe/.dll de mentira
+    recém-criado, e um arquivo somente-leitura barra o rmtree: antes isso falhava calado (ignore_errors) e deixou
+    24 pastas _tmp_conferencia_* em 08/12. Agora tira o somente-leitura, tenta de novo e AVISA se sobrar."""
+    import stat
+    import time
+
+    def destravar(funcao, caminho, _erro):
+        try:
+            os.chmod(caminho, stat.S_IWRITE)
+            funcao(caminho)
+        except OSError:
+            pass
+    for _ in range(10):
+        if not os.path.exists(tmp):
+            return
+        if sys.version_info >= (3, 12):         # onerror ficou obsoleto no 3.12 (aviso vira erro com -W error)
+            shutil.rmtree(tmp, onexc=destravar)
+        else:
+            shutil.rmtree(tmp, onerror=destravar)
+        if os.path.exists(tmp):
+            time.sleep(0.5)
+    if os.path.exists(tmp):
+        print(f"  [aviso] nao consegui apagar {tmp} (o 2 - TESTAR TUDO apaga no fim)")
+
+
 def conferir(cond, nome):
     print(("  PASSOU  " if cond else "  FALHOU  ") + nome)
     if not cond:
@@ -65,7 +91,7 @@ def rodar(nome, preparar=None, esperado=None, achado_em=None, **kw):
             conferir(os.path.normpath(achado_em) in nomes, f"{nome}: apontou {achado_em} (apontou {nomes})")
         return r
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        apagar_pasta(tmp)
 
 
 print("=== conferencia dos arquivos extraidos ===")
@@ -158,7 +184,7 @@ if hasattr(os, "symlink"):
         except OSError:
             print("  (sem permissao para criar link; pulado)")
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        apagar_pasta(tmp)
 
 
 def exe_comprimido(exe, pasta, arqs):
@@ -205,7 +231,7 @@ try:
     print(f"  tempo medido: {r['segundos']} s (arquivos na ordem do exe)")
     conferir(r["segundos"] < 20, "desempenho: menos de 20 s em maquina de teste")
 finally:
-    shutil.rmtree(tmp, ignore_errors=True)
+    apagar_pasta(tmp)
 
 # fora do .exe compilado: nao faz nada e nao fecha o programa
 C.conferir_arquivos_extraidos()

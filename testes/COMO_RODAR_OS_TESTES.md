@@ -43,6 +43,22 @@ Linhas `Traceback` em testes marcados `ok` são ruído do modo `-W error` (aviso
 
 Os caches transitórios de Python, Hypothesis (incluindo os dados globais), Ruff, mypy, pytest e os arquivos temporários das baterias ficam em `CACHE_PROJETO_NAO_MEXER\testes\` e são removidos ao fim quando forem temporários. Essa pasta única da raiz do projeto não deve ser mexida manualmente. Os resultados em `testes\resultados\` são mantidos.
 
+### Como saber que os testes estão rodando (linha [VIVO])
+
+Cada bateria grava a saída direto no arquivo de resultado, então a janela pode ficar muito tempo sem novidade (a bateria 1 leva cerca de 40 min). Por isso:
+
+- Cada bateria começa com um cabeçalho `====== Bateria X de 10 - nome (pasta X) ======`. O número é o da pasta em `testes\`; a ordem de execução é 1, 4, 2, 3, 5, 7, 8, 9, 10.
+- A cada 30 s aparece uma linha como `[VIVO 22:41] Bateria 1 de 10 - motor do cofre | ha 12 min (total 12 min) | agora: 1_teste_soak_longa_duracao.py (ha 3 min)`.
+- Quem faz isso: `6_TESTE_ferramentas_dos_testes/mostrar_que_esta_vivo.ps1`, que lê o arquivo de estado `%TEMP%\cofre_testes_status_*.txt` (bateria atual) e `*.txt.teste` (teste atual, escrito pelo `rodar_todos.py` e pelo `rodar_pentest.py`). O arquivo é apagado no fim e o aviso para sozinho.
+
+### Qual cofre e qual disco são testados (PC ou pendrive)
+
+No começo, o `2 - TESTAR TUDO` mostra o quadro **O QUE VAI SER TESTADO** e repete o mesmo no fim.
+
+- **Qual cofre (`.exe`)**: se houver mais de um (ex.: um instalado no PC e outro no pendrive, com ou sem nome de disfarce), aparece a lista e você digita o número. Sem resposta em 60 s, usa o mais novo. Vale para as baterias 7, 9 e 10, que examinam o próprio `.exe`. Se os dois foram instalados da mesma compilação, o programa é o mesmo; testar um basta.
+- **Qual disco**: com dois cliques, testa só o disco do PC. O pendrive entra apenas na bateria 4 (atributos e permissões de arquivo no disco), e só se você passar a letra dele. No Prompt de Comando, na pasta do projeto: `"2 - TESTAR TUDO - roda todos os testes.bat" H` (H = letra do pendrive).
+- **Pendrive removido no meio da gravação** (`1_teste_pendrive_removido_no_meio_da_gravacao.py`): é **simulado**. Não tire nenhum pendrive; ele roda sozinho junto com o resto e não mexe no cofre de verdade.
+
 ## Pastas
 
 | Pasta / arquivo | O que é |
