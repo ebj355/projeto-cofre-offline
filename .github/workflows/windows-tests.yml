@@ -26,7 +26,7 @@ jobs:
 
   test:
     runs-on: windows-latest
-    timeout-minutes: 100   # a rodada normal leva ~55 min (testes de tela e soak sao longos); 60 estourava com qualquer teste lento
+    timeout-minutes: 180   # a rodada completa passou de 100 min em 10/12/2026 (soak do nucleo ~21 min, temas ~14 min); o limite do GitHub e 360
     env:
       PYTHONUTF8: "1"
       PYTHONIOENCODING: "utf-8"

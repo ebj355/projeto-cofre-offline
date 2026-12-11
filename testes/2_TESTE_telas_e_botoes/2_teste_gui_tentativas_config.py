@@ -43,7 +43,7 @@ if cima and baixo:
 t.destroy()
 # ---- cria o cofre e abre; configuração dentro do cofre
 c.Cofre.criar(P, SENHA, c.TENTATIVAS_PADRAO, c.MODO_S, "alto").fechar()
-ok(c.tentativas_restantes(P) == 3, "cofre nasce com 3 tentativas (padrão)")
+ok(c.tentativas_restantes(P) == c.TENTATIVAS_PADRAO == 5, "cofre nasce com 5 tentativas (padrão desde 10/12/2026)")
 app.mostrar_inicio(); root.update(); root.update()
 tx = textos(app.frame)
 ok(not any("Desbloqueie seu cofre" in t or t.endswith(".dat") for t in tx), "tela de desbloqueio: sem subtítulo cinza nem nome de arquivo")

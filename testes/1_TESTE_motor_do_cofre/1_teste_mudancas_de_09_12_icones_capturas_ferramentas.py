@@ -117,6 +117,16 @@ else:
        "o __del__ seguro engole só RuntimeError e TclError")
     ok("_del_imagem_original(self)" in tx, "o __del__ seguro ainda chama o original")
 ok("tk.Image.__del__ = _del_imagem_segura" in fonte and "if _del_imagem_original is not None" in fonte, "o __del__ seguro é instalado no tk.Image")
+# o mesmo para tk.Variable (StringVar...): o log de 09/12 tinha 21x "Exception ignored in: Variable.__del__"
+seguro_var = funcs.get("_del_variavel_segura")
+if seguro_var is None:
+    ok(False, "_del_variavel_segura existe")
+else:
+    tx = ast.get_source_segment(fonte, seguro_var)
+    ok("except (RuntimeError, tk.TclError)" in tx and "_del_variavel_original(self)" in tx,
+       "o __del__ seguro da Variable engole só RuntimeError e TclError e ainda chama o original")
+ok("tk.Variable.__del__ = _del_variavel_segura" in fonte and "if _del_variavel_original is not None" in fonte,
+   "o __del__ seguro é instalado no tk.Variable")
 
 # ---------------- 4. resumo de falhas ----------------
 sys.path.insert(0, os.path.join(os.path.dirname(AQUI), "6_TESTE_ferramentas_dos_testes"))

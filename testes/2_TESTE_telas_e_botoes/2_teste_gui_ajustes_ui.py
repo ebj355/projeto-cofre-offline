@@ -1,7 +1,7 @@
 """Interface (Tk): gerador com rodapé fixo e detalhes escondidos, 'Usar em um novo item', caixas de extras no Novo item,
 grupos DENTRO de cada perfil, painel de proteção recolhido, convite do guia na 1ª entrada e troca de tela sem apagar a
 janela. Roda no Windows ou no Linux (xvfb-run -a)."""
-import os, sys, tempfile
+import os, sys, tempfile, time
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")))
@@ -166,56 +166,25 @@ rot_n = [str(w.cget("text")) for w in todos(caixa) if w.winfo_class() == "Label"
 ok(any(t.startswith("Proteção: ") for t in rot_n), "mostra o nível de proteção (ranking)")
 ok(not any("Ativar" == t for t in rot_n), "recolhido: sem a lista de itens")
 alt_lateral = app.lateral.winfo_height()
-for w in list(todos(caixa)):
-    if w.winfo_class() == "Label" and str(w.cget("text")) in ("Cofre protegido", "Proteção parcial"):
-        w.event_generate("<Button-1>"); break
-root.update()
-# os detalhes abrem numa JANELA própria (antes: quadro colado à barra, que espremia pessoas e grupos)
-pop = getattr(app, "_seg_popover", None)
-rot_n = [str(w.cget("text")) for w in todos(pop) if w.winfo_class() == "Label"] if pop is not None else []
-ok("Ativar" in rot_n and any("FIDO" in t for t in rot_n), "aberto: lista o que aumenta a proteção, com 'Ativar' no que falta")
-ok(pop is not None and pop.winfo_class() == "Toplevel" and pop.winfo_ismapped()
-   and app.lateral.winfo_height() == alt_lateral,
-   "aberto: é uma janela própria; a barra lateral (pessoas e grupos) não muda de tamanho")
-if pop is not None:
-    sw, sh = pop.winfo_screenwidth(), pop.winfo_screenheight()
-    ok(pop.winfo_rootx() >= 0 and pop.winfo_rooty() >= 0 and pop.winfo_rootx() + pop.winfo_width() <= sw
-       and pop.winfo_rooty() + pop.winfo_height() <= sh, "a janela de proteção cabe inteira na tela")
-    ok(any(str(w.cget("text")) == "Fechar" for w in todos(pop) if w.winfo_class() == "Label"),
-       "a janela de proteção tem o botão Fechar")
-    ok(bool(pop.bind("<Escape>")), "Esc está ligado à janela de proteção")
-    pop._ao_fechar(); root.update()                   # a tecla em si exige foco de teclado (o teste roda sem foco)
-    ok(getattr(app, "_seg_popover", None) is None and not getattr(app, "_seg_aberto", True), "fechar a janela recolhe o painel")
-    app._seg_aberto = False
-    for w in todos(app._painel_seg):
-        if w.winfo_class() == "Label" and str(w.cget("text")) in ("Cofre protegido", "Proteção parcial"):
-            w.event_generate("<Button-1>"); break
-    root.update()
-app._seg_aberto = False; app._atualizar_indicadores(); root.update()
-for w in todos(app._painel_seg):
-    if w.winfo_class() == "Label" and w.cget("text") in ("Cofre protegido", "Proteção parcial"):
-        w.event_generate("<Button-1>"); break
-root.update()
-ok(getattr(app, "_seg_popover", None) is not None, "clicar no escudo mostra o resto das informações")
-app._seg_aberto = False; app._atualizar_indicadores(); root.update()
-ok(getattr(app, "_seg_popover", None) is None, "clicar de novo fecha o quadro de detalhes")
-# a janela de proteção não sobrevive a trocar de tela nem a bloquear o cofre (não pode ficar aberta sobre a tela de senha)
-app._seg_aberto = True; app._atualizar_indicadores(); root.update()
-ok(getattr(app, "_seg_popover", None) is not None, "janela de proteção aberta de novo")
-pop = app._seg_popover
-alvo = next((w for w in todos(pop) if w.winfo_class() == "Label" and str(w.cget("text")) == "Ver tudo e ativar"), None)
+# clicar no cartão abre DIRETO a tela "Segurança adicional" (10/12: não existe mais a janelinha intermediária)
+vistas = []
 
 
 def _fecha_modais():
     for w in root.winfo_children():
         if w.winfo_class() == "Toplevel":
+            vistas.append(w.title())
             w.destroy()
-root.after(500, _fecha_modais)                       # o diálogo que 'Ativar' abre é modal: fecha sozinho
-if alvo is not None:
-    alvo.event_generate("<Button-1>")
-root.update()
-ok(alvo is not None and getattr(app, "_seg_popover", None) is None and not app._seg_aberto,
-   "'Ver tudo e ativar' fecha a janela de proteção e abre o lugar certo")
+root.after(500, _fecha_modais)                       # a tela é modal: guarda o título e fecha sozinha
+for w in list(todos(caixa)):
+    if w.winfo_class() == "Label" and str(w.cget("text")) in ("Cofre protegido", "Proteção parcial"):
+        w.event_generate("<Button-1>"); break
+for _ in range(80):
+    root.update(); time.sleep(0.01)
+ok(any("Segurança adicional" in t for t in vistas), f"clicar no cartão abre direto 'Segurança adicional' ({vistas})")
+ok(not any("O que aumenta" in t for t in vistas), "sem a janelinha intermediária 'O que aumenta a proteção'")
+ok(app.lateral.winfo_height() == alt_lateral, "a barra lateral (pessoas e grupos) não muda de tamanho")
+ok(not hasattr(app, "_abrir_popover_protecao"), "a janelinha intermediária não existe mais no código")
 _fecha_modais(); root.update()
 ok(not any("AES-256" in t for t in textos(app.root)), "informações técnicas (cifras) fora da tela principal")
 

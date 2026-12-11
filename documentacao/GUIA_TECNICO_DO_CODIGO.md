@@ -169,3 +169,19 @@ Onde entra no `Cofre`: `__init__` (cria a sessão e a `ListaSelada`, apaga o tex
 | `ico_discreto(chave)` / `nome_arquivo_discreto(chave)` (`icones_marcas.py`) | Disfarce do ARQUIVO: bytes de um `.ico` (7 tamanhos em PNG) e nome do `.exe` sem acento e sem a palavra cofre. Usados pelo instalador (tabela `$DISFARCES`, que o teste `1_teste_instalador_tabela_de_disfarces.py` mantém igual à daqui). |
 | `_MASCARAS_FORMAS` / `_Tela.pintar(..., chave=)` (`cofre_senhas.py`) | Cache da cobertura por pixel de cada forma (ret, contorno, circ, anel): calculada uma vez, reaproveitada em outras cores/estados. Limite de 400 formas. |
 | `BarraLateral._desenhar` | Ganchos de clique/passada do mouse são `lambda ev=None, ...`: o Tk pode chamá-los sem o evento (erro visto no GitHub em 2026-12-02). |
+
+## Área de fotos (2026-12-10)
+
+Três partes, em arquivos separados para o `cofre_senhas.py` não crescer e o leitor de imagens ficar longe das chaves:
+
+| Arquivo | Responsabilidade | Símbolos para localizar |
+|---|---|---|
+| `fotos_cofre.py` | Formato da pasta `<cofre>.fotos`, chave própria, os dois modos (chave no cofre / senha própria + código de recuperação), cifra, índice com cópias, gravação atômica. Sem tela e sem Pillow; recebe do cofre só as funções de `Dependencias`. | `AreaFotos`, `criar_area()`, `abrir_area()`, `Dependencias` |
+| `fotos_validador.py` | Regras das fotos no processo separado: confere e **recria** cada foto (Pillow) e decodifica para a tela. O lado do cofre só manda bytes e confere a resposta. | `validar_e_reconstruir()`, `decodificar_para_tela()`, `tarefa()` |
+| `processo_isolado.py` | O processo separado COMUM (fotos e planilhas): linha de comando fixa, ambiente mínimo, limite de memória (Job Object/RLIMIT_AS), limite de tempo, teto de bytes na resposta, formato fixo (tamanho + JSON + bytes). | `executar()`, `rodar_worker()`, `limitar_memoria()`, `ARG_WORKER`, `ErroRecusa`, `ErroProcesso` |
+| `planilha_segura.py` | Selo v2 da planilha (segredo, MAC canônico, esqueleto, registro de modelos com validade e uso único) e a leitura do `.xlsx` no processo separado (lista de nomes exatos, sem fórmulas, só a aba Senhas). | `emitir()`, `conferir()`, `ErroSelo`, `conferir_zip()`, `tarefa_planilha()`, `ler_no_processo_separado()` |
+| `cofre_senhas.py` | Liga ao cofre: `meta["fotos"]` (id, contador `seq` e a chave no modo padrão ou o segredo do dois de dois), espera crescente para senha errada, autodestruição da pasta, telas; `meta["selo"]`/`meta["selo_ids"]` da planilha; leitura de arquivo comum local. | `Cofre.fotos_criar()`, `Cofre.fotos_abrir()`, `FotosEspere`, `Cofre.selo_segredo()`, `Cofre.emitir_modelo_planilha()`, `Cofre.dados_selo()`, `Cofre.consumir_modelo()`, `Cofre.invalidar_modelos()`, `_ler_planilha_isolada()`, `avisos_texto_enganoso()`, `caminho_de_rede()`, `ler_arquivo_comum()`, `pasta_de_nuvem()`, `mesma_unidade()`, `alertas_de_guarda()`, `AVISO_DEPOIS_DA_TROCA` |
+
+- **No `.exe`:** o processo separado é o próprio programa relançado com `--cofre-processo-isolado`; o desvio fica no começo do `cofre_senhas.py`, logo depois da conferência dos arquivos extraídos e da limpeza do `sys.path`, antes das bibliotecas de cripto e da tela.
+- **Ao bloquear/fechar:** `Cofre.fechar()` chama `fechar_fotos()` (a chave das fotos sai da memória) e zera a cópia da chave guardada em `meta["fotos"]`.
+- **Trocar de modo** grava primeiro o lado que preserva o acesso (nunca há um instante em que nenhuma das duas formas abre as fotos).

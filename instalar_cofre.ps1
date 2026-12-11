@@ -1,7 +1,8 @@
 ﻿# ============================================================================
 #  INSTALADOR AUTOMÁTICO DO ARCA — COFRE DE SEGURANÇA
 #  Faz tudo sozinho:
-#   1. confere cofre_senhas.py e icones_marcas.py ao lado deste instalador (SHA-256 combinado digitado por você)
+#   1. confere os 6 fontes ao lado deste instalador (cofre_senhas.py, icones_marcas.py, fotos_cofre.py,
+#      fotos_validador.py, processo_isolado.py e planilha_segura.py; SHA-256 combinado digitado por você)
 #   2. instala o Python 3.13 se não houver (python.org, com assinatura e SHA-256 conferidos; winget só como alternativa)
 #   3. instala as bibliotecas em versões FIXAS e com hash (pip --require-hashes)
 #   4. compila o CofreSenhas.exe (código nativo) DENTRO DO PENDRIVE, a partir de uma pasta limpa
@@ -29,18 +30,38 @@ function Confirmar-PalavraApagar([string]$valor) {
 }
 
 function Test-PrefixoSha256([string]$hashCompleto, [string]$digitado) {
-    # Confere o que foi digitado (mín. 16 caracteres) com o início do SHA-256 calculado.
+    # Confere o que foi colado com o SHA-256 calculado. Desde 2026-12-11 exige o hash INTEIRO (64 caracteres = 256 bits);
+    # antes aceitava só os 16 primeiros (64 bits), o que um atacante com muito poder de cálculo poderia tentar forjar.
     $d = "$digitado".Trim()
-    if ($d.Length -lt 16 -or $d -notmatch '^[0-9A-Fa-f]+$') { return $false }
+    if ($d.Length -lt 64 -or $d -notmatch '^[0-9A-Fa-f]+$') { return $false }
     return ("$hashCompleto").StartsWith($d, [System.StringComparison]::OrdinalIgnoreCase)
 }
-function Get-HashFonteConjunto([string]$hashPrincipal, [string]$hashIcones) {
+function Get-HashFonteConjunto([string]$hashPrincipal, [string]$hashIcones, [string]$hashFotos = '', [string]$hashValidador = '',
+                               [string]$hashIsolado = '', [string]$hashPlanilha = '') {
+    # Desde 2026-12-10 o combinado cobre os 6 fontes: + fotos_cofre.py, fotos_validador.py, processo_isolado.py e
+    # planilha_segura.py (cada par opcional só para os testes antigos de 2 e 4 fontes).
     $principal = "$hashPrincipal".ToUpperInvariant()
     $icones = "$hashIcones".ToUpperInvariant()
     if ($principal -notmatch '^[0-9A-F]{64}$' -or $icones -notmatch '^[0-9A-F]{64}$') {
         throw 'Os hashes dos arquivos-fonte devem ter 64 caracteres hexadecimais.'
     }
     $texto = "cofre_senhas.py=$principal`nicones_marcas.py=$icones`n"
+    if ("$hashFotos$hashValidador") {
+        $fotos = "$hashFotos".ToUpperInvariant()
+        $validador = "$hashValidador".ToUpperInvariant()
+        if ($fotos -notmatch '^[0-9A-F]{64}$' -or $validador -notmatch '^[0-9A-F]{64}$') {
+            throw 'Os hashes dos arquivos-fonte devem ter 64 caracteres hexadecimais.'
+        }
+        $texto += "fotos_cofre.py=$fotos`nfotos_validador.py=$validador`n"
+    }
+    if ("$hashIsolado$hashPlanilha") {
+        $isolado = "$hashIsolado".ToUpperInvariant()
+        $planilha = "$hashPlanilha".ToUpperInvariant()
+        if ($isolado -notmatch '^[0-9A-F]{64}$' -or $planilha -notmatch '^[0-9A-F]{64}$') {
+            throw 'Os hashes dos arquivos-fonte devem ter 64 caracteres hexadecimais.'
+        }
+        $texto += "processo_isolado.py=$isolado`nplanilha_segura.py=$planilha`n"
+    }
     $sha = [Security.Cryptography.SHA256]::Create()
     try {
         return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($texto))).Replace('-', '')
@@ -870,6 +891,14 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
         Erro "Não achei o icones_marcas.py na MESMA pasta do instalador ($pasta). Coloque os dois arquivos juntos e rode de novo."
         return
     }
+    $moduloFotos = Get-Item -LiteralPath (Join-Path $pasta 'fotos_cofre.py') -ErrorAction SilentlyContinue
+    $moduloValidador = Get-Item -LiteralPath (Join-Path $pasta 'fotos_validador.py') -ErrorAction SilentlyContinue
+    $moduloIsolado = Get-Item -LiteralPath (Join-Path $pasta 'processo_isolado.py') -ErrorAction SilentlyContinue
+    $moduloPlanilha = Get-Item -LiteralPath (Join-Path $pasta 'planilha_segura.py') -ErrorAction SilentlyContinue
+    if (-not $moduloFotos -or -not $moduloValidador -or -not $moduloIsolado -or -not $moduloPlanilha) {
+        Erro "Faltam fontes na MESMA pasta do instalador ($pasta): fotos_cofre.py, fotos_validador.py, processo_isolado.py e planilha_segura.py. Baixe o projeto completo e rode de novo."
+        return
+    }
     function Versao-Do-Cofre($arq) {
         $m = Select-String -LiteralPath $arq.FullName -Pattern 'VERSAO_PROGRAMA = "([0-9.]+)"' -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($m) { try { return [version]$m.Matches[0].Groups[1].Value } catch {} }
@@ -877,7 +906,11 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
     }
     $hashPrincipal = (Get-FileHash -LiteralPath $fonte.FullName -Algorithm SHA256).Hash
     $hashIcones = (Get-FileHash -LiteralPath $moduloIcones.FullName -Algorithm SHA256).Hash
-    $hashFonteTxt = Get-HashFonteConjunto $hashPrincipal $hashIcones
+    $hashFotos = (Get-FileHash -LiteralPath $moduloFotos.FullName -Algorithm SHA256).Hash
+    $hashValidador = (Get-FileHash -LiteralPath $moduloValidador.FullName -Algorithm SHA256).Hash
+    $hashIsolado = (Get-FileHash -LiteralPath $moduloIsolado.FullName -Algorithm SHA256).Hash
+    $hashPlanilha = (Get-FileHash -LiteralPath $moduloPlanilha.FullName -Algorithm SHA256).Hash
+    $hashFonteTxt = Get-HashFonteConjunto $hashPrincipal $hashIcones $hashFotos $hashValidador $hashIsolado $hashPlanilha
     Write-Host ""
     Sep
     Write-Host "   Arquivo que será compilado:" -ForegroundColor White
@@ -888,12 +921,18 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
     Write-Host "     $hashPrincipal" -ForegroundColor Yellow
     Write-Host "   SHA-256 de icones_marcas.py:" -ForegroundColor White
     Write-Host "     $hashIcones" -ForegroundColor Yellow
-    Write-Host "   SHA-256 combinado dos dois arquivos (este é o hash a conferir):" -ForegroundColor White
+    Write-Host "   SHA-256 de fotos_cofre.py e fotos_validador.py (área de fotos):" -ForegroundColor White
+    Write-Host "     $hashFotos" -ForegroundColor Yellow
+    Write-Host "     $hashValidador" -ForegroundColor Yellow
+    Write-Host "   SHA-256 de processo_isolado.py e planilha_segura.py (leitura isolada de fotos e planilhas):" -ForegroundColor White
+    Write-Host "     $hashIsolado" -ForegroundColor Yellow
+    Write-Host "     $hashPlanilha" -ForegroundColor Yellow
+    Write-Host "   SHA-256 combinado dos seis arquivos (este é o hash a conferir):" -ForegroundColor White
     Write-Host "     $hashFonteTxt" -ForegroundColor Yellow
     Sep
     Write-Host ""
     Write-Host "   Por que confirmar isso:" -ForegroundColor White
-    Write-Host "     Esse SHA-256 combinado identifica exatamente os dois arquivos que vão virar o seu cofre." -ForegroundColor Gray
+    Write-Host "     Esse SHA-256 combinado identifica exatamente os seis arquivos que vão virar o seu cofre." -ForegroundColor Gray
     Write-Host "     Compare com o que foi informado a você (por quem entregou o arquivo)." -ForegroundColor Gray
     Write-Host ""
     Write-Host "   DICA:" -ForegroundColor White
@@ -901,42 +940,61 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
     Write-Host "     Não copie da tela acima: colar o número calculado pelo próprio arquivo não prova nada." -ForegroundColor Gray
     Write-Host ""
     if ($testeSandbox) {
-        $resp = $hashFonteTxt.Substring(0, 16)
+        $resp = $hashFonteTxt
         Sep
         Write-Host "   [MODO TESTE] conferência SOZINHA (o próprio script leu o hash acima -- isso NÃO prova nada contra" -ForegroundColor Magenta
         Write-Host "   adulteração; só é aceitável numa VM/Sandbox descartável que você mesmo controla)." -ForegroundColor Magenta
         Sep
     } else {
         Sep
-        $resp = "$(Read-Host '   Cole (ou digite) os 16 primeiros caracteres do SHA-256 combinado informado  (obrigatório; N = cancelar)')".Trim()
+        $resp = "$(Read-Host '   Cole o SHA-256 combinado INTEIRO (64 caracteres) informado  (obrigatório; N = cancelar)')".Trim()
         Sep
         if ($resp -match '^[nN]?$') { Erro "Cancelado: a conferência do SHA-256 é obrigatória."; return }
     }
     if (-not (Test-PrefixoSha256 $hashFonteTxt $resp)) {
-        Erro "O SHA-256 combinado digitado NÃO confere com os arquivos (ou tem menos de 16 caracteres). Pode ser outro projeto. Nada foi compilado."
+        Erro "O SHA-256 combinado digitado NÃO confere com os arquivos (ou tem menos de 64 caracteres: cole o hash inteiro). Pode ser outro projeto. Nada foi compilado."
         return
     }
     Ok "SHA-256 conferido com o que você informou"
     $conteudo = Get-Content -LiteralPath $fonte.FullName -Raw -Encoding UTF8
     $conteudoIcones = Get-Content -LiteralPath $moduloIcones.FullName -Raw -Encoding UTF8
+    $conteudoFotos = Get-Content -LiteralPath $moduloFotos.FullName -Raw -Encoding UTF8
+    $conteudoValidador = Get-Content -LiteralPath $moduloValidador.FullName -Raw -Encoding UTF8
+    $conteudoIsolado = Get-Content -LiteralPath $moduloIsolado.FullName -Raw -Encoding UTF8
+    $conteudoPlanilha = Get-Content -LiteralPath $moduloPlanilha.FullName -Raw -Encoding UTF8
     if ($conteudo -notmatch 'class Cofre' -or $conteudo -notmatch 'MAGIC = b"COFRE0[4-9]' -or
         $conteudo -notmatch 'VERSAO_PROGRAMA = "' -or $conteudoIcones -notmatch 'class AutocompletarMarcas' -or
-        $conteudoIcones -notmatch 'MARCAS_EXTRA') {
+        $conteudoIcones -notmatch 'MARCAS_EXTRA' -or $conteudoFotos -notmatch 'class AreaFotos' -or
+        $conteudoValidador -notmatch 'def validar_e_reconstruir' -or $conteudoIsolado -notmatch 'def rodar_worker' -or
+        $conteudoPlanilha -notmatch 'def tarefa_planilha') {
         Erro "Os arquivos-fonte não correspondem à versão atual do cofre. Baixe novamente o projeto completo."
         return
     }
-    # Pasta de compilação só com os dois fontes verificados; módulos adicionais não verificados não são embutidos.
+    # Pasta de compilação só com os seis fontes verificados; módulos adicionais não verificados não são embutidos.
     $src = Join-Path $base 'src'
     New-Item -ItemType Directory -Path $src -Force | Out-Null
     $fonteCopia = Join-Path $src 'cofre_senhas.py'
     $iconesCopia = Join-Path $src 'icones_marcas.py'
     Copy-Item -LiteralPath $fonte.FullName -Destination $fonteCopia -Force
     Copy-Item -LiteralPath $moduloIcones.FullName -Destination $iconesCopia -Force
+    $fotosCopia = Join-Path $src 'fotos_cofre.py'
+    $validadorCopia = Join-Path $src 'fotos_validador.py'
+    Copy-Item -LiteralPath $moduloFotos.FullName -Destination $fotosCopia -Force
+    Copy-Item -LiteralPath $moduloValidador.FullName -Destination $validadorCopia -Force
+    $isoladoCopia = Join-Path $src 'processo_isolado.py'
+    $planilhaCopia = Join-Path $src 'planilha_segura.py'
+    Copy-Item -LiteralPath $moduloIsolado.FullName -Destination $isoladoCopia -Force
+    Copy-Item -LiteralPath $moduloPlanilha.FullName -Destination $planilhaCopia -Force
     function Conferir-Copia {
         $hPrincipal = (Get-FileHash -LiteralPath $fonteCopia -Algorithm SHA256).Hash
         $hIcones = (Get-FileHash -LiteralPath $iconesCopia -Algorithm SHA256).Hash
-        if ($hPrincipal -ne $hashPrincipal -or $hIcones -ne $hashIcones -or
-            (Get-HashFonteConjunto $hPrincipal $hIcones) -ne $hashFonteTxt) {
+        $hFotos = (Get-FileHash -LiteralPath $fotosCopia -Algorithm SHA256).Hash
+        $hValidador = (Get-FileHash -LiteralPath $validadorCopia -Algorithm SHA256).Hash
+        $hIsolado = (Get-FileHash -LiteralPath $isoladoCopia -Algorithm SHA256).Hash
+        $hPlanilha = (Get-FileHash -LiteralPath $planilhaCopia -Algorithm SHA256).Hash
+        if ($hPrincipal -ne $hashPrincipal -or $hIcones -ne $hashIcones -or $hFotos -ne $hashFotos -or
+            $hValidador -ne $hashValidador -or $hIsolado -ne $hashIsolado -or $hPlanilha -ne $hashPlanilha -or
+            (Get-HashFonteConjunto $hPrincipal $hIcones $hFotos $hValidador $hIsolado $hPlanilha) -ne $hashFonteTxt) {
             Erro "Um dos arquivos-fonte copiados para $src MUDOU depois da conferência do hash combinado. Nada foi compilado."
             return $false
         }
@@ -1076,6 +1134,18 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
     }
     $versao = (& $python -I --version 2>&1 | Out-String).Trim()
     Ok "$versao em $python"
+    # Lacuna L4 (RED_BLUE_LACUNAS_DO_COFRE.md): o Python que vai montar o cofre precisa ser o OFICIAL. O instalador
+    # baixado já é conferido (SHA-256 + assinatura), mas um Python que já estava no PC ou que veio pelo winget não
+    # passava por conferência nenhuma. Aqui o python.exe usado tem a assinatura digital conferida.
+    $sigPy = Get-AuthenticodeSignature -LiteralPath $python -ErrorAction SilentlyContinue
+    if ($sigPy -and $sigPy.Status -eq 'Valid' -and $sigPy.SignerCertificate.Subject -match 'Python Software Foundation') {
+        Ok "python.exe com assinatura oficial da Python Software Foundation"
+    } else {
+        Write-Host "  ATENÇÃO: o python.exe encontrado ($python) NÃO tem a assinatura oficial da Python Software Foundation." -ForegroundColor Yellow
+        Write-Host "  Pode ser um Python da Microsoft Store ou de outra origem. O cofre será montado com ele, mas o mais" -ForegroundColor Yellow
+        Write-Host "  seguro é instalar o Python 3.13 do python.org e rodar este instalador de novo." -ForegroundColor Yellow
+        Info "python.exe sem assinatura da PSF: status=$($sigPy.Status) assinante=$($sigPy.SignerCertificate.Subject)"
+    }
     $plat = (& $python -I -c "import sysconfig; print(sysconfig.get_platform())" 2>$null | Out-String).Trim()
     if ($plat -ne 'win-amd64') { Erro "Este build requer Python x64 (win-amd64); no Windows ARM64, use o x64 sob emulação."; return }
     $arq = 'amd64'
@@ -1185,6 +1255,12 @@ ziglang==0.16.0 --hash=sha256:089a16a4eb5a2f45151993342f8fabad24ff1a0723dc146642
     # ferramentas de montagem do Nuitka (que só existe como código-fonte), também com hash; sem baixar nada na montagem
     if (-not (Pip-Tentar @('--only-binary=:all:', '-r', $reqBuild) 'as ferramentas de montagem')) { Erro "Falha ao instalar as ferramentas de montagem."; return }
     if (-not (Pip-Tentar @('--no-build-isolation', '-r', $reqNuitka) 'o compilador Nuitka')) { Erro "Falha ao instalar o compilador Nuitka (veja as mensagens acima)."; return }
+    # Registro (no log detalhado) de TUDO o que montou o cofre, com a versão e o SHA-256 de cada pacote (lacuna L4)
+    foreach ($arqReq in @($reqBin, $reqBuild, $reqZig, $reqNuitka)) {
+        foreach ($lin in (Get-Content -LiteralPath $arqReq)) {
+            if ($lin -match '^([A-Za-z0-9_.-]+==[^ ]+)\s+--hash=sha256:([0-9a-f]{64})') { Info "pacote usado: $($Matches[1]) sha256=$($Matches[2])" }
+        }
+    }
     $zdir = Join-Path $base 'z'
     if (-not (Pip-Tentar @('--only-binary=:all:', '--target', $zdir, '-r', $reqZig) 'o compilador C (Zig)')) { Erro "Falha ao instalar o compilador C (Zig)."; return }
     $zigExe = Join-Path $zdir 'ziglang\zig.exe'
@@ -1269,6 +1345,8 @@ print(a)
         '--experimental=force-dependencies-pefile',
         '--include-package=openpyxl', '--include-package=defusedxml', '--include-package=PIL',
         '--include-module=fido2.client.windows', '--include-module=fido2.client.win_api', '--include-package-data=fido2',
+        '--include-module=fotos_cofre', '--include-module=fotos_validador', '--include-module=processo_isolado',
+        '--include-module=planilha_segura',
         '--onefile-no-compression', '--lto=no', '--python-flag=no_docstrings', "--jobs=$jobs",
         '--onefile-tempdir-spec={PROGRAM_BASE}\CofreSenhas_em_uso_{PID}_{TIME}',
         '--noinclude-data-files=tcl/tzdata', '--noinclude-data-files=tcl/msgs', '--noinclude-data-files=tk/msgs',
@@ -1485,7 +1563,8 @@ print(a)
         }
     }
     # O destino guarda só o programa compilado: remove fontes soltos de instalações antigas.
-    foreach ($nomeFonteSolto in @('cofre_senhas.py', 'icones_marcas.py')) {
+    foreach ($nomeFonteSolto in @('cofre_senhas.py', 'icones_marcas.py', 'fotos_cofre.py', 'fotos_validador.py',
+                                  'processo_isolado.py', 'planilha_segura.py')) {
         $fonteSolta = Join-Path $destino $nomeFonteSolto
         if (Test-Path -LiteralPath $fonteSolta) {
             Remove-Item -LiteralPath $fonteSolta -Force -ErrorAction SilentlyContinue

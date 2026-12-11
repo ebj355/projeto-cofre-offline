@@ -6,6 +6,7 @@ _Gerado por `testes/6_TESTE_ferramentas_dos_testes/gerar_indices.py` (não edite
 
 | Arquivo | Para que serve |
 |---|---|
+| `2 - FILMAR as telas quadro a quadro.bat` | Filma quadro a quadro (pixels reais) os 4 momentos em que a tela se montava na frente do usuário: senha -> tela principal, Novo item, gerar senha na tela de criar e destruir -> tela inicial. Usa cofres de teste. |
 | `2 - RODAR ESTA PASTA - testes das telas e botoes.bat` | Atalho de dois cliques da bateria de INTERFACE no Windows (chama 2_teste_gui_windows.ps1). |
 | `2_teste_autocompletar.py` | Verifica o autocomplete de marcas sem rede; use --visual para abrir a janela manual. |
 | `2_teste_gui_abertura.py` | Velocidade de abertura: importação + tela de desbloqueio em menos de 2,5 s (sem contar o Argon2 de criar o cofre), e as bibliotecas pesadas (Excel/openpyxl, FIDO) só carregam quando são usadas (lazy). |
@@ -41,6 +42,7 @@ _Gerado por `testes/6_TESTE_ferramentas_dos_testes/gerar_indices.py` (não edite
 | `2_teste_gui_fluidez_animacoes.py` | Testes de FLUIDEZ e GLITCHES visuais (Linux/xvfb): janelas que deviam fechar antes de mexer no campo por baixo, textos com destaque/tamanho dinâmico, ajuste do diálogo sem rolagem, e arraste do cartão do |
 | `2_teste_gui_fontes.py` | FONTES NOMEADAS: preparar_fontes pode ser chamada de novo (mesma janela ou outra janela) sem erro. Antes, a segunda chamada falhava com "named font ... does not exist" no Python 3.14 do Windows (descartar o objeto Font antigo apagava a |
 | `2_teste_gui_forca.py` | Forca das senhas na interface: senha repetida/fraca nos alertas, 'Verificar senhas', troca por senha forte e a impressao (o cofre nao imprime senhas de itens). |
+| `2_teste_gui_fotos.py` | Telas da área de fotos (ETAPA 4 do PLANO_AREA_DE_FOTOS.md). Abre janelas do cofre (de mentira) e clica sozinho. 1) o menu ⋯ tem "Fotos protegidas"; |
 | `2_teste_gui_grupo_eu_nao_vira_pessoa_duplicada.py` | 'Transformar em pessoa' num grupo chamado 'eu' não pode criar uma pessoa 'Eu' separada do titular (ficava 'Eu' duas vezes na lista e as contas 'sumiam' do perfil principal). Agora as contas vão para o titular. Linux e Windows. |
 | `2_teste_gui_grupos_janela_minima.py` | Barra lateral (PESSOAS + GRUPOS) na janela mínima 1082x686: nenhuma linha pode ficar espremida nem sair da coluna. Com muitas pessoas e grupos, a paginação tem de cobrir o resto. |
 | `2_teste_gui_importacao.py` | Importar planilha pela interface: itens entram no cofre, a planilha é apagada depois, o aviso de itens que precisam de atenção. |
@@ -50,11 +52,13 @@ _Gerado por `testes/6_TESTE_ferramentas_dos_testes/gerar_indices.py` (não edite
 | `2_teste_gui_item_seguranca.py` | Interface: tela "Novo item / Editar item" - nada se perde nem se grava por acidente. Prova, no formulario de verdade: |
 | `2_teste_gui_item_simples.py` | Interface: formulário SIMPLES de novo item (nome, grupo, pessoa, usuário, senha), sem botão 'Mais opções'. Para leigos e idosos: poucos campos, poucos cliques. Roda no Linux com xvfb-run. |
 | `2_teste_gui_janelas_aparecem_prontas.py` | Janelas e telas aparecem PRONTAS: mede cada janela no instante em que ela é mostrada e de novo depois que "assenta" (0,8 s). Se o tamanho da janela ou a posição/tamanho de QUALQUER botão, texto ou campo mudar depois de aparecer, é o |
+| `2_teste_gui_lacunas.py` | Lacunas L2, L3 e L5 (RED_BLUE_LACUNAS_DO_COFRE.md) na tela. Abre janelas do cofre de teste. L2: depois de trocar a senha, o aviso diz que cópias FORA da pasta ainda abrem com a senha antiga e o que fazer. |
 | `2_teste_gui_limpeza_ao_bloquear.py` | Limpeza ao bloquear: depois de bloquear não sobra lista, barra lateral, hash do detalhe com segredo nem campos revelados na memória. |
 | `2_teste_gui_navegacao.py` | Navegação completa: abrir cada tela e bloquear várias vezes, grupos/busca/itens, revelar e copiar, atalhos, capa de 'conteúdo oculto', seleção de senha (Ctrl+A, Delete) e nada cortado em 900x600. |
 | `2_teste_gui_novo_item_gravacao.py` | Tela "Novo item": tudo que o usuario preenche precisa ser gravado direito (memoria E disco). Para cada cenario o teste abre o formulario de verdade, preenche os campos, aperta "Salvar item" (ou Enter, |
 | `2_teste_gui_novo_item_layout_estatico.py` | Formulario 'Novo item': o dialogo de verdade nasce dentro da tela (nao extrapola a borda) e, depois de recalculado (_recalcular_dialogo), continua dentro da tela, mesmo com o cofre cheio de |
 | `2_teste_gui_olho.py` | Botão do 'olho' (mostrar/ocultar a senha): mostra, esconde sozinho depois de um tempo e continua sem permitir copiar. |
+| `2_teste_gui_painel_forca_altura_fixa.py` | Tela de criar cofre: o painel de análise da senha (abaixo de "Confirme a senha") NÃO muda de altura ao digitar ou ao gerar a senha. Antes ele crescia de 1 linha ("A análise aparece...") para o relatório inteiro e empurrava a |
 | `2_teste_gui_passeio.py` | Teste de interface: passeio guiado (retângulo amarelo + escurecimento + Próximo), oferta na 1ª abertura, passeio do formulário de item e limpeza das janelas auxiliares. Roda no Linux com xvfb-run. |
 | `2_teste_gui_pcs_autorizados_1_a_8.py` | Tela "Computadores autorizados": autorizar 1, 2, 3 ... ate 8 computadores pelos botoes de verdade. O teste do motor (1_TESTE_motor_do_cofre/1_teste_nucleo_pcs_autorizados_1_a_8.py) cobre as regras e o arquivo. |
 | `2_teste_gui_perfis.py` | Teste de interface: ordem A→Z/Z→A, mover contas entre perfis (arrastar/menu), avaliação em tempo real, tela montada de uma vez e ausência do botão Gerador ao lado de 'Novo item'. Roda no Linux com xvfb-run. |
@@ -80,6 +84,6 @@ _Gerado por `testes/6_TESTE_ferramentas_dos_testes/gerar_indices.py` (não edite
 | `2_teste_gui_windows.ps1` | Prepara um ambiente Python temporário e roda a bateria de interface (rodar_todos.py --so gui) no Windows, gravando o resultado. |
 | `2_teste_gui_wraplength_escala.py` | Teste estatico (nao abre janela): todo wraplength numerico deve passar por _px(). Um wraplength escrito como numero puro (ex.: wraplength=440) nao acompanha a escala do Windows (125%, 150%, 200%): |
 | `2_teste_icones.py` | Verifica ícones de marcas; use --visual para abrir uma grade demonstrativa de 40 marcas. |
-| `INDICE_1.md` | **FALTA DESCRIÇÃO** |
 | `_apoio_gui_novos.py` | Apoio dos testes de interface novos (temas, Novo item, computadores autorizados, telas fixas). NAO e um teste (o nome comeca com "_", entao o executor nao o roda sozinho). Fica junto dos testes que o usam. |
+| `diagnostico_filmagem_quadro_a_quadro.py` | DIAGNÓSTICO (só Windows, em PRIMEIRO PLANO): filma, quadro a quadro, os momentos em que o usuário viu a tela "se montando na frente dele" (relatos de 10/12), do jeito que ele vê na tela: |
 | `sitecustomize.py` | Keeps automated Tk windows behind the user's active app on Windows. |

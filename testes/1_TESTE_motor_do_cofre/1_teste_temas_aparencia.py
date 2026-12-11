@@ -14,7 +14,7 @@ import cofre_senhas as c
 class TestTemasAparencia(unittest.TestCase):
     def test_sete_temas_e_contraste_de_textos(self):
         self.assertEqual(len(c.PALETAS), 7)
-        self.assertEqual(c.TEMA_PADRAO, "Ametista")
+        self.assertEqual(c.TEMA_PADRAO, "Arca")
 
         for nome in c.PALETAS:
             with self.subTest(tema=nome):

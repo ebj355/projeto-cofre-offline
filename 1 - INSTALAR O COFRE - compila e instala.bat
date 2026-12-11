@@ -21,8 +21,8 @@ echo  Python:
 where py >nul 2>nul && (py -3.13 -c "import sys;print('   ',sys.version.split()[0],'encontrado')" 2>nul || echo    3.13 nao encontrado: o instalador oferece instalar.) || (where python >nul 2>nul && (python -c "import sys;print('   ',sys.version.split()[0],'encontrado')") || echo    nao encontrado: o instalador oferece instalar.)
 echo.
 echo  ---------------------------------------------------------------
-echo  Conferencia do codigo: o instalador vai mostrar o SHA-256 COMBINADO de cofre_senhas.py e icones_marcas.py
-echo  e pedir os 16 primeiros caracteres. Tenha em maos o valor informado por quem entregou os arquivos
+echo  Conferencia do codigo: o instalador vai mostrar o SHA-256 COMBINADO dos 6 fontes (cofre_senhas, icones_marcas, fotos_cofre, fotos_validador, processo_isolado, planilha_segura)
+echo  e pedir o hash INTEIRO (64 caracteres). Tenha em maos o valor informado por quem entregou os arquivos
 echo  (nao copie o numero da tela: ele e calculado pelos proprios arquivos e nao prova nada).
 echo.
 rem --- 2) registro de depuracao desta execucao (so texto da tela; nenhuma senha e digitada aqui) ---

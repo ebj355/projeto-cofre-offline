@@ -12,11 +12,15 @@ Arquivos (dentro da pasta da área, ex.: "cofre.dat.fotos"):
 Chave das fotos: 256 bits aleatórios, independente da chave interna do cofre. Cifra em duas camadas (ChaCha20-Poly1305
 dentro de AES-256-GCM, subchaves por HKDF com etiquetas próprias `cofre-fotos-*`). Dois modos:
     MODO_PADRAO  a chave fica guardada pelo CHAMADOR (dentro do cofre cifrado); este módulo a recebe para abrir.
-    MODO_EXTRA   a chave fica embrulhada no cabeçalho do índice por (a) uma chave derivada da SENHA DAS FOTOS (Argon2id,
-                 sal próprio) e (b) um CÓDIGO DE RECUPERAÇÃO (mostrado uma vez). Sem a senha e sem o código, não abre.
+    MODO_EXTRA   "dois de dois": a chave fica embrulhada no cabeçalho do índice por (a) uma chave derivada da SENHA DAS
+                 FOTOS (Argon2id, sal próprio) JUNTO com um SEGREDO de 32 bytes guardado dentro do cofre cifrado (quem
+                 copia só a pasta de fotos não consegue atacar a senha) e (b) um CÓDIGO DE RECUPERAÇÃO de 160 bits
+                 (mostrado uma vez, para guardar em papel; abre sozinho, por ser longo demais para adivinhar).
+Miniaturas ficam em arquivos próprios (<id>.mini), apagados junto com a foto: as cópias do índice não guardam imagem.
+O índice tem um contador "seq" que sobe a cada gravação; o cofre guarda o último e avisa se aparecer um índice mais
+velho (alguém voltou uma cópia antiga da pasta).
 Senha errada nunca apaga nada aqui: só o custo do Argon2id (a espera crescente fica na etapa 3).
 """
-import base64
 import datetime
 import hashlib
 import json
@@ -35,6 +39,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 VERSAO = 1
 MAGIC_INDICE = b"FOTOS01\x00"
 MAGIC_FOTO = b"FOTO001\x00"
+MAGIC_MINI = b"MINI001\x00"
 MODO_PADRAO = 0
 MODO_EXTRA = 1
 TAM_BLOCO = 4096                          # tudo é preenchido até múltiplo disto (esconde o tamanho real)
@@ -46,6 +51,8 @@ LIMITE_INDICE = 64 * 1024 * 1024          # índice maior que isto é recusado s
 NOME_INDICE = "indice.dat"
 COPIAS_INDICE = 3
 EXT_FOTO = ".foto"
+EXT_MINI = ".mini"
+TAM_SEGREDO = 32
 TIPOS = ("jpeg", "png", "webp")
 CUSTO_PADRAO = (4, 262144, 2)             # Argon2id (t, m em KiB, p): o mesmo nível "alto" do cofre
 _T_MAX, _M_MAX, _P_MAX = 16, 2 * 1024 * 1024, 8      # teto aceito ao LER (cabeçalho adulterado não pode pedir 1 TiB)
@@ -194,10 +201,27 @@ def _limpar_nome(nome):
     return t or "foto"
 
 
-def _caminho_foto(pasta, id_foto):
+def _caminho_foto(pasta, id_foto, ext=EXT_FOTO):
     if not isinstance(id_foto, str) or not _ID_RE.match(id_foto):
         raise ErroFotoInexistente("identificador de foto inválido")
-    return os.path.join(pasta, id_foto + EXT_FOTO)
+    return os.path.join(pasta, id_foto + ext)
+
+
+def _segredo_ok(segredo):
+    """O segredo do 'dois de dois' (guardado dentro do cofre): 32 bytes ou None."""
+    if segredo is None:
+        return None
+    if not isinstance(segredo, (bytes, bytearray)) or len(segredo) != TAM_SEGREDO:
+        raise ErroModo("segredo das fotos inválido (precisa ter 32 bytes)")
+    return bytes(segredo)
+
+
+def _kek_senha(deps, senha, sal, custo, segredo):
+    """Chave que embrulha a chave das fotos na camada extra: Argon2id(senha) E o segredo do cofre (dois de dois)."""
+    if segredo is None:
+        raise ErroModo("a senha das fotos só funciona junto com o cofre (falta o segredo guardado nele)")
+    ks = deps.derivar_chave(senha, sal, *custo)
+    return _hkdf(bytes(ks) + segredo, _INFO_SENHA, sal)
 
 
 def _montar_cabecalho(modo, id_cofre, id_area, extra, verificador):
@@ -246,8 +270,10 @@ def _com_trava(funcao):
 class AreaFotos:
     """Área de fotos aberta. Use criar_area() ou abrir_area(); feche com fechar() (apaga a chave da memória)."""
 
-    def __init__(self, pasta, id_cofre, deps, modo, id_area, chave, extra, indice, restaurado_de=None):
+    def __init__(self, pasta, id_cofre, deps, modo, id_area, chave, extra, indice, restaurado_de=None, segredo=None):
         self.pasta, self.id_cofre, self.deps, self.modo = pasta, id_cofre, deps, modo
+        self._segredo = bytearray(segredo) if segredo else None
+        self.ao_gravar = None                   # chamado com o novo "seq" depois de cada gravação do índice
         self._id_area, self._chave, self._extra, self._indice = id_area, bytearray(chave), extra, indice
         self.restaurado_de = restaurado_de      # nome da cópia usada quando o índice principal estava estragado
         self._aberta = True
@@ -263,7 +289,10 @@ class AreaFotos:
         """Apaga a chave e o índice da memória. Depois disto nenhuma operação funciona."""
         if self._aberta:
             self._chave[:] = bytes(len(self._chave))
-            self._indice = {"v": VERSAO, "fotos": []}
+            if self._segredo:
+                self._segredo[:] = bytes(len(self._segredo))
+            self._segredo = None
+            self._indice = {"v": VERSAO, "seq": 0, "fotos": []}
             self._extra = None
             self._aberta = False
 
@@ -282,11 +311,39 @@ class AreaFotos:
         return bytes(self._chave)
 
     # ----- consulta -----
+    @property
+    def seq(self):
+        """Contador de gravações do índice (anti-volta-de-cópia-antiga)."""
+        return int(self._indice.get("seq", 0))
+
     @_com_trava
     def listar(self):
+        """Só metadados (nome, tipo, tamanho, data). A miniatura vem de miniatura(id), arquivo próprio."""
         self._exigir_aberta()
         return [{"id": f["id"], "nome": f["nome"], "tipo": f["tipo"], "tam": f["tam"], "data": f["data"],
-                 "miniatura": base64.b64decode(f.get("mini", ""))} for f in self._indice["fotos"]]
+                 "tem_mini": bool(f.get("mini"))} for f in self._indice["fotos"]]
+
+    @_com_trava
+    def miniatura(self, id_foto):
+        """Bytes da miniatura (JPEG pequeno) ou b"" se a foto não tem. ErroArquivoAdulterado se mexeram nela."""
+        self._exigir_aberta()
+        if not self._entrada(id_foto).get("mini"):
+            return b""
+        caminho = _caminho_foto(self.pasta, id_foto, EXT_MINI)
+        try:
+            if os.path.getsize(caminho) > MAX_MINIATURA + 3 * TAM_BLOCO:
+                raise ErroArquivoAdulterado("miniatura maior do que o possível")
+            with open(caminho, "rb") as f:
+                bruto = f.read()
+        except FileNotFoundError as ex:
+            raise ErroArquivoAdulterado("a miniatura sumiu") from ex
+        cab = MAGIC_MINI + bytes([VERSAO]) + bytes.fromhex(id_foto)
+        if bruto[:len(cab)] != cab:
+            raise ErroArquivoAdulterado("o arquivo não é desta miniatura")
+        try:
+            return _decifrar(self._chave, cab[:9] + self.id_cofre + cab[9:], bruto[len(cab):])
+        except InvalidTag as ex:
+            raise ErroArquivoAdulterado("a miniatura foi alterada ou trocada") from ex
 
     @_com_trava
     def total_bytes(self):
@@ -311,6 +368,7 @@ class AreaFotos:
     def _gravar_indice(self):
         """Cifra e grava o índice (cópias bak1..3 primeiro, depois troca atômica do principal)."""
         cab = _montar_cabecalho(self.modo, self.id_cofre, self._id_area, self._extra_bytes(), _verificador(self._chave))
+        self._indice["seq"] = self.seq + 1
         texto = json.dumps(self._indice, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         dados = cab + _cifrar(self._chave, cab, texto)
         principal = os.path.join(self.pasta, NOME_INDICE)
@@ -323,6 +381,11 @@ class AreaFotos:
             with open(principal, "rb") as f:
                 self.deps.gravar_atomico(principal + ".bak1", f.read())
         self.deps.gravar_atomico(principal, dados)
+        if self.ao_gravar is not None:
+            try:
+                self.ao_gravar(self.seq)
+            except Exception:  # noqa: BLE001 - o índice já está gravado; o cofre só deixa de registrar o contador
+                pass
 
     # ----- fotos -----
     @_com_trava
@@ -351,16 +414,26 @@ class AreaFotos:
         aad = MAGIC_FOTO + bytes([VERSAO]) + self.id_cofre + bytes.fromhex(id_foto)
         self.deps.gravar_atomico(caminho, MAGIC_FOTO + bytes([VERSAO]) + bytes.fromhex(id_foto)
                                  + _cifrar(self._chave, aad, dados))
+        caminho_mini = _caminho_foto(self.pasta, id_foto, EXT_MINI)
+        try:
+            if miniatura:
+                aad_m = MAGIC_MINI + bytes([VERSAO]) + self.id_cofre + bytes.fromhex(id_foto)
+                self.deps.gravar_atomico(caminho_mini, MAGIC_MINI + bytes([VERSAO]) + bytes.fromhex(id_foto)
+                                         + _cifrar(self._chave, aad_m, miniatura))
+        except Exception:
+            self.deps.apagar(caminho)
+            raise
         entrada = {"id": id_foto, "nome": _limpar_nome(nome), "tipo": tipo, "tam": len(dados),
                    "hash": hashlib.sha256(dados).hexdigest(),
-                   "data": data or datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
-                   "mini": base64.b64encode(miniatura).decode("ascii")}
+                   "data": data or datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "mini": bool(miniatura)}
         self._indice["fotos"].append(entrada)
         try:
             self._gravar_indice()
         except Exception:
             self._indice["fotos"].remove(entrada)
             self.deps.apagar(caminho)
+            if miniatura:
+                self.deps.apagar(caminho_mini)
             raise
         return id_foto
 
@@ -402,11 +475,19 @@ class AreaFotos:
             self._indice["fotos"].insert(posicao, entrada)
             raise
         self.deps.apagar(caminho)
+        mini = _caminho_foto(self.pasta, id_foto, EXT_MINI)
+        if os.path.lexists(mini):
+            self.deps.apagar(mini)
 
     # ----- modos, senha e código de recuperação -----
     def _kek_senha(self, senha, sal, custo):
-        ks = self.deps.derivar_chave(senha, sal, *custo)
-        return _hkdf(ks, _INFO_SENHA, sal)
+        return _kek_senha(self.deps, senha, sal, custo, bytes(self._segredo) if self._segredo else None)
+
+    @_com_trava
+    def definir_segredo(self, segredo):
+        """Entrega à área o segredo do cofre (dois de dois) antes de ligar a senha própria."""
+        self._exigir_aberta()
+        self._segredo = bytearray(_segredo_ok(segredo))
 
     def _aad_embrulho(self):
         return MAGIC_INDICE + self.id_cofre + self._id_area
@@ -496,7 +577,7 @@ class AreaFotos:
 # ----------------------------------------------------------------------------------------------------------------------
 # Criar e abrir
 # ----------------------------------------------------------------------------------------------------------------------
-def criar_area(pasta, id_cofre, deps, modo, senha=None, custo=CUSTO_PADRAO):
+def criar_area(pasta, id_cofre, deps, modo, senha=None, custo=CUSTO_PADRAO, segredo=None):
     """Cria a pasta e o índice vazio. Devolve (area, codigo_de_recuperacao); o código só existe no MODO_EXTRA e deve ser
     mostrado UMA vez. No MODO_PADRAO, pegue a chave com area.chave_para_guardar() e guarde-a dentro do cofre."""
     if modo not in (MODO_PADRAO, MODO_EXTRA):
@@ -507,7 +588,7 @@ def criar_area(pasta, id_cofre, deps, modo, senha=None, custo=CUSTO_PADRAO):
         raise ErroFotos("já existe uma área de fotos nesta pasta")
     os.makedirs(pasta, exist_ok=True)
     area = AreaFotos(pasta, bytes(id_cofre), deps, MODO_PADRAO, secrets.token_bytes(16), secrets.token_bytes(32),
-                     None, {"v": VERSAO, "fotos": []})
+                     None, {"v": VERSAO, "seq": 0, "fotos": []}, segredo=_segredo_ok(segredo))
     codigo = None
     try:
         if modo == MODO_EXTRA:
@@ -527,7 +608,7 @@ def criar_area(pasta, id_cofre, deps, modo, senha=None, custo=CUSTO_PADRAO):
     return area, codigo
 
 
-def _abrir_um_indice(caminho, id_cofre, deps, chave, senha, codigo):
+def _abrir_um_indice(caminho, id_cofre, deps, chave, senha, codigo, segredo=None):
     """Abre UM arquivo de índice. Devolve (modo, id_area, chave, extra, indice)."""
     if os.path.getsize(caminho) > LIMITE_INDICE:
         raise ErroIndiceCorrompido("índice de fotos grande demais")
@@ -545,8 +626,8 @@ def _abrir_um_indice(caminho, id_cofre, deps, chave, senha, codigo):
         extra = {k: c[k] for k in ("custo", "sal_s", "nonce_s", "wrap_s", "sal_r", "nonce_r", "wrap_r")}
         try:
             if senha is not None:
-                ks = deps.derivar_chave(senha, c["sal_s"], *c["custo"])
-                chave_fotos = AESGCM(_hkdf(ks, _INFO_SENHA, c["sal_s"])).decrypt(c["nonce_s"], c["wrap_s"], aad_embrulho)
+                kek = _kek_senha(deps, senha, c["sal_s"], c["custo"], segredo)
+                chave_fotos = AESGCM(kek).decrypt(c["nonce_s"], c["wrap_s"], aad_embrulho)
             elif codigo is not None:
                 rec_b = deps.ler_chave_acesso(codigo)
                 chave_fotos = AESGCM(_hkdf(rec_b, _INFO_REC, c["sal_r"])).decrypt(c["nonce_r"], c["wrap_r"], aad_embrulho)
@@ -570,6 +651,9 @@ def _validar_indice(indice):
     ruim = ErroIndiceCorrompido("o índice de fotos está fora do formato esperado")
     if not isinstance(indice, dict) or indice.get("v") != VERSAO or not isinstance(indice.get("fotos"), list):
         raise ruim
+    seq = indice.get("seq", 0)
+    if not isinstance(seq, int) or isinstance(seq, bool) or not 0 <= seq < 2 ** 53:
+        raise ruim
     if len(indice["fotos"]) > MAX_FOTOS:
         raise ruim
     ids = set()
@@ -585,14 +669,11 @@ def _validar_indice(indice):
             raise ruim
         if not (isinstance(f.get("hash"), str) and _HASH_RE.match(f["hash"]) and isinstance(f.get("data"), str)):
             raise ruim
-        try:
-            if len(base64.b64decode(f.get("mini", ""), validate=True)) > MAX_MINIATURA:
-                raise ruim
-        except (ValueError, TypeError) as ex:
-            raise ruim from ex
+        if not isinstance(f.get("mini", False), bool):
+            raise ruim
 
 
-def abrir_area(pasta, id_cofre, deps, chave=None, senha=None, codigo=None):
+def abrir_area(pasta, id_cofre, deps, chave=None, senha=None, codigo=None, segredo=None):
     """Abre a área. Modo padrão: passe `chave` (a que estava dentro do cofre). Camada extra: passe `senha` OU `codigo`.
     Se o índice principal estiver estragado, tenta indice.dat.bak1..3 (area.restaurado_de diz qual foi usada).
     ErroChaveErrada nunca apaga nada."""
@@ -601,10 +682,12 @@ def abrir_area(pasta, id_cofre, deps, chave=None, senha=None, codigo=None):
     existentes = [c for c in candidatos if os.path.isfile(c)]
     if not existentes:
         raise ErroAreaInexistente("não há área de fotos nesta pasta")
+    segredo = _segredo_ok(segredo)
     erros = []
     for cand in existentes:
         try:
-            modo, id_area, chave_fotos, extra, indice = _abrir_um_indice(cand, bytes(id_cofre), deps, chave, senha, codigo)
+            modo, id_area, chave_fotos, extra, indice = _abrir_um_indice(cand, bytes(id_cofre), deps, chave, senha,
+                                                                         codigo, segredo)
         except (ErroIndiceCorrompido, ErroFormato) as ex:
             erros.append(ex)
             continue
@@ -614,7 +697,7 @@ def abrir_area(pasta, id_cofre, deps, chave=None, senha=None, codigo=None):
             erros.append(ex)          # cópia antiga (outra senha/chave/modo, antes de uma troca): só registra
             continue
         return AreaFotos(pasta, bytes(id_cofre), deps, modo, id_area, chave_fotos, extra, indice,
-                         None if cand == principal else os.path.basename(cand))
+                         None if cand == principal else os.path.basename(cand), segredo=segredo)
     for ex in erros:
         if isinstance(ex, (ErroChaveErrada, ErroModo)):
             raise ex

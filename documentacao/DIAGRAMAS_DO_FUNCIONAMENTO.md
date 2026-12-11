@@ -125,9 +125,29 @@ Ao abrir, o programa confere se os arquivos que o Nuitka extraiu são idênticos
 
 ![10. Área de fotos (Etapa 1)](diagramas/imagens/10_area_de_fotos.png)
 
-Cada foto vira um arquivo imutável e cifrado, com chave própria (independente da chave do cofre). No modo padrão a chave fica dentro do cofre; no modo extra ela é protegida por uma senha própria e um código de recuperação. Hoje só existe o módulo `fotos_cofre.py` e seus testes; a integração com a tela virá nas Etapas 2 a 6.
+Cada foto vira um arquivo imutável e cifrado (`<id>.foto`, e a miniatura em `<id>.mini`), com chave própria (independente da chave do cofre). No modo padrão a chave fica dentro do cofre; no modo extra ("dois de dois") ela é protegida pela senha das fotos JUNTO com um segredo guardado no cofre, e por um código de recuperação. A imagem nunca é decodificada no processo do cofre: entra e sai pelo processo separado (`processo_isolado.py`). A imagem acima é da Etapa 1; o fluxo completo (etapas 1 a 6, 10/12/2026):
+
+```
+foto escolhida -> arquivo comum local? (rede/atalho: recusa) -> tipo pelo conteúdo -> PROCESSO SEPARADO
+   (sem chave, sem variáveis, memória e tempo limitados) recusa bomba/truncada/animada, aplica a rotação e RECRIA
+   a imagem sem metadados + miniatura -> cofre confere de novo -> cifra .foto e .mini -> índice (seq+1) -> meta[seq]
+```
 
 **Onde olhar no código:** `criar_area`, `abrir_area`, `AreaFotos`, `MODO_PADRAO`, `MODO_EXTRA`
+
+---
+
+<a id="10b_planilha"></a>
+## 10b. Importar planilha (selo v2, 10/12/2026)
+
+```
+Baixar modelo -> cofre gera id do modelo + selo (HMAC com o segredo de meta["selo"]) -> registra (30 dias, uso único)
+Importar -> pasta de rede? recusa -> só .xlsx -> bytes -> PROCESSO SEPARADO (sem o segredo): nomes exatos, sem
+   fórmula, sem macro/vínculo, só abas do modelo -> devolve só texto (abas, selo, cabeçalho, linhas de Senhas)
+   -> cofre confere o selo e o registro -> invisíveis/alfabetos -> prévia -> gravar -> consome o modelo
+```
+
+**Onde olhar no código:** `planilha_segura.emitir`, `planilha_segura.conferir`, `planilha_segura.tarefa_planilha`, `_ler_planilha_isolada`, `Cofre.emitir_modelo_planilha`
 
 ---
 

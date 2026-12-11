@@ -272,7 +272,7 @@ fechar(d)
 # ---------------------------------------------------------------- tamanho
 rel.secao("Tamanho acompanha o conteudo e nunca passa da tela principal")
 d = abrir_form()
-for chave in ("＋ Senha extra", "＋ PIN", "＋ Chave / token", "＋ Nº da conta", "＋ Agência", "＋ Códigos de recuperação"):
+for chave in ("＋ Senha extra", "＋ PIN", "＋ Chave / token", "＋ Dados bancários", "＋ Códigos de recuperação"):
     b = botao(d, chave)
     if b is not None:
         b.invoke(); ap.bombear(root, 0.15)

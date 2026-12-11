@@ -62,6 +62,13 @@ def ler_chave(codigo):
 
 
 DEPS = fc.Dependencias(derivar, gravar, nova_chave, ler_chave, fc.apagar_simples)
+
+# Dois de dois: na camada extra a senha das fotos só abre junto com o SEGREDO guardado dentro do cofre. Aqui o teste
+# faz o papel do cofre e entrega sempre o mesmo segredo (as checagens sem ele/com outro ficam no 1_teste_fotos_cofre).
+SEG = os.urandom(32)
+_abrir_sem_seg, _criar_sem_seg = fc.abrir_area, fc.criar_area
+fc.abrir_area = lambda *a, **k: _abrir_sem_seg(*a, **{"segredo": SEG, **k})
+fc.criar_area = lambda *a, **k: _criar_sem_seg(*a, **{"segredo": SEG, **k})
 CUSTO = (1, 64, 1)
 ID = os.urandom(16)
 JPG = b"\xff\xd8\xff\xe0" + bytes(range(256)) * 12
@@ -283,8 +290,11 @@ try:
             achou = True
     ok(not achou, "nome, miniatura e conteúdo não aparecem em claro em nenhum arquivo da pasta")
     ok(not [f for f in os.listdir(pm) if f.endswith(".tmp")], "nenhum .tmp sobrando")
-    ok(all(f == "indice.dat" or f.startswith("indice.dat.bak") or f.endswith(".foto") for f in os.listdir(pm)),
-       "a pasta só tem índice, cópias e .foto (nomes sem informação)")
+    ok(all(f == "indice.dat" or f.startswith("indice.dat.bak") or f.endswith((".foto", ".mini")) for f in os.listdir(pm)),
+       "a pasta só tem índice, cópias, .foto e .mini (nomes sem informação)")
+    # F7: as cópias do índice não guardam miniatura (ela fica só no .mini, que some ao excluir)
+    for f in [f for f in os.listdir(pm) if f.startswith("indice.dat")]:
+        ok(os.path.getsize(os.path.join(pm, f)) < 3 * fc.TAM_BLOCO, f"{f}: só metadados (pequeno, sem imagem)")
 
     # ---------- chave zerada ao fechar ----------
     pz, _i, cz, _ = montar(base, "zera", fc.MODO_PADRAO)

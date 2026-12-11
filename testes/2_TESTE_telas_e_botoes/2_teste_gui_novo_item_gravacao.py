@@ -82,7 +82,7 @@ class Formulario:
             return False
 
     CHIP_DO_CAMPO = {"senha_extra": "Senha extra", "pin": "PIN", "chave": "Chave / token",
-                     "numero_conta": "Nº da conta", "agencia": "Agência"}
+                     "numero_conta": "Dados bancários", "agencia": "Dados bancários"}   # um botão abre os dois
 
     def _campo(self, k):
         """Campo extra só existe depois do clique em '＋ ...' (como o usuário faz); abre o chip se ainda não abriu."""
@@ -361,7 +361,7 @@ def principal():
                          and A.texto_de(w) == texto and w.winfo_ismapped()), None)
 
         CHIPS = {"senha_extra": "Senha extra", "pin": "PIN", "chave": "Chave / token",
-                 "numero_conta": "Nº da conta", "agencia": "Agência"}
+                 "numero_conta": "Dados bancários"}           # agência e conta: um botão só (10/12)
         f = Formulario(app)
         for chave, rotulo in CHIPS.items():
             chip = botao_com_texto(f.janela, "＋ " + rotulo)
@@ -375,7 +375,7 @@ def principal():
         f.preencher(servico="Com Extras", pin="1111", senha_extra="extra-xyz")
         removers = [w for w in A.todos(f.janela) if w.winfo_class() == "TButton"
                     and A.texto_de(w) == "✕ Remover" and w.winfo_ismapped()]
-        rel.verifica(len(removers) >= 5, "cada credencial extra tem seu botao '✕ Remover'", str(len(removers)))
+        rel.verifica(len(removers) >= 4, "cada credencial extra tem seu botao '✕ Remover'", str(len(removers)))
         antes = set(ids_atuais(app))
         f.apertar_salvar()
         novos = [i for i in ids_atuais(app) if i not in antes]

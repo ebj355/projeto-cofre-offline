@@ -70,6 +70,18 @@ def comparar(app, base, rotulo):
     rel.verifica(not mudou, f"{rotulo}: regioes fixas nao se mexeram", "; ".join(mudou)[:600])
 
 
+def _canvas_rolante(w):
+    """O Canvas com barra de rolagem VISÍVEL que contém 'w' (formulário rolável), ou None."""
+    pai = w.master
+    while pai is not None:
+        if pai.winfo_class() == "Canvas":
+            irmaos = pai.master.winfo_children() if pai.master is not None else []
+            if any("Scrollbar" in x.winfo_class() and x.winfo_ismapped() for x in irmaos):
+                return pai
+        pai = pai.master
+    return None
+
+
 def cortes(raiz, rotulo, limite=8):
     """Texto cortado e widgets fora da janela dentro de 'raiz'."""
     raiz.update_idletasks()
@@ -94,6 +106,10 @@ def cortes(raiz, rotulo, limite=8):
                     achados.append(f"{cls} {texto[:28]!r} altura {w.winfo_height()} < {w.winfo_reqheight()} (quebra de linha cortada)")
             if cls in ("Button", "TButton", "Label", "TLabel", "TEntry", "TCombobox") and w.winfo_viewable():
                 dir_, baixo = w.winfo_rootx() + w.winfo_width(), w.winfo_rooty() + w.winfo_height()
+                rolante = _canvas_rolante(w)
+                if rolante is not None and (baixo > rolante.winfo_rooty() + rolante.winfo_height()
+                                            or w.winfo_rooty() < rolante.winfo_rooty()):
+                    continue        # está numa área com barra de rolagem, fora da parte visível: é só rolar, não é corte
                 if dir_ > x1 + 2 or baixo > y1 + 2 or w.winfo_rootx() < x0 - 2:
                     achados.append(f"{cls} {texto[:24]!r} fora da janela")
         except tk.TclError:
@@ -209,7 +225,7 @@ def principal():
             h0 = d.winfo_height()
             cortes(d, "Novo item (inicial)")
             # credenciais extras: um clique em cada botao da faixa "ADICIONAR AO ITEM" (nao ha mais seletor nem "Mostrar" geral)
-            etapas = ["＋ Senha extra", "＋ PIN", "＋ Chave / token", "＋ Nº da conta", "＋ Agência", "＋ Códigos de recuperação"]
+            etapas = ["＋ Senha extra", "＋ PIN", "＋ Chave / token", "＋ Dados bancários", "＋ Códigos de recuperação"]
             for rotulo in etapas:
                 botao = A.achar_botao(d, rotulo)
                 rel.verifica(botao is not None, f"Novo item: existe o botao '{rotulo}'")

@@ -37,14 +37,16 @@ ok("numero_conta" in c.CAMPOS and "agencia" in c.CAMPOS, "numero_conta/agencia e
 ok("numero_conta" in c.CAMPOS_SECRETOS and "agencia" in c.CAMPOS_SECRETOS, "numero_conta/agencia são CAMPOS_SECRETOS")
 
 d = novo()
-for rot, chip_txt in (("Número da conta", "＋ Nº da conta"), ("Agência", "＋ Agência")):
-    chip = achar(d, chip_txt)
-    ok(chip is not None, f"credencial '{rot}' está disponível para adicionar (chip '{chip_txt}')")
-    if chip is not None:
-        chip.invoke()
-        root.update()
+# agência e conta são UM item só ("＋ Dados bancários"), com os dois campos lado a lado (pedido de 10/12)
+ok(achar(d, "＋ Nº da conta") is None and achar(d, "＋ Agência") is None, "não há mais dois botões separados")
+chip = achar(d, "＋ Dados bancários")
+ok(chip is not None, "credencial 'Dados bancários' está disponível para adicionar (um botão só)")
+if chip is not None:
+    chip.invoke()
+    root.update()
 v = " | ".join(str(w.cget("text")) for w in todos(d) if w.winfo_class() == "TLabel" and w.winfo_ismapped())
-ok("NÚMERO DA CONTA" in v and "AGÊNCIA" in v, "campos Número da conta / Agência aparecem marcados")
+ok("DADOS BANCÁRIOS" in v and "Número da conta" in v and "Agência" in v,
+   "um bloco 'Dados bancários' com Agência e Número da conta")
 
 topo_ents = [w for w in todos(d) if w.winfo_class() == "TEntry" and w.winfo_ismapped()]
 topo_ents[0].insert(0, "Banco Azul")     # servico
@@ -52,6 +54,10 @@ topo_ents[1].insert(0, "123.456-7")      # login
 # cada campo secreto e um bloco: bloco > cabecalho(rotulo) e bloco > linha(campo). Acha o campo de cada rotulo
 # subindo do rotulo ate o bloco e pegando o primeiro TEntry (o rotulo "SENHA" aparece 2x: titulo do cartao e do bloco).
 def campo_por_rotulo(rot):
+    for lbl in [w for w in todos(d) if w.winfo_class() == "TLabel" and str(w.cget("text")) == rot]:
+        ents_p = [w for w in todos(lbl.master) if w.winfo_class() == "TEntry"]
+        if len(ents_p) == 1:                 # Agência / Número da conta: rótulo e campo na mesma "parte"
+            return ents_p[0]
     melhor = None
     for lbl in [w for w in todos(d) if w.winfo_class() == "TLabel" and str(w.cget("text")) == rot]:
         bloco = lbl.master.master
@@ -62,8 +68,10 @@ def campo_por_rotulo(rot):
         raise AssertionError(f"campo do rotulo {rot!r} nao encontrado")
     return melhor[0]
 e_senha = campo_por_rotulo("SENHA")
-e_conta = campo_por_rotulo("NÚMERO DA CONTA")
-e_agencia = campo_por_rotulo("AGÊNCIA")
+e_conta = campo_por_rotulo("Número da conta")
+e_agencia = campo_por_rotulo("Agência")
+ok(e_conta is not e_agencia and abs(e_conta.winfo_rooty() - e_agencia.winfo_rooty()) < 4,
+   "Agência e Número da conta ficam na MESMA linha")
 e_senha.insert(0, "s3nhaDoBanco!123")
 e_conta.insert(0, "00012345-6")
 e_agencia.insert(0, "0921")

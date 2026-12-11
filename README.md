@@ -63,7 +63,7 @@
 | **Tentativas** | Autodestruição após 1 a 10 erros de senha (padrão 3), com contador gravado **antes** de testar a senha. |
 | **Tela e teclado** | Janela invisível a prints e gravações, teclado virtual embaralhado, cópia protegida que se apaga em 15 s. |
 | **Arquivo** | Gravação atômica conferida por SHA-256, 5 cópias automáticas, checksum, manifesto interno e modo consulta. |
-| **Build** | Bibliotecas, Nuitka e Zig com versão e hash fixos; você digita 16 caracteres do SHA-256 do código antes de compilar. |
+| **Build** | Bibliotecas, Nuitka e Zig com versão e hash fixos; você cola o SHA-256 combinado inteiro (64 caracteres) do código antes de compilar. |
 
 **Para começar:**
 
@@ -83,7 +83,7 @@ A **Arca**, produto da **Arca Sistemas**, foi feita para quem quer guardar login
 |---|---|
 | **Local** | Tudo fica num arquivo `cofre.dat`, ao lado do programa. Não há servidor, conta nem sincronização. |
 | **Portátil** | Funciona num pendrive (recomendado, com BitLocker To Go) ou numa pasta do computador protegida por permissões do Windows. |
-| **Fontes conferíveis** | O motor fica em `cofre_senhas.py` e os dados de marcas/autocompletar em `icones_marcas.py`; o instalador confere os dois arquivos e seu hash combinado. |
+| **Fontes conferíveis** | O motor fica em `cofre_senhas.py`, os dados de marcas/autocompletar em `icones_marcas.py`, a área de fotos em `fotos_cofre.py` e `fotos_validador.py`, o processo separado que lê arquivos de fora em `processo_isolado.py` e o selo/leitura da planilha em `planilha_segura.py`; o instalador confere os seis arquivos e seu hash combinado. |
 | **Compilado por você** | O instalador compila o `CofreSenhas.exe` no seu próprio computador, a partir de bibliotecas com versão e hash fixos. Você não baixa um `.exe` pronto de ninguém. |
 | **Em português** | Interface escura no estilo Windows 11, com mensagens que explicam o que fazer, não só o que deu errado. |
 | **Sem rastros no sistema** | Sem registro, serviço, tarefa agendada, atalho, menu de contexto ou pedido de administrador. "Desinstalar" é apagar a pasta. |
@@ -207,7 +207,7 @@ Em PCs com pouca RAM livre, o programa sugere *Alta* na criação e, antes de qu
 | Pessoa | de quem é a conta: Eu, Pai, Mãe… |
 
 - **Novo item em tela única:** campos organizados em cartões, senha com **Gerar…**, notas sempre visíveis e códigos/PIN/senha extra/chave/conta/agência opcionais. As dicas cinzas nos campos vazios são apenas visuais: nunca entram no valor salvo. O botão **Copiar** só existe ao editar um item existente. `Enter` salva.
-- **Aparência:** sete temas prontos — Ametista (padrão), Obsidiana, Névoa, Matrix, Safira, Arca (azul-marinho e dourado, da marca) e Rubi Escuro (antigos Roxo, Claro, Terminal, Azul e Rosa; a escolha já salva é convertida sozinha) — disponíveis em `⋯ → Aparência e cores`. A escolha vale para todos os cofres daquele usuário neste computador. Só o nome do tema é salvo separadamente em `%LOCALAPPDATA%\CofreSenhas\preferencias.json`; esse arquivo não contém senhas nem dados do cofre. Não há personalização livre de cores.
+- **Aparência:** sete temas prontos — Arca (padrão; azul-marinho e dourado, da marca), Ametista, Obsidiana, Névoa, Matrix, Safira e Rubi Escuro (antigos Roxo, Claro, Terminal, Azul e Rosa; a escolha já salva é convertida sozinha) — disponíveis em `⋯ → Aparência e cores`. A escolha vale para todos os cofres daquele usuário neste computador. Só o nome do tema é salvo separadamente em `%LOCALAPPDATA%\CofreSenhas\preferencias.json`; esse arquivo não contém senhas nem dados do cofre. Não há personalização livre de cores.
 - **Identificação de serviços:** nomes e URLs conhecidos recebem monogramas locais discretos (por exemplo, NU, IG, GD e GH), sem baixar ou copiar logos oficiais e sem conexão de rede. Quando o serviço não é reconhecido, o grupo selecionado pode indicar a categoria; sem correspondência, é usado o avatar genérico.
 - **Avisos e exposição:** alertas mantêm ícone e texto além da cor. O cofre mostra sua tela de desbloqueio ao bloquear e limpa a área de transferência após 15 segundos, ao bloquear ou ao sair.
 - **Pessoas:** um mesmo cofre guarda as senhas de várias pessoas (você, familiares), todas abertas pela mesma senha mestra. Os nomes das pessoas também ficam criptografados. Pessoas e grupos mudam por **transação**: se a gravação falhar, tudo volta ao que era.
@@ -241,7 +241,7 @@ O sorteio usa o gerador criptográfico do sistema (`secrets`). A força mostrada
 - Oferece **apagar a planilha com segurança** ao final (sobrescrita com dados aleatórios), porque ela guarda as senhas sem criptografia.
 - **Limites:** até 20.000 linhas, 50 MB por arquivo e 90 s de leitura; cada campo tem tamanho máximo. Passou disso, a importação é recusada inteira.
 - **Quarentena antes do cofre:** confere os *magic bytes* (recusa `.exe`, ELF e outros), copia para uma pasta isolada, varre (macros, ActiveX, objetos embutidos, vínculos externos, DDE, fórmulas perigosas, endereços `file:`/`javascript:`/UNC, *zip-bomb*), lê **só como valores** e sanitiza cada campo (caracteres de controle e de direção de texto removidos). XML lido com `defusedxml`.
-- **Importação segura (padrão):** o cofre só aceita a planilha **gerada por ele mesmo** (`⋯ → Baixar modelo de planilha`), que leva um selo HMAC (aba oculta `_selo_cofre`) ligado ao *seu* cofre. Planilhas comuns, CSV, modelos adulterados ou de outro cofre são recusados antes de ler qualquer dado. Para aceitar planilhas comuns (Chrome, Samsung Pass), mude `IMPORTAR_SOMENTE_COM_SELO = False` no topo do código e recompile, sabendo que isso reduz a proteção.
+- **Importação segura (padrão):** o cofre só aceita a planilha **gerada por ele mesmo** (menu ⋯ → *Baixar modelo de planilha*). Cada modelo baixado tem um **código** (mostrado ao baixar e na prévia), vale por **30 dias** e para **uma importação**. O selo é ligado a um **segredo guardado dentro do seu cofre cifrado** (uma cópia do `cofre.dat` sem a senha não fabrica selo). Antes de ler qualquer dado, o cofre recusa: CSV e `.xlsm`, planilha sem selo ou com selo antigo (v1), de **outro** cofre, vencida ou já usada, qualquer aba fora do modelo (mesmo **escondida**), títulos de coluna alterados, **qualquer fórmula**, vínculo ou hiperlink para fora, partes internas fora de uma lista de nomes exatos (macro, botão, consulta, tabela dinâmica, complemento, imagem), nomes repetidos ou bytes extras no arquivo, e planilha em **pasta de rede**. A leitura acontece num **processo separado** do cofre, que não recebe o segredo. Só a aba **Senhas** é lida. Caracteres invisíveis saem dos campos comuns e mistura de alfabetos parecidos (ex.: `а` cirílico em `pаypal`) é avisada na prévia. Ao salvar o modelo numa pasta de nuvem (OneDrive, Dropbox, Google Drive, iCloud) o cofre **avisa** (não impede). Modelo vazou ou você restaurou um backup antigo? Use **⋯ → Invalidar modelos de planilha já baixados**. Testado com o Excel e o LibreOffice; o Google Planilhas pode gerar um arquivo que não passa na lista de nomes. Para voltar a aceitar planilhas comuns (Chrome, Samsung), mude `IMPORTAR_SOMENTE_COM_SELO = False` no topo do código e recompile, sabendo que isso reduz a proteção.
 - Os campos de dados bancários não existem na planilha de propósito (o selo depende do cabeçalho fixo): só o formulário manual os preenche.
 
 ```text
@@ -317,10 +317,28 @@ Uma faixa amarela avisa que é **MODO CONSULTA**; as ações que alteram dados e
 
 | Grupo | Itens |
 |---|---|
-| **Uso geral** | Aparência e cores · Importar planilha (Excel / CSV) · Baixar modelo de planilha · Gerador e teste de senhas (`Ctrl+G`) · Verificar senhas (força e repetidas) · Histórico de aberturas · Diagnóstico · Backup do cofre |
-| **Segurança** | Verificar integridade do cofre · Verificar integridade do programa · Segurança adicional (visão geral) · Chaves FIDO · Computadores autorizados · Trocar senha mestra · Nova chave de acesso (não existe no modo "só senha") · Bloqueio automático · Proteção extra · Tentativas erradas |
+| **Uso geral** | Fotos protegidas · Aparência e cores · Importar planilha (Excel / CSV) · Baixar modelo de planilha · Gerador e teste de senhas (`Ctrl+G`) · Verificar senhas (força e repetidas) · Histórico de aberturas · Diagnóstico · Backup do cofre |
+| **Segurança** | Verificar integridade do cofre · Verificar integridade do programa · Comunicação oficial (telefone/e-mail para conferir) · Segurança adicional (visão geral) · Chaves FIDO · Computadores autorizados · Trocar senha mestra · Frase de segurança pessoal · Nova chave de acesso (não existe no modo "só senha") · Bloqueio automático · Proteção extra · Tentativas erradas |
 | **Botão `?`** | Passeio guiado desta tela · Guia de uso e atalhos |
 | **Barra superior** | Bloquear (`Ctrl+L`) · Chave FIDO · Novo item (`Ctrl+N`) |
+
+### 4.12 Fotos protegidas (documentos, cartões)
+
+1. Abra o cofre e vá em **`⋯ → Fotos protegidas (documentos, cartões)…`**.
+2. Na primeira vez, escolha como as fotos abrem:
+   - **Senha própria para as fotos (recomendado):** mesmo com o cofre aberto, as fotos pedem outra senha. Essa senha só funciona **junto com o cofre** ("dois de dois"): quem copiar só a pasta de fotos não consegue nem tentar adivinhá-la. Você recebe um **código de recuperação**: anote em papel (ele só aparece uma vez e abre as fotos se você esquecer a senha delas).
+   - **Usar só a senha do cofre:** mais simples; quem abrir o cofre vê as fotos.
+3. **Adicionar fotos…**: escolha JPEG, PNG ou WebP (até 25 MB e 50 megapixels cada; 2 GB no total). Cada foto é **conferida e limpa** num processo separado: localização (GPS), dados da câmera e qualquer coisa escondida no arquivo saem. **O arquivo original continua no seu computador**: apague-o se quiser que a foto fique só no cofre.
+4. **Ver:** duplo clique na miniatura. A foto não aparece em capturas de tela e fecha ao bloquear o cofre. Não há "copiar" nem "exportar".
+5. **Senha das fotos…**: ligar a senha própria, trocá-la, gerar outro código de recuperação ou voltar a usar só a senha do cofre.
+6. **Senha das fotos errada** não apaga nada: o programa só faz esperar um pouco mais a cada erro.
+7. **Backup:** copie a pasta **`cofre.dat.fotos`** junto com o `cofre.dat`. Sem ela as fotos se perdem. A autodestruição do cofre também apaga essa pasta.
+
+### 4.13 Comunicação oficial e frase de segurança (contra golpe e tela falsa)
+
+- **Comunicação oficial** (`⋯ → Comunicação oficial`): mostra o telefone e o e-mail verdadeiros, gravados dentro do próprio programa (não editáveis pela tela). Serve para conferir qualquer contato que diga ser "do suporte" antes de confiar nele.
+- **Frase de segurança pessoal** (`⋯ → Segurança → Frase de segurança pessoal`): uma frase curta, escolhida por você, que passa a aparecer na **tela de desbloqueio**, antes do campo de senha. Fica num arquivo (`<nome-do-cofre>.dat.frase`) ao lado do cofre — fora da parte cifrada, de propósito: se estivesse dentro, não daria para mostrar a frase antes de digitar a senha. Protegida com DPAPI (como o `pc_local.bin`: só decifra rodando como o mesmo usuário do Windows que a configurou) e selada com SHA-256 contra adulteração do arquivo; gravação atômica (tudo ou nada). Não é secreta e não substitui a senha; é só um sinal para você reconhecer a tela de verdade e desconfiar de uma cópia falsa que não souber (ou errar) a frase. **Se a frase estava configurada e some da tela (ou aparece um aviso vermelho de "frase ausente"), não digite a senha mestra**: pode ser só uma falha técnica (abrindo com outro usuário do Windows), mas também pode ser sinal de ataque — a tela distingue "nunca configurei" (nada aparece, sem aviso) de "configurei e sumiu/não confere" (aviso vermelho). **Limite aceito:** quem roda como o MESMO usuário do Windows que configurou a frase ainda consegue lê-la (a DPAPI protege contra copiar só a pasta para outro lugar/usuário, não contra rodar como você). Se usar backup, copie esse arquivo `.frase` junto com o `cofre.dat`.
+
 
 ### Fluxo de uma sessão do aplicativo
 
@@ -460,7 +478,7 @@ O código de recuperação **nunca** substitui a senha mestra nem a chave de ace
 
 ### 5.4 Autodestruição, e o que **não** a dispara
 
-O cofre nasce com **3 tentativas erradas** (ajustável de 1 a 10 dentro do cofre, em `⋯ → Tentativas erradas`, exigindo a senha mestra). O contador é gravado **antes** de a senha ser testada, então desligar o PC no meio de uma tentativa não devolve a tentativa.
+O cofre nasce com **5 tentativas erradas** (era 3 até 10/12/2026) (ajustável de 1 a 10 dentro do cofre, em `⋯ → Tentativas erradas`, exigindo a senha mestra). O contador é gravado **antes** de a senha ser testada, então desligar o PC no meio de uma tentativa não devolve a tentativa.
 
 Ao esgotar as tentativas, o programa tenta **sobrescrever o arquivo 3 vezes com dados aleatórios (melhor esforço) e apagá-lo**, junto com as cópias (`.bak1`–`.bak5`), o `.danificado` e o registro de diagnóstico. Isso não garante a remoção física de blocos em SSDs ou pendrives com nivelamento de desgaste; a proteção contra leitura da cópia é o Argon2id, e a proteção do dispositivo é o BitLocker.
 
@@ -615,7 +633,7 @@ Ou use **Code → Download ZIP** no GitHub e extraia numa pasta.
 
 ### 10.2 Rodar o instalador
 
-Dê dois cliques em **`1 - INSTALAR O COFRE - compila e instala.bat`**. Ele confere os arquivos, informa se vai trabalhar em modo ONLINE ou OFFLINE, mostra os SHA-256 de `cofre_senhas.py` e `icones_marcas.py` e o hash combinado, grava um log da execução em `logs_de_compilacao\` e chama o `instalar_cofre.ps1`. Aceita a letra do pendrive como argumento (`... H`).
+Dê dois cliques em **`1 - INSTALAR O COFRE - compila e instala.bat`**. Ele confere os arquivos, informa se vai trabalhar em modo ONLINE ou OFFLINE, mostra os SHA-256 dos seis fontes (`cofre_senhas.py`, `icones_marcas.py`, `fotos_cofre.py`, `fotos_validador.py`, `processo_isolado.py`, `planilha_segura.py`) e o hash combinado, grava um log da execução em `logs_de_compilacao\` e chama o `instalar_cofre.ps1`. Aceita a letra do pendrive como argumento (`... H`).
 
 Se o Windows bloquear scripts, o `.bat` já usa `-ExecutionPolicy Bypass` **só para aquela execução**, sem mudar a política do computador. Também dá para rodar direto:
 
@@ -635,7 +653,7 @@ O instalador **pergunta primeiro** qual é o seu uso:
 Depois, são 5 etapas explicadas na tela, com barra de progresso e "Etapa N de 5":
 
 0. **Destino:** pergunta a letra do pendrive (sugere H:) e recusa o disco do Windows. Se já existe cofre no destino, pergunta se mantém (padrão) ou apaga tudo (exige digitar `APAGAR`; só alcança `cofre.dat*` e o registro, nunca o `.exe`).
-1. **Conferência do programa:** usa `cofre_senhas.py` e `icones_marcas.py` ao lado do instalador, mostra os SHA-256 individuais e um hash combinado, e **exige que você digite os 16 primeiros caracteres do combinado**. É a única etapa que nunca aceita ENTER: é a defesa central contra arquivos trocados. Os dois hashes são recalculados após a cópia, antes dos testes e imediatamente antes de compilar; as cópias ficam somente leitura.
+1. **Conferência do programa:** usa os seis fontes (`cofre_senhas.py`, `icones_marcas.py`, `fotos_cofre.py`, `fotos_validador.py`, `processo_isolado.py`, `planilha_segura.py`) ao lado do instalador, mostra os SHA-256 individuais e um hash combinado, e **exige que você cole o hash combinado inteiro (64 caracteres)**. É a única etapa que nunca aceita ENTER: é a defesa central contra arquivos trocados. Os dois hashes são recalculados após a cópia, antes dos testes e imediatamente antes de compilar; as cópias ficam somente leitura.
 2. **Python:** verifica e instala se faltar (winget ou instalador oficial assinado), sempre x64; em Windows 11 ARM64 roda por emulação.
 3. **Bibliotecas:** instala em **versões fixas e com hash** (`pip --require-hashes`), num ambiente virtual novo e isolado (`_cb\venv`). Variáveis `PYTHON*`, `PIP_*`, `NUITKA_*` e `CC` do seu ambiente são limpas, o `pip` roda com `--isolated` e a compilação usa `python -I`. Qualquer arquivo diferente do esperado é recusado.
 4. **Teste de criptografia:** cria, abre e destrói um cofre de teste.
@@ -679,6 +697,7 @@ Numa instalação portátil, o **`CofreSenhas.exe`** fica na raiz do pendrive. S
 | `cofre.dat.lock` | Trava vazia entre janelas. Pode ficar lá; apagá-lo com o cofre fechado não causa nada. |
 | `cofre.dat.gravar.lock` | Arquivo auxiliar de 1 byte; o sistema operacional mantém a trava só durante a confirmação da gravação. Pode permanecer ao lado do cofre, sem dados secretos. |
 | `cofre.dat.diag` | Registro de diagnóstico cifrado (códigos numéricos e nomes de funções, sem dados seus). |
+| `cofre.dat.fotos\` | Fotos protegidas (só se você usar `⋯ → Fotos protegidas`): `indice.dat` (+ cópias `.bak1`…`.bak3`) e um arquivo `.foto` cifrado por foto. **Inclua no backup**: sem esta pasta as fotos se perdem. |
 | `cofre.dat.danificado` | O arquivo ruim, guardado quando o cofre recusou abrir por dano. |
 | `cofre.dat.<PID>.tmp` | Temporário durante uma gravação (some sozinho). |
 | `avisos_vistos.json` | Avisos informativos que você já viu (só o hash do texto). |
@@ -886,6 +905,7 @@ A pasta `ferramentas_windows_opcionais/` traz scripts **independentes do cofre**
 | `2 - APLICAR ajustes de seguranca do Windows - altera o Windows` | Cria um **ponto de restauração**; desliga a reprodução automática de pendrives e o histórico da área de transferência; abre a tela da Integridade da memória; mostra o modelo da placa-mãe para o Secure Boot. Mantém o antivírus que você já usa. | **Sim** |
 | `3 - DESFAZER os ajustes de seguranca` | Desfaz os ajustes do item 2. | **Sim** |
 | `4 - PROCURAR rootkit no nucleo do Windows - so le` | Procura drivers sem assinatura ou de fabricante desconhecido, em pastas estranhas, e confere a inicialização (`testsigning`, `nointegritychecks`, depurador de kernel). Salva `relatorio_nucleo.txt`. | **Não**, só lê |
+| `5 - VERIFICAR o programa do cofre (SHA-256) - so le` | Acha o `CofreSenhas.exe` (também com nome de disfarce), calcula o SHA-256 e compara com o número **inteiro (64 caracteres)** que **você anotou em papel** depois de compilar: mostra **IGUAL** ou **DIFERENTE: não abra**. Não precisa de administrador e não grava nada. Ainda mais seguro: digite você mesmo `Get-FileHash "caminho\do\programa.exe" -Algorithm SHA256` e compare com o papel. | **Não**, só lê |
 
 ---
 
@@ -905,6 +925,10 @@ projeto-cofre-offline/
 │
 ├── cofre_senhas.py        # núcleo criptográfico e interface principal
 ├── icones_marcas.py       # marcas, ícones locais e autocompletar offline
+├── fotos_cofre.py         # área de fotos: formato, chaves e cifra
+├── fotos_validador.py     # fotos no processo separado (confere, limpa, decodifica)
+├── processo_isolado.py    # processo separado comum (fotos e planilhas)
+├── planilha_segura.py     # selo v2 e leitura isolada da planilha
 ├── instalar_cofre.ps1     # o instalador que o "1 - INSTALAR..." chama por trás
 ├── consolidar_logs_compilacao.ps1  # junta o log de cada compilação nos logs completos
 ├── requirements.txt         # runtime + compilação
@@ -1018,7 +1042,7 @@ Mesmo assim:
 | Sintoma | O que significa e o que fazer |
 |---|---|
 | *"A execução de scripts foi desabilitada neste sistema"* | Use o `1 - INSTALAR O COFRE...bat` (ele já usa `-ExecutionPolicy Bypass` só naquela execução). Se uma política de grupo (GPO) impedir até isso, instale em outro computador. |
-| O instalador recusa o hash dos 16 caracteres | Nunca avance. Confira se `cofre_senhas.py` e `icones_marcas.py` são os que você baixou e se digitou o hash combinado informado por quem forneceu o projeto. Arquivos diferentes = abortar. |
+| O instalador recusa o hash dos 64 caracteres | Nunca avance. Confira se os seis fontes (`cofre_senhas.py`, `icones_marcas.py`, `fotos_cofre.py`, `fotos_validador.py`, `processo_isolado.py`, `planilha_segura.py`) são os que você baixou e se digitou o hash combinado informado por quem forneceu o projeto. Arquivos diferentes = abortar. |
 | A compilação falhou ou foi interrompida | É só **rodar de novo**: o que já foi baixado e compilado fica no cache e é aproveitado. Veja `logs_de_compilacao\` e o `instalacao_detalhada.log` do destino. |
 | A tela parece parada na compilação | A etapa "Onefile Payload" costuma ficar muda alguns minutos. O instalador mostra a fase, `[COMPILANDO...]` a cada 5 s e `[VIVO]` a cada 15 s; só considere travado se avisar em vermelho (10 min sem atividade). |
 | "Pouco espaço" na instalação | São necessários mais de 3 GB livres no destino. Não apague o cache: `CACHE_PROJETO_NAO_MEXER` é permanente e fixo na raiz do projeto. |
@@ -1107,7 +1131,10 @@ Não: você compila o seu, a partir dos fontes `cofre_senhas.py` e `icones_marca
 
 **Adotado de propósito:**
 
-- **Um executável só para uso**; os fontes auditáveis são `cofre_senhas.py` e `icones_marcas.py`, conferidos individualmente e por hash combinado.
+- **Um executável só para uso**; os fontes auditáveis são `cofre_senhas.py`, `icones_marcas.py`, `fotos_cofre.py`, `fotos_validador.py`, `processo_isolado.py` e `planilha_segura.py`, conferidos individualmente e por hash combinado.
+- **Fotos protegidas em arquivos separados** (2026-12-10): pasta `cofre.dat.fotos`, chave própria, senha própria opcional (recomendada) em **"dois de dois"** (a senha das fotos só funciona junto com um segredo guardado dentro do cofre) com código de recuperação, miniaturas em arquivos próprios (`.mini`, apagados com a foto) e contador que avisa se alguém voltar uma cópia antiga da pasta. O leitor de imagens (Pillow) roda num processo separado, sem nenhuma chave, e cada foto é recriada sem metadados. Detalhes no `documentacao/MODELO_DE_AMEACAS.md` (adendo 74).
+- **Planilha de importação blindada (selo v2)** (2026-12-10): segredo do selo dentro do cofre cifrado (não no cabeçalho), MAC canônico por modelo, esqueleto com **todas** as abas, modelos com validade de 30 dias e uso único, botão *Invalidar modelos*, lista de nomes exatos dentro do `.xlsx`, nenhuma fórmula, só a aba *Senhas*, leitura no processo separado (`processo_isolado.py`, o mesmo das fotos). Selo v1 deixou de valer. Adendo 75.
+- **Lacunas do resto do cofre** (2026-12-10, `documentacao/RED_BLUE_LACUNAS_DO_COFRE.md`): script somente leitura para conferir o SHA-256 do `.exe`; aviso de que cópias **fora** da pasta ainda abrem com a senha antiga; alerta de `.key` na mesma pasta do cofre e lembrete de backup fora da pasta; o cofre nasce com **5** tentativas (era 3); o instalador confere a assinatura do `python.exe` usado e registra no log a versão e o SHA-256 de cada pacote. Mantidos de propósito: tamanho mínimo da senha (14) e o `.exe` fora de pasta de administrador (combina com o uso em pendrive). Adendo 76.
 - **Compilar na sua máquina**, com versões e hashes fixos, em vez de distribuir um `.exe`.
 - **Compilação e temporários no pendrive**, nunca no disco do Windows (preferência por segurança em vez de velocidade).
 - **Nada fora do `.exe`:** sem `.bat` nem `.sha256` ao lado dele, porque um arquivo solto poderia ser trocado junto.

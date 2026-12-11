@@ -123,7 +123,7 @@ Pressupostos: o `cofre.dat` e o `CofreSenhas.exe` ficam num **pendrive**, a senh
 
 ## Adendo 2026-11-12 (3): importação estrita, selo da planilha, (digital removida depois) e backup
 
-- **Importação estrita (`IMPORTAR_SOMENTE_COM_SELO = True`):** o cofre só importa a planilha `.xlsx` que ele próprio gerou. O selo é um HMAC-SHA256 (chave via HKDF do cabeçalho do cofre) sobre a estrutura visível (nomes das abas e títulos das colunas) guardado numa aba muito oculta. Recusa: CSV, planilha sem selo, selo de outro cofre, estrutura alterada, selo forjado e qualquer parte do ZIP que não seja texto XML. **Limite:** o selo prova a origem e a estrutura, não o conteúdo das linhas (são dados digitados pelo usuário); por isso as linhas continuam passando pela varredura e pela leitura só de valores. Quem tem o arquivo do cofre pode gerar modelos válidos (o selo não é segredo contra quem já tem o cofre aberto).
+- **Importação estrita (`IMPORTAR_SOMENTE_COM_SELO = True`):** o cofre só importa a planilha `.xlsx` que ele próprio gerou. O selo é um HMAC-SHA256 (chave via HKDF do cabeçalho do cofre) sobre a estrutura visível (nomes das abas e títulos das colunas) guardado numa aba muito oculta. Recusa: CSV, planilha sem selo, selo de outro cofre, estrutura alterada, selo forjado e qualquer parte do ZIP que não seja texto XML. **Limite:** o selo prova a origem e a estrutura, não o conteúdo das linhas (são dados digitados pelo usuário); por isso as linhas continuam passando pela varredura e pela leitura só de valores. Quem tem o arquivo do cofre pode gerar modelos válidos (o selo não é segredo contra quem já tem o cofre aberto). **Corrigido em 2026-12-10 (adendo 75):** a chave do selo v1 saía de campos do cabeçalho, legíveis SEM a senha, então bastava uma CÓPIA do `cofre.dat` para forjar um modelo. O selo v2 usa um segredo guardado DENTRO do cofre cifrado; o v1 passou a ser recusado.
 - **Digital (Windows Hello):** *removida do projeto em 2026-11-13* (ver adendo 12).
 - **Backup:** exige a chave de acesso (conferida contra o cofre) antes de gerar a cópia, para que um programa ou pessoa com a janela aberta e só a senha não exporte o arquivo. A cópia continua idêntica e abre com os mesmos fatores: tornar o backup abrível só com a senha o deixaria mais fraco que o original.
 - **Senhas na tela:** nenhuma senha aparece sem clique no olho (gerador, Novo item, itens); marcar caixas de extras ou gerar uma senha não revela mais nada.
@@ -223,7 +223,7 @@ Simulei, em Linux, o que um atacante com engenharia reversa (Ghidra/IDA/radare2)
 | **Strings, Resource Hacker** | Senhas, caminhos, textos dentro do `.exe`; trocar ícone/manifesto | Só textos de interface e constantes públicas (`COFRE05`, rótulos). Mexer nos recursos muda o SHA-256 | Conferir o hash (`Abrir_Cofre.bat` e papel) |
 | **Process Monitor, Sysmon** | Caminhos acessados, arquivos temporários, o que é lido do registro | Veem que existe `cofre.dat`, `pc_local.bin` (se usar computador autorizado) e leituras de MachineGuid/hibernação; nunca o conteúdo. Arquivos de apoio ficam ocultos/somente leitura; não há arquivo temporário com dados em claro | Pasta com ACL só do usuário e SISTEMA; BitLocker |
 | **Regshot** | Chaves gravadas que revelem algo | O cofre só **lê** o registro (testado); diferença esperada: nenhuma | — |
-| **VM / sandbox de análise** | Rodar o programa isolado e copiar o arquivo | Em outro computador o fator computador barra antes do Argon2; sem ele, só força bruta offline | Senha longa e chave de acesso fora da pasta; computador autorizado |
+| **VM / sandbox de análise** | Rodar o programa isolado e copiar o arquivo; ou clonar o disco/VM do PRÓPRIO computador já autorizado | Em outro computador (ou VM nova) o fator computador barra antes do Argon2. **Limite (adendo 77): clonar o disco inteiro do computador JÁ autorizado** copia junto o MachineGuid, o UUID da placa-mãe e o segredo local (DPAPI) — o clone passa no fator computador | Senha longa e chave de acesso fora da pasta; computador autorizado; BitLocker (reduz clonagem de disco ligado) |
 | **Qualquer um + o arquivo `cofre.dat` copiado** | Força bruta offline | Único caminho viável. Custo ≈ 1,1–5,9 s por tentativa por núcleo; senha de 50 bits ≈ 1e7 anos com 1 PC | Frase-senha longa (≥ 5 palavras), nível Máximo, chave de acesso em outro lugar |
 | **Captura de tela/teclado (malware)** | Senha digitada, itens na tela | Tela excluída de captura (`WDA_EXCLUDEFROMCAPTURE`), teclado virtual disponível; keylogger no sistema continua sendo risco de qualquer cofre | Antivírus/PC limpo, teclado virtual, FIDO (a chave de segurança não digita nada) |
 
@@ -562,3 +562,111 @@ varredura de memória livre depois de abrir/salvar (F17). O que AINDA falta:
 ### Adendo 73 (qualidade estática e ruído do soak)
 
 - Bandit, Ruff, Vulture e mypy foram zerados com mudanças que não alteram o comportamento (anotações, comentários com motivo, parâmetros com `_`). Os `except Exception: pass` marcados com `# nosec B110` continuam sendo de propósito: são limpezas de melhor esforço que nunca podem derrubar o programa. Radon (6 funções complexas) fica como aceito. Ainda não rodado no Windows.
+
+### Adendo 74 (área de fotos protegidas, 2026-12-10)
+
+- **O que é:** `⋯ → Fotos protegidas`. Fotos (JPEG, PNG, WebP; 25 MB e 50 megapixels por foto; 2 GB no total) ficam cifradas em `cofre.dat.fotos/`, com chave própria de 256 bits (nunca derivada da chave do cofre) e a mesma cascata ChaCha20-Poly1305 + AES-256-GCM, com etiquetas próprias. Plano completo: `PLANO_AREA_DE_FOTOS.md`.
+- **Dois modos:** (1) chave guardada dentro do cofre cifrado: quem abre o cofre vê as fotos; (2) **recomendado:** senha própria das fotos (Argon2id, sal próprio) + código de recuperação em papel. Senha das fotos errada nunca apaga nada: só faz esperar (2, 4, 8… s, até 5 min, enquanto o programa estiver aberto).
+- **Decodificador fora do cofre:** o Pillow (código em C, a parte mais exposta a arquivos maliciosos) roda num **processo separado** (`fotos_validador.py`), que não recebe chave, senha, caminho nem variável de ambiente do usuário. Ele limita a própria memória (Windows: Job Object com 1 processo; Linux: RLIMIT_AS), é morto no limite de tempo, recusa imagem-bomba, truncada e animada, aplica a rotação e **recria** a imagem só com os pixels: GPS, câmera, textos escondidos e qualquer coisa colada depois da imagem (ex.: um executável) ficam para trás. O processo principal confere de novo tudo que volta.
+- **Limites honestos:** o processo separado roda com os direitos do seu usuário (reduz o estrago, não isola por completo). As miniaturas da galeria são abertas no processo principal: foram geradas pelo processo separado e ficam no índice cifrado e autenticado (não dá para trocá-las sem a chave das fotos). Foto aberta na tela fica exposta a malware no seu usuário. Quem copiar a pasta junto com o cofre ataca offline, como já vale para o cofre. Sem a pasta `cofre.dat.fotos` as fotos se perdem: o backup precisa incluí-la.
+- **Autodestruição:** também sobrescreve e apaga a pasta de fotos.
+- **Testes:** `1_teste_fotos_cofre.py` e `1_teste_fotos_no_cofre.py` (bateria 1), `2_teste_gui_fotos.py` (bateria 2), `3_teste_pentest_fotos_validador.py` (bateria 3, com fuzzing).
+
+### Adendo 74b (área de fotos revisada pelo red team, 2026-12-10)
+
+- **Dois de dois (F5):** na camada extra, a chave que embrulha a chave das fotos é derivada de Argon2id(senha das fotos) **e** de um segredo de 32 bytes guardado em `meta["fotos"]["segredo"]` (cifrado no cofre). Quem copia só a pasta `cofre.dat.fotos` não consegue atacar a senha offline. O código de recuperação (160 bits) continua abrindo sozinho, de propósito (exceção consciente: é o que salva as fotos sem o cofre).
+- **Miniaturas fora do índice (F7):** cada miniatura vai para `<id>.mini`, cifrado e apagado junto com a foto; o índice e suas cópias `.bak` guardam só metadados.
+- **Contador anti-volta-de-cópia (F6):** o índice guarda `seq`, que sobe a cada gravação; o cofre guarda o último em `meta["fotos"]["seq"]`. Índice mais velho → aviso na galeria. Limite: trocar cofre e pasta juntos por um conjunto antigo não é detectado.
+- **Autodestruição (F8):** a chave (modo padrão) ou o segredo (dois de dois) estão dentro do cofre; destruir o cofre também apaga a pasta. Exceção: o código de recuperação que você guardou.
+- **Caminho de rede e arquivo comum (F13):** foto em pasta de rede ou unidade de rede é recusada (o Windows mandaria credenciais); atalho ou pasta no lugar de arquivo também.
+- **Processo separado (F1, F14):** agora é `processo_isolado.py`, comum a fotos e planilhas; resposta com teto de bytes (passou, o processo é morto), formato fixo, blocos de texto do PNG limitados a 64 KB. **Não feito:** token restrito de baixa integridade (hipótese do plano; o processo já não recebe nada secreto).
+- Testes: `1_teste_fotos_cofre.py`, `1_teste_fotos_ataques.py`, `1_teste_fotos_no_cofre.py`, `3_teste_pentest_fotos_validador.py` (resposta gigante, bomba de texto no PNG, fuzzing).
+
+### Adendo 75 (planilha de importação blindada, selo v2, 2026-12-10)
+
+Aplica `documentacao/PLANO_BLINDAGEM_PLANILHA.md` e os ataques P1 a P17 de `documentacao/ANALISE_RED_BLUE.md`.
+- **P1:** segredo do selo = 32 bytes aleatórios em `meta["selo"]` (cifrado). Não fica no `.exe`, no cabeçalho nem na planilha. Selo forjado com os campos do cabeçalho do `cofre.dat` é recusado (teste).
+- **P4:** MAC = HMAC-SHA256 com chave HKDF(segredo, sal = id do modelo, `cofre-selo-planilha-v2`) sobre campos com o tamanho na frente; formato de cada campo conferido.
+- **P2:** o esqueleto cobre TODAS as abas com o estado (a aba do selo conta como "oculta" seja `hidden` ou `veryHidden`, porque o LibreOffice não conhece `veryHidden`). Aba fora do modelo, visível ou escondida = recusa; só a aba *Senhas* é lida.
+- **P3:** registro `meta["selo_ids"]` (máx. 20) com id e data; validade de 30 dias; o id é consumido ao confirmar a importação; *Invalidar modelos* troca o segredo.
+- **P5, P6, P7, P9:** lista de nomes exatos dentro do ZIP (incluindo o `xl/drawings/drawingN.xml` vazio que o LibreOffice grava), nomes repetidos e bytes extras recusados, `[Content_Types].xml` com macro recusado, `.xlsm` recusado, qualquer célula com fórmula recusada, `TargetMode="External"` recusado, DOCTYPE/ENTITY e partes grandes recusadas. O selo é conferido sobre o que o processo separado leu dos MESMOS bytes.
+- **P8:** caracteres invisíveis saem dos campos comuns (senhas nunca são alteradas); mistura de alfabetos é avisada na prévia.
+- **P11:** aviso (sem impedir) ao salvar o modelo em pasta de nuvem; lembrete de apagar e esvaziar a Lixeira. **P12:** pasta de rede recusada. **P13:** código curto do modelo na tela e na prévia; texto "só importe o modelo que você baixou agora". **P15:** mensagens de recusa não mostram conteúdo de célula.
+- **Processo separado:** `planilha_segura.tarefa_planilha` roda em `processo_isolado.py`, recebe só os bytes, devolve só texto (JSON com teto), sem o segredo.
+- Testes: `1_teste_planilha_selo.py` (reescrito para v2), `3_teste_pentest_planilha_blindada.py` (inclui regravar pelo LibreOffice).
+- **Limites:** quem abre o cofre com a senha mestra gera modelos válidos; o selo não prova as linhas digitadas; a planilha preenchida é texto aberto (nuvem, cópias do Excel e SSD podem deixar restos); o Google Planilhas pode gerar partes fora da lista.
+
+### Adendo 76 (lacunas do resto do cofre, 2026-12-10)
+
+Aplica `documentacao/RED_BLUE_LACUNAS_DO_COFRE.md`.
+- **L1 (programa trocado):** `ferramentas_windows_opcionais/_scripts_internos_nao_mexer/verificar_exe.ps1` (somente leitura) + manual 15.1 com o comando manual `Get-FileHash`. Testado em `4_instalador.Tests.ps1` (igual, diferente, ausente, não grava nada). **Não feito (opcional):** instalar em pasta de administrador, porque não combina com pendrive.
+- **L2 (cópias antigas):** o aviso da troca de senha (`AVISO_DEPOIS_DA_TROCA`) deixou de prometer que "nem uma cópia antiga" abre: agora diz que cópias fora da pasta abrem com a senha antiga e o que fazer; manual 15.2.
+- **L3 (sabotagem pela autodestruição):** `TENTATIVAS_PADRAO` 3 → 5 (só para cofres novos; ajustável no cofre); lembrete de backup fora da pasta em *Segurança adicional*; manual 15.3.
+- **L4 (ferramentas baixadas):** confirmado que todo pacote do pip tem versão e SHA-256 e que o único download direto (Python) é conferido por SHA-256 e assinatura. Novo: a assinatura do `python.exe` usado também é conferida (cobre o caminho do winget e o Python que já estava no PC; sem a assinatura da PSF o instalador avisa em amarelo e segue) e cada pacote usado é registrado no log. Teste: `1_teste_instalador_downloads_com_hash.py`.
+- **L5 (senha mestra e .key):** alerta de `.key` na pasta do cofre (*Segurança adicional*) e ao carregar uma chave do mesmo disco (`mesma_unidade`). `MIN_SENHA` mantido em 14 (decisão registrada no manual 15.6).
+- **L6 (tela falsa):** limite aceito; manual 15.5.
+- Teste de tela: `2_teste_gui_lacunas.py`.
+
+
+### Adendo 77 (red team pedido pelo usuário: vazamento, exfiltração, força bruta, VM — 2026-12-11)
+
+Revisão dirigida a 4 perguntas do usuário, com leitura do código (não achado por ferramenta automática):
+
+- **Vazamento de dados (memória/disco):** confirmado que `_salvar_sem_trava` só grava bytes JÁ cifrados em
+  `_gravar_atomico` (nunca JSON em claro em arquivo temporário); o próprio código já registra (comentário "F17")
+  que os pedaços intermediários da serialização não são zerados um a um, só o resultado final — risco residual
+  aceito, reduzido por `varrer_memoria_livre` logo em seguida. Nada novo encontrado além do que já está em
+  "Aceitos" no PENDENCIAS/README.
+- **Roubo/exfiltração pela rede:** único caminho de rede é a consulta HIBP (`hibp_*`), e está bem feita: só sai o
+  prefixo de 5 caracteres do hash (k-anonymity), TLS fixado no repositório de certificados do Windows ignorando
+  variáveis de ambiente (`SSLKEYLOGFILE`, proxy), sem redirecionamento, com consultas-isca e atraso aleatório para
+  esconder quantas senhas de verdade estão sendo checadas, e é sempre manual (botão "Checar vazamentos online";
+  nunca automática). Nenhuma outra chamada de rede existe no programa.
+- **Pressão de força bruta:** já coberto pelo custo do Argon2id (seção 5.5) + `TENTATIVAS_PADRAO` (5) +
+  autodestruição; não há (nem precisa haver) um atraso adicional por tentativa na tela principal, porque o próprio
+  custo do Argon2id já é o limitador.
+- **Uso em VM — achado novo:** o fator "computador autorizado" (MachineGuid + UUID da placa-mãe, com reforço
+  opcional em DPAPI) foi pensado contra abrir a cópia do arquivo em OUTRO computador/VM (documentado). Mas
+  **clonar o disco inteiro (ou a VM) do computador QUE JÁ É autorizado** leva junto os dois fatores (eles moram no
+  mesmo disco), então o clone também passa no fator computador — o ataque vira força bruta offline normal contra
+  a senha. **Risco residual aceito e agora documentado** (linha da tabela acima); mitigação prática é BitLocker no
+  disco do computador autorizado (clonar um disco cifrado por BitLocker ligado não entrega o conteúdo).
+
+Nenhuma mudança de código neste adendo: os três primeiros pontos já estavam cobertos; o quarto é uma lacuna de
+modelo de ameaças (documentação), não de código.
+
+
+### Adendo 78 (frase de segurança: achados do usuário, lidos e corrigidos — 2026-12-11)
+
+O usuário leu o código de `gravar_frase_seguranca`/`ler_frase_seguranca` (recém-criado nesta mesma sessão, Adendo
+77) e achou dois problemas reais antes de o recurso ir para produção:
+
+1. **A frase era só texto simples ao lado do cofre.** Quem copiasse a pasta (pendrive emprestado, backup, acesso
+   remoto) lia `cofre.dat.frase` num editor comum, sem senha, e podia reproduzir a frase certa numa tela falsa —
+   exatamente o ataque que a frase deveria impedir. **Corrigido:** a frase agora é protegida com DPAPI (mesmo
+   mecanismo do `pc_local.bin`, com entropia própria, `cofre-frase-seguranca-v1`, separada da do segredo do
+   computador) e selada com SHA-256 contra adulteração do arquivo; gravação passou a usar `_gravar_atomico` (antes
+   era `open(..., "w")` direto, que podia cortar a frase ao meio numa queda de energia). **Limite aceito:** quem
+   roda como o MESMO usuário do Windows que configurou a frase ainda consegue lê-la (igual ao `pc_local.bin`); a
+   defesa é contra copiar só a pasta para outro lugar/usuário, não contra rodar como a vítima.
+2. **"Frase ausente" e "nunca configurei" pareciam a mesma coisa na tela.** O código só desenhava o selo quando
+   havia uma frase válida (`if frase_seg:`); se o arquivo fosse apagado, corrompido ou a proteção não decifrasse,
+   a tela ficava igual à de quem nunca configurou nada — o aviso ("se a frase não aparecer, não digite a senha")
+   não tinha como funcionar, porque o usuário aprenderia a tratar a ausência como normal. **Corrigido:** a tela de
+   desbloqueio agora confere se o arquivo `.frase` existe; se existir mas a frase não puder ser confirmada, mostra
+   um aviso vermelho ("Frase de segurança ausente") em vez de nada. Três estados agora são visíveis: nunca
+   configurei (nada), configurei e está ok (selo normal), configurei e sumiu/não bate (alarme vermelho).
+
+Nenhuma mudança de escopo: o recurso inteiro (comunicação oficial + frase de segurança) ainda não tinha sido usado
+pelo usuário nem recompilado quando os dois achados chegaram, então não há dado de produção a migrar.
+
+### Adendo 79 (conferência do código: hash combinado inteiro, 2026-12-11)
+
+A conferência manual antes de compilar aceitava só os 16 primeiros caracteres do SHA-256 combinado (64 bits).
+Um atacante com muito poder de cálculo poderia tentar forjar uma versão alterada dos fontes cujo combinado começasse
+igual (cerca de 2^64 tentativas). **Mudança pedida pelo usuário:** o instalador (`Test-PrefixoSha256`) agora exige
+o hash combinado INTEIRO, 64 caracteres (256 bits); o texto da tela, a mensagem de erro, o `.bat` e os testes
+(`4_instalador.Tests.ps1`: recusa 16, 32 e 63 caracteres, 1 caractere errado, vazio e não hexadecimal) foram ajustados.
+O custo para o usuário é nenhum: ele cola o valor em vez de digitar. **Limite que continua:** o código de referência
+precisa chegar por um canal que o invasor não controle (papel ou conversa), nunca por um arquivo da própria pasta.
+A ferramenta `5 - VERIFICAR o programa do cofre` (hash do `.exe`, `verificar_exe.ps1`) também passou a exigir o SHA-256 inteiro (64 caracteres); antes aceitava a partir de 16.

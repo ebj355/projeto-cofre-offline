@@ -60,6 +60,13 @@ def ler_chave(codigo):
 
 
 DEPS = fc.Dependencias(derivar, gravar, nova_chave, ler_chave, fc.apagar_simples)
+
+# Dois de dois: na camada extra a senha das fotos só abre junto com o SEGREDO guardado dentro do cofre. Aqui o teste
+# faz o papel do cofre e entrega sempre o mesmo segredo (as checagens sem ele/com outro ficam no 1_teste_fotos_cofre).
+SEG = os.urandom(32)
+_abrir_sem_seg, _criar_sem_seg = fc.abrir_area, fc.criar_area
+fc.abrir_area = lambda *a, **k: _abrir_sem_seg(*a, **{"segredo": SEG, **k})
+fc.criar_area = lambda *a, **k: _criar_sem_seg(*a, **{"segredo": SEG, **k})
 CUSTO = (1, 64, 1)
 ID = os.urandom(16)
 
@@ -95,7 +102,12 @@ try:
     i3 = area.adicionar(f3, "x.webp")
     ok(area.ler(i1) == f1 and area.ler(i2) == f2 and area.ler(i3) == f3, "padrão: ida e volta das 3 fotos")
     lst = area.listar()
-    ok(len(lst) == 3 and lst[0]["miniatura"] == b"mini1" and lst[1]["nome"] == "tela.png", "listar: miniatura e nome limpo")
+    ok(len(lst) == 3 and lst[0]["tem_mini"] and not lst[1]["tem_mini"] and lst[1]["nome"] == "tela.png",
+       "listar: só metadados e nome limpo")
+    ok(area.miniatura(i1) == b"mini1" and area.miniatura(i2) == b"", "miniatura vem do arquivo próprio .mini")
+    ok(os.path.isfile(os.path.join(p1, i1 + ".mini")) and not os.path.exists(os.path.join(p1, i2 + ".mini")),
+       "miniatura em arquivo separado (<id>.mini), só quando existe")
+    ok(area.seq >= 4, f"contador do índice sobe a cada gravação (seq={area.seq})")
     ok(area.total_bytes() == len(f1) + len(f2) + len(f3), "total_bytes")
     arq = os.path.join(p1, i1 + ".foto")
     ok(f1[4:40] not in open(arq, "rb").read(), "arquivo da foto não contém o conteúdo em claro")
@@ -139,6 +151,11 @@ try:
     # excluir
     a.excluir(i3)
     ok(len(a.listar()) == 2 and not os.path.exists(os.path.join(p1, i3 + ".foto")), "excluir remove do índice e do disco")
+    ix = a.adicionar(jpeg(), "mx.jpg", miniatura=b"mm")
+    ok(os.path.exists(os.path.join(p1, ix + ".mini")), "foto com miniatura: .mini gravado (controle)")
+    a.excluir(ix)
+    ok(not os.path.exists(os.path.join(p1, ix + ".mini")) and not os.path.exists(os.path.join(p1, ix + ".foto")),
+       "excluir apaga a foto E a miniatura")
     a.fechar()
     a = fc.abrir_area(p1, ID, DEPS, chave=chave)
     ok(len(a.listar()) == 2, "exclusão persistida")
@@ -172,6 +189,12 @@ try:
     ok(levanta(fc.ErroChaveErrada, fc.abrir_area, p2, ID, DEPS, senha="errada"), "extra: senha errada")
     ok(levanta(fc.ErroChaveErrada, fc.abrir_area, p2, ID, DEPS, codigo=nova_chave()[1]), "extra: código errado")
     ok(levanta(fc.ErroModo, fc.abrir_area, p2, ID, DEPS), "extra: sem credencial -> ErroModo")
+    ok(levanta(fc.ErroModo, _abrir_sem_seg, p2, ID, DEPS, senha="senha-das-fotos"),
+       "dois de dois: a senha certa SEM o segredo do cofre não abre (copiar só a pasta não basta)")
+    ok(levanta(fc.ErroChaveErrada, _abrir_sem_seg, p2, ID, DEPS, senha="senha-das-fotos", segredo=os.urandom(32)),
+       "dois de dois: a senha certa com o segredo de OUTRO cofre não abre")
+    ok(_abrir_sem_seg(p2, ID, DEPS, codigo=codigo).ler(e1) == original,
+       "o código de recuperação (160 bits, em papel) abre sozinho, sem o cofre")
     a = fc.abrir_area(p2, ID, DEPS, senha="senha-das-fotos")
     ok(a.ler(e1) == original, "extra: abre com a senha")
     a.fechar()

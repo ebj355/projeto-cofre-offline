@@ -222,3 +222,9 @@ O cofre faz a própria janela sair PRETA em print e gravação de tela (`protege
 - As imagens ficam em `testes\resultados\capturas\<teste>\0001_<titulo>.png` (no máximo 600 por teste). A pasta é apagada a cada bateria nova.
 - Sem `CAPTURAS`, nada muda: a proteção continua ligada nos testes e no programa real.
 
+## Acréscimos de 2026-12-10 (fotos, planilha blindada e lacunas)
+- **Bateria 1:** `1_teste_fotos_no_cofre.py` (fotos ligadas ao cofre: dois de dois, contador anti-cópia-antiga, caminho de rede), `1_teste_planilha_selo.py` (reescrito para o selo v2), `1_teste_instalador_downloads_com_hash.py` (tudo o que o instalador baixa tem versão e SHA-256).
+- **Bateria 2 (abre janelas):** `2_teste_gui_fotos.py` (galeria, adicionar, ver, excluir, senha das fotos) e `2_teste_gui_lacunas.py` (aviso da troca de senha, 5 tentativas, alerta de `.key` e de backup).
+- **Bateria 3:** `3_teste_pentest_fotos_validador.py` (processo separado das fotos, fuzzing) e `3_teste_pentest_planilha_blindada.py` (ZIP ambíguo, partes fora da lista, fórmula, vínculo, bomba, texto enganoso, caminho de rede, processo separado sem o segredo). Se o LibreOffice estiver instalado, ele também regrava um modelo e confere que a importação continua aceitando.
+- **Bateria 4:** `4_instalador.Tests.ps1` ganhou o hash combinado dos 6 fontes e os testes do `verificar_exe.ps1` (igual, diferente, ausente, não grava nada).
+- Todos usam cofres de teste em pasta temporária: nenhum toca no seu cofre.

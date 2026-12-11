@@ -66,7 +66,7 @@ if exist "pacotes_NAO_MEXER\LEIA-ME.txt" set "PACOTES=pacotes_NAO_MEXER/LEIA-ME.
 if exist "pacotes_NAO_MEXER\SHA256.txt" set "PACOTES=%PACOTES% pacotes_NAO_MEXER/SHA256.txt"
 git -c core.safecrlf=false add -u -- . > "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_ADD
-git -c core.safecrlf=false add -- .gitignore LICENSE README.md cofre_senhas.py icones_marcas.py fotos_cofre.py PLANO_AREA_DE_FOTOS.md instalar_cofre.ps1 baixar_pacotes_offline.ps1 consolidar_logs_compilacao.ps1 "1 - INSTALAR O COFRE - compila e instala.bat" "2 - TESTAR TUDO - roda todos os testes.bat" "3 - BAIXAR PACOTES - so para instalar sem internet.bat" "4 - ATUALIZAR MAPA DO CODIGO - trail.bat" "ENVIAR PRO GITHUB.bat" requirements.txt requirements-test-direct.in requirements-test-lock.txt ruff.toml ".github" documentacao testes ferramentas_windows_opcionais %PACOTES% >> "%LOG%" 2>&1
+git -c core.safecrlf=false add -- .gitignore LICENSE README.md cofre_senhas.py icones_marcas.py fotos_cofre.py fotos_validador.py processo_isolado.py planilha_segura.py PLANO_AREA_DE_FOTOS.md instalar_cofre.ps1 baixar_pacotes_offline.ps1 consolidar_logs_compilacao.ps1 "1 - INSTALAR O COFRE - compila e instala.bat" "2 - TESTAR TUDO - roda todos os testes.bat" "3 - BAIXAR PACOTES - so para instalar sem internet.bat" "4 - ATUALIZAR MAPA DO CODIGO - trail.bat" "ENVIAR PRO GITHUB.bat" requirements.txt requirements-test-direct.in requirements-test-lock.txt ruff.toml ".github" documentacao testes ferramentas_windows_opcionais %PACOTES% >> "%LOG%" 2>&1
 if errorlevel 1 goto ERRO_ADD
 git diff --cached --quiet
 if errorlevel 1 goto CRIAR_COMMIT

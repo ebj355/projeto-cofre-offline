@@ -49,9 +49,9 @@ r = c.Cofre.abrir(P, senha=S); ok(c.tentativas_restantes(P) == 10 and len(r.regi
 
 print("== 2) planilha selada SEM a aba do selo")
 os.chdir(W)
-with open(P, "rb") as fh: h = c._ler_cabecalho(fh.read(c.LIMITE_COFRE + 1))
-selo = (h["sal_k"], h["nonce_k"], h["wrap_k"])
-c.criar_modelo_planilha("m.xlsx", selo)
+_vc = c.Cofre.abrir(P, senha=S)
+c.criar_modelo_planilha("m.xlsx", _vc.emitir_modelo_planilha())      # selo v2, como a tela faz
+selo = _vc.dados_selo()
 def importa(nome, s=selo):
     try: c.ler_planilha(nome, selo=s, exigir_selo=c.IMPORTAR_SOMENTE_COM_SELO); return ""      # exatamente como a tela chama
     except ValueError as e: return str(e)

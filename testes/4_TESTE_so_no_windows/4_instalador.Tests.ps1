@@ -23,17 +23,17 @@ Describe 'instalar_cofre.ps1: funções auxiliares' {
         }
     }
 
-    It 'Test-PrefixoSha256 aceita 16+ caracteres iguais ao início do hash (sem diferenciar maiúsculas)' {
+    It 'Test-PrefixoSha256 aceita só o hash inteiro de 64 caracteres (sem diferenciar maiúsculas nem espaços nas pontas)' {
         $h = 'A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90' # pragma: allowlist secret
-        if (-not (Test-PrefixoSha256 $h 'a1b2c3d4e5f60718')) { throw 'devia aceitar' } # pragma: allowlist secret
-        if (-not (Test-PrefixoSha256 $h '  A1B2C3D4E5F60718293A  ')) { throw 'devia aceitar com espaços' }
+        if (-not (Test-PrefixoSha256 $h $h.ToLowerInvariant())) { throw 'devia aceitar o hash inteiro em minúsculas' }
+        if (-not (Test-PrefixoSha256 $h "  $h  ")) { throw 'devia aceitar com espaços nas pontas' }
     }
     It 'Test-PrefixoSha256 recusa curto, errado, vazio e não-hexadecimal' {
         $h = 'A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90' # pragma: allowlist secret
-        foreach ($ruim in 'a1b2c3d4e5f6071', 'a1b2c3d4e5f60719', '', 'n', 'a1b2c3d4e5f6071g', '................') { # pragma: allowlist secret
+        foreach ($ruim in 'a1b2c3d4e5f60718', $h.Substring(0, 32), $h.Substring(0, 63), ($h.Substring(0, 63) + '1'), '', 'n', ($h.Substring(0, 63) + 'G'), ('.' * 64)) { # 16/32/63 caracteres, 1 errado, vazio, não-hex
             if (Test-PrefixoSha256 $h $ruim) { throw "devia recusar: '$ruim'" }
         }
-        if (Test-PrefixoSha256 '' 'a1b2c3d4e5f60718') { throw 'hash vazio não pode aceitar nada' } # pragma: allowlist secret
+        if (Test-PrefixoSha256 '' $h) { throw 'hash vazio não pode aceitar nada' }
     }
     It 'Get-HashFonteConjunto vincula deterministicamente os dois arquivos-fonte' {
         $principal = 'A' * 64 # pragma: allowlist secret
@@ -49,6 +49,24 @@ Describe 'instalar_cofre.ps1: funções auxiliares' {
         $invalido = $false
         try { Get-HashFonteConjunto 'hash-invalido' $icones } catch { $invalido = $true }
         if (-not $invalido) { throw 'hash de fonte inválido devia ser recusado' }
+    }
+    It 'Get-HashFonteConjunto com 4 e 6 fontes (fotos, processo separado, planilha) muda se qualquer um mudar' {
+        $a = 'A' * 64; $b = 'B' * 64; $f = 'D' * 64; $v = 'E' * 64 # pragma: allowlist secret
+        $quatro = Get-HashFonteConjunto $a $b $f $v
+        if ($quatro -notmatch '^[0-9A-F]{64}$') { throw 'hash combinado inválido' }
+        if ($quatro -eq (Get-HashFonteConjunto $a $b)) { throw 'os módulos das fotos não entraram no combinado' }
+        if ($quatro -eq (Get-HashFonteConjunto $a $b ('C' * 64) $v)) { throw 'alterar fotos_cofre.py não alterou o hash' }
+        if ($quatro -eq (Get-HashFonteConjunto $a $b $f ('C' * 64))) { throw 'alterar fotos_validador.py não alterou o hash' }
+        $conteudo = Get-Content -LiteralPath $script:instalador -Raw
+        $seis = Get-HashFonteConjunto $a $b $f $v ('1' * 64) ('2' * 64)
+        if ($seis -eq $quatro) { throw 'processo_isolado.py e planilha_segura.py não entraram no combinado' }
+        if ($seis -eq (Get-HashFonteConjunto $a $b $f $v ('1' * 64) ('3' * 64))) { throw 'alterar planilha_segura.py não alterou o hash' }
+        foreach ($trecho in "Join-Path `$src 'fotos_cofre.py'", "Join-Path `$src 'fotos_validador.py'",
+                           "Join-Path `$src 'processo_isolado.py'", "Join-Path `$src 'planilha_segura.py'",
+                           '--include-module=fotos_cofre', '--include-module=fotos_validador',
+                           '--include-module=processo_isolado', '--include-module=planilha_segura') {
+            if ($conteudo -notmatch [regex]::Escape($trecho)) { throw "faltou no instalador: $trecho" }
+        }
     }
     It 'Test-ArquiteturaArm reconhece ARM64 e não confunde com x64' {
         if (-not (Test-ArquiteturaArm 'Arm64')) { throw 'Arm64' }
@@ -165,3 +183,45 @@ Describe 'instalar_cofre.ps1: funções auxiliares' {
         }
     }
 }
+
+# Lacuna L1 (RED_BLUE_LACUNAS_DO_COFRE.md): verificar_exe.ps1 confere o SHA-256 do programa e NUNCA grava nada.
+Describe 'ferramentas_windows_opcionais: verificar_exe.ps1 (somente leitura)' {
+    BeforeAll {
+        $aqui = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+        $script:verificador = Join-Path (Split-Path (Split-Path $aqui -Parent) -Parent) 'ferramentas_windows_opcionais\_scripts_internos_nao_mexer\verificar_exe.ps1'
+        $script:pasta = Join-Path $env:TEMP ('verificar_exe_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $script:pasta | Out-Null
+        $script:exe = Join-Path $script:pasta 'CofreSenhas.exe'
+        [IO.File]::WriteAllBytes($script:exe, [byte[]](1..200 | ForEach-Object { $_ % 256 }))
+        $script:hash = (Get-FileHash -LiteralPath $script:exe -Algorithm SHA256).Hash
+    }
+    AfterAll { Remove-Item -LiteralPath $script:pasta -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'IGUAL quando o SHA-256 inteiro bate (minúsculas e com espaços); só o começo é recusado' {
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $script:verificador -Caminho $script:exe -Esperado $script:hash -SemPergunta | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "hash certo devia dar IGUAL (código $LASTEXITCODE)" }
+        $comeco = ($script:hash -replace '(.{8})', '$1 ').ToLower()
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $script:verificador -Caminho $script:exe -Esperado $comeco -SemPergunta | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "hash inteiro (minúsculas, com espaços) devia dar IGUAL" }
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $script:verificador -Caminho $script:exe -Esperado $script:hash.Substring(0, 32) -SemPergunta | Out-Null
+        if ($LASTEXITCODE -ne 3) { throw "só o começo (32 caracteres) devia ser recusado (código 3)" }
+    }
+    It 'DIFERENTE quando um byte do programa muda, e arquivo ausente dá mensagem clara' {
+        $copia = Join-Path $script:pasta 'outro.exe'
+        $b = [IO.File]::ReadAllBytes($script:exe); $b[10] = $b[10] -bxor 1; [IO.File]::WriteAllBytes($copia, $b)
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $script:verificador -Caminho $copia -Esperado $script:hash -SemPergunta | Out-Null
+        if ($LASTEXITCODE -ne 1) { throw "um byte alterado devia dar DIFERENTE (código $LASTEXITCODE)" }
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $script:verificador -Caminho (Join-Path $script:pasta 'nao_existe.exe') -Esperado $script:hash -SemPergunta | Out-Null
+        if ($LASTEXITCODE -ne 2) { throw "arquivo ausente devia dar código 2" }
+    }
+    It 'não grava nada (a pasta fica igual) e não aceita comparar com menos de 64 caracteres' {
+        $antes = (Get-ChildItem -LiteralPath $script:pasta | ForEach-Object { $_.Name + $_.Length + $_.LastWriteTimeUtc.Ticks }) -join '|'
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $script:verificador -Caminho $script:exe -Esperado 'ABC' -SemPergunta | Out-Null
+        if ($LASTEXITCODE -ne 3) { throw "menos de 64 caracteres devia ser recusado (código 3)" }
+        $depois = (Get-ChildItem -LiteralPath $script:pasta | ForEach-Object { $_.Name + $_.Length + $_.LastWriteTimeUtc.Ticks }) -join '|'
+        if ($antes -ne $depois) { throw "o verificador gravou ou alterou algo na pasta" }
+        $txt = Get-Content -LiteralPath $script:verificador -Raw
+        if ($txt -match 'Set-Content|Out-File|WriteAll|Remove-Item|New-Item|Copy-Item|Move-Item') { throw "o verificador tem comando de gravação" }
+    }
+}
+

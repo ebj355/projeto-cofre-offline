@@ -298,7 +298,51 @@ else:
        "a estimativa usa a blindagem Alta recomendada para a memória livre deste computador")
 print("     No modo DOIS FATORES o atacante ainda precisaria acertar a chave de 160 bits junto: impraticável.")
 
-for x in (P, P + ".tmp"):
+print("\n19) Frase de seguranca pessoal: protecao, adulteracao e sinal em meta (L7)")
+chave = novo()
+c.gravar_frase_seguranca(P, "abacate dourado quarenta e dois")
+ok(os.path.exists(P + ".frase"), "arquivo .frase foi criado")
+with open(P + ".frase", "rb") as fh:
+    conteudo_frase = fh.read()
+if c.EH_WINDOWS:
+    ok(b"abacate" not in conteudo_frase, "a frase NAO aparece em texto puro no arquivo (protegida por DPAPI)")
+else:
+    print("  [--]   fora do Windows (dev/teste) a frase fica sem a camada DPAPI, por projeto (igual ao pc_local.bin)")
+ok(c.ler_frase_seguranca(P) == "abacate dourado quarenta e dois", "le a frase de volta certinho")
+
+# adultera 1 byte do arquivo .frase (simula corrupcao ou adulteracao)
+bruto_frase = bytearray(conteudo_frase)
+bruto_frase[len(bruto_frase) // 2] ^= 0xFF
+with open(P + ".frase", "wb") as fh:
+    fh.write(bytes(bruto_frase))
+ok(c.ler_frase_seguranca(P) is None, "frase adulterada volta None (nunca mostra frase errada)")
+ok(os.path.exists(P + ".frase"), "arquivo adulterado continua existindo (para a tela poder alarmar)")
+
+# volta a frase valida e liga o sinal em meta (como o dialogo da tela faz)
+c.gravar_frase_seguranca(P, "abacate dourado quarenta e dois")
+v = c.Cofre.abrir(P, SENHA)
+v.meta["frase_configurada"] = True
+v.salvar()
+v2 = c.Cofre.abrir(P, SENHA)
+ok(v2.meta.get("frase_configurada") is True, "sinal 'frase_configurada' sobrevive a salvar/reabrir")
+
+# ataque: apaga o arquivo .frase POR INTEIRO (nao so corrompe)
+os.remove(P + ".frase")
+v3 = c.Cofre.abrir(P, SENHA)
+sinal = v3.meta.get("frase_configurada")
+visivel = bool(c.ler_frase_seguranca(P))
+ok(sinal and not visivel, "sinal cifrado diz 'deveria ter frase' mesmo com o arquivo apagado por inteiro "
+                          "(a tela de desbloqueio alarmaria aqui; antes do L7 isso parecia 'nunca configurei')")
+
+# usuario remove a frase de verdade: sinal desliga, sem alarme
+c.gravar_frase_seguranca(P, "")
+v3.meta["frase_configurada"] = False
+v3.salvar()
+v4 = c.Cofre.abrir(P, SENHA)
+ok(v4.meta.get("frase_configurada") is False and c.ler_frase_seguranca(P) is None,
+   "remover a frase desliga o sinal (sem alarme falso depois)")
+
+for x in (P, P + ".tmp", P + ".frase"):
     if os.path.exists(x):
         os.remove(x)
 print("\n" + ("TODOS OS TESTES PASSARAM" if not falhas else f"FALHAS: {falhas}"))

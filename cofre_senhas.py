@@ -387,6 +387,14 @@ if "__compiled__" in globals():              # só no .exe: as bibliotecas vão 
     sys.path[:] = _tirar_pastas_inseguras_da_importacao(
         sys.path, sys.argv[0], os.path.dirname(os.path.abspath(__file__)), os.getcwd())
 
+# Fotos e planilhas: no .exe, o processo separado que lê arquivos de fora é o PRÓPRIO programa relançado com este
+# argumento (ver processo_isolado.py). Ele sai aqui, antes da tela, das chaves e de tudo mais: só lê uma imagem da
+# entrada padrão e devolve a resposta. Não recebe senha, chave nem caminho de arquivo. (No Python comum o processo
+# separado roda o processo_isolado.py direto, então isto só vale no .exe.)
+if "__compiled__" in globals() and len(sys.argv) > 2 and sys.argv[1] == "--cofre-processo-isolado":
+    import processo_isolado as _pi_worker
+    sys.exit(_pi_worker.rodar_worker(sys.argv[2:]))
+
 
 try:
     from argon2.low_level import hash_secret_raw, Type
@@ -424,6 +432,21 @@ else:
     if _del_imagem_original is not None:
         tk.Image.__del__ = _del_imagem_segura  # type: ignore[method-assign]
 
+    # Mesmo caso para as variáveis do Tk (StringVar, BooleanVar...): o log de depuração de 09/12 mostrou 21 vezes
+    # "Exception ignored in: Variable.__del__ ... RuntimeError: main thread is not in main loop" (o conserto acima só
+    # cobria a Image). Engolimos só RuntimeError/TclError, como na imagem.
+    _del_variavel_original = getattr(tk.Variable, "__del__", None)
+
+    def _del_variavel_segura(self):
+        try:
+            if _del_variavel_original is not None:
+                _del_variavel_original(self)
+        except (RuntimeError, tk.TclError):
+            pass
+
+    if _del_variavel_original is not None:
+        tk.Variable.__del__ = _del_variavel_segura  # type: ignore[method-assign]
+
 # SEGURANÇA: ao criar a janela, o Tkinter EXECUTA os arquivos ".Tk.py", ".<programa>.py" (e ".tcl") da pasta HOME ou,
 # no Windows (que não tem HOME), da pasta atual: a do próprio programa/pendrive. Um arquivo solto ali rodaria DENTRO
 # do cofre e leria a senha mestra. O cofre não usa esses perfis, então ficam desligados antes de qualquer janela.
@@ -443,6 +466,10 @@ try:
     from icones_marcas import normalizar as normalizar_marca
     from icones_marcas import grupo_da_marca
     from icones_marcas import APARENCIAS_DISCRETAS, fotos_discretas
+    import fotos_cofre                # área de fotos: formato, chaves e cifra (sem tela e sem Pillow)
+    import fotos_validador            # processo separado que confere e limpa cada foto (Pillow fora do cofre)
+    import planilha_segura            # selo v2 da planilha e leitura dela no processo separado
+    import processo_isolado           # o processo separado comum (fotos e planilhas)
 except ImportError as e:
     _aviso_fatal(_NOME_APP, "Falta Pillow para desenhar os ícones locais das marcas.\n\n"
                  "Abra o PowerShell e rode:\n    python -m pip install pillow\n\n"
@@ -485,11 +512,20 @@ NIVEIS = {"alto": (4, 262144),     # 256 MiB por tentativa
 LIMITE_COFRE = 200 * 1024 * 1024  # tamanho máximo aceito para um arquivo de cofre
 RP_ID = "cofre-de-senhas.local"    # identificador do cofre para as chaves FIDO
 MAX_FIDO = 8
-TENTATIVAS_PADRAO = 3             # erros seguidos até a autodestruição (muda-se dentro do cofre: ⋯ > Tentativas erradas)
+# Erros seguidos até a autodestruição (muda-se dentro do cofre: ⋯ > Tentativas erradas). Era 3; lacuna L3 (10/12/2026):
+# 5 reduz o risco de sabotagem ou erro de digitação apagar o cofre e não ajuda ataque offline (cópia não tem contador).
+TENTATIVAS_PADRAO = 5
 TAM_BLOCO = 4096                   # dados preenchidos até múltiplo disto (esconde a quantidade de itens)
 
 PARALELISMO = 2
 MIN_SENHA = 14
+
+# Comunicação oficial (lacuna "golpe se passando pela empresa/suporte do cofre", 10/12/2026): telefone e e-mail
+# fixos, gravados aqui dentro do programa, para o usuário CONFERIR qualquer contato que diga ser "oficial" antes de
+# confiar nele. É só leitura na tela (não dá para editar pela interface) e nunca sai do computador. PREENCHER com os
+# dados reais antes de divulgar o cofre; por enquanto ficam os valores de exemplo abaixo.
+TELEFONE_OFICIAL = "(xx) xxxxx-xxxx"  # provisório: ainda não há telefone oficial (trocar pelo real)
+EMAIL_OFICIAL = "xxxxx@xxxxx.xxx"  # provisório: ainda não há e-mail oficial (trocar pelo real)
 
 
 class SenhaIncorreta(Exception):
@@ -1411,14 +1447,15 @@ if EH_WINDOWS:
         _fields_ = [("cbData", ctypes.c_uint32), ("pbData", ctypes.POINTER(ctypes.c_ubyte))]
 
 
-def _dpapi(dado, proteger):
-    """CryptProtectData/CryptUnprotectData (escopo do usuário, sem janela). Devolve bytes ou None se falhar."""
+def _dpapi(dado, proteger, entropia_b=b"cofre-segredo-local-v1"):
+    """CryptProtectData/CryptUnprotectData (escopo do usuário, sem janela). Devolve bytes ou None se falhar.
+    `entropia_b` separa por domínio quem usa a DPAPI aqui dentro (segredo do computador x frase de segurança):
+    um blob gravado com uma entropia nunca decifra com outra, mesmo sendo o mesmo usuário do Windows."""
     if not EH_WINDOWS:
         return None
     try:
         crypt32, kernel32 = ctypes.windll.crypt32, ctypes.windll.kernel32
         entrada = _Blob(len(dado), ctypes.cast(ctypes.create_string_buffer(dado, len(dado)), ctypes.POINTER(ctypes.c_ubyte)))
-        entropia_b = b"cofre-segredo-local-v1"
         entropia = _Blob(len(entropia_b), ctypes.cast(ctypes.create_string_buffer(entropia_b, len(entropia_b)),
                                                       ctypes.POINTER(ctypes.c_ubyte)))
         saida = _Blob()
@@ -2500,8 +2537,129 @@ def destruir(caminho):
             _destruir_um(extra)
         except OSError:
             pass
+    _destruir_pasta_fotos(caminho)                          # a área de fotos some junto (fotos e índice)
+    try:                                       # a frase de segurança não é secreta, mas não faz sentido sobrar
+        os.remove(_caminho_frase_seguranca(caminho))
+    except OSError:
+        pass
     # Não desvincule as travas: outro processo pode estar usando o mesmo arquivo para sincronizar gravações.
     _destruir_um(caminho)
+
+
+def caminho_de_rede(caminho):
+    """True se o arquivo está numa pasta de rede (\\\\servidor\\..., //servidor/...) ou numa unidade de rede mapeada.
+    Abrir arquivo de rede faz o Windows mandar suas credenciais ao servidor: fotos e planilhas são recusadas ali."""
+    c = str(caminho or "")
+    if c[:4] in ("\\\\?\\", "\\\\.\\") and c[4:8].upper() != "UNC\\":
+        c = c[4:]                                   # \\?\C:\... (caminho longo local) não é rede
+    if c.startswith(("\\\\", "//")):
+        return True
+    if EH_WINDOWS:
+        try:
+            raiz = os.path.splitdrive(os.path.abspath(c))[0]
+            if raiz.startswith(("\\\\", "//")):
+                return True
+            if raiz:
+                return ctypes.windll.kernel32.GetDriveTypeW(raiz + "\\") == 4      # DRIVE_REMOTE
+        except (OSError, AttributeError, ValueError):
+            return False
+    return False
+
+
+def ler_arquivo_comum(caminho, limite):
+    """Lê um ARQUIVO COMUM local com teto de bytes. Recusa pasta de rede, atalho/link e o que não for arquivo."""
+    if caminho_de_rede(caminho):
+        raise OSError(errno.EACCES, "Arquivos em pasta de rede não são aceitos (o Windows enviaria suas credenciais "
+                                    "ao servidor). Copie o arquivo para uma pasta do computador.")
+    if os.path.islink(caminho) or not os.path.isfile(caminho):
+        raise OSError(errno.EINVAL, "Escolha um arquivo comum (não atalho nem pasta).")
+    with open(caminho, "rb") as fh:
+        return fh.read(limite + 1)
+
+
+_NOMES_NUVEM = ("onedrive", "dropbox", "google drive", "googledrive", "meu drive", "my drive", "icloud", "box sync",
+                "mega", "pcloud", "nextcloud", "owncloud", "sync.com")
+
+
+def pasta_de_nuvem(caminho):
+    """True se o caminho PARECE estar numa pasta que sincroniza com a nuvem (OneDrive, Dropbox, Google Drive, iCloud...).
+    É só ajuda (nem toda sincronização é detectável): o cofre AVISA, não impede."""
+    alvo = os.path.normcase(os.path.abspath(str(caminho or "")))
+    for var in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+        raiz = os.environ.get(var)
+        if raiz and alvo.startswith(os.path.normcase(os.path.abspath(raiz))):
+            return True
+    partes = [p.lower() for p in re.split(r"[\\/]+", alvo) if p]
+    return any(any(n == p or p.startswith(n + " ") or p.startswith(n + "-") for n in _NOMES_NUVEM) for p in partes)
+
+
+def mesma_unidade(a, b):
+    """True se os dois caminhos estão no mesmo disco/pendrive (Windows: mesma letra; fora dele: mesmo dispositivo)."""
+    try:
+        if EH_WINDOWS:
+            return os.path.splitdrive(os.path.abspath(a))[0].lower() == os.path.splitdrive(os.path.abspath(b))[0].lower()
+        return os.stat(os.path.dirname(os.path.abspath(a)) or ".").st_dev == os.stat(
+            os.path.dirname(os.path.abspath(b)) or ".").st_dev
+    except OSError:
+        return False
+
+
+def alertas_de_guarda(caminho):
+    """Alertas sobre ONDE as coisas estão guardadas (lacunas L5.3 e L3): arquivo .key na mesma pasta do cofre (a
+    chave deixa de ser segundo fator) e lembrete de backup fora da pasta (a autodestruição apaga o cofre e as cópias
+    da mesma pasta). Só lê nomes de arquivos; não abre nada."""
+    alertas = []
+    pasta = os.path.dirname(os.path.abspath(caminho)) or "."
+    try:
+        chaves = [n for n in os.listdir(pasta) if n.lower().endswith(".key")]
+    except OSError:
+        chaves = []
+    if chaves:
+        alertas.append(f"Há arquivo de chave de acesso ({chaves[0]}) na MESMA pasta do cofre: quem copiar a pasta leva "
+                       "o cofre e a chave juntos, e a chave deixa de ser um segundo fator. Guarde-a em OUTRO pendrive "
+                       "e apague daqui.")
+    alertas.append("Backup FORA desta pasta: se as tentativas de senha acabarem, a autodestruição apaga o cofre e as "
+                   "cópias desta mesma pasta. Só um backup em outro lugar (⋯ > Backup do cofre) salva seus dados.")
+    return alertas
+
+
+def pasta_fotos(caminho):
+    """Pasta da área de fotos do cofre: "<cofre>.fotos" (segue o padrão "começa com o nome do cofre")."""
+    return caminho + ".fotos"
+
+
+def _destruir_pasta_fotos(caminho):
+    """Sobrescreve e apaga cada arquivo da área de fotos e depois a pasta. Pasta que é atalho (link) só perde o nome:
+    nunca segue o link para apagar o que está do outro lado."""
+    pasta = pasta_fotos(caminho)
+    try:
+        if os.path.islink(pasta):
+            os.remove(pasta)
+            return
+        if not os.path.isdir(pasta):
+            return
+        for nome in os.listdir(pasta):
+            alvo = os.path.join(pasta, nome)
+            if os.path.isfile(alvo) or os.path.islink(alvo):
+                try:
+                    _destruir_um(alvo)
+                except OSError:
+                    pass
+        os.rmdir(pasta)
+    except OSError:
+        pass
+
+
+def _deps_fotos():
+    """O que o fotos_cofre.py usa do cofre (ele não importa este arquivo, para não haver importação circular)."""
+    return fotos_cofre.Dependencias(derivar_chave, _gravar_atomico, nova_chave_acesso, ler_chave_acesso, _destruir_um)
+
+
+class FotosEspere(fotos_cofre.ErroFotos):
+    """Senha das fotos errada há pouco: espere `segundos` antes de tentar de novo (nada é apagado)."""
+    def __init__(self, segundos):
+        super().__init__(f"Senha das fotos errada. Espere {segundos} s para tentar de novo.")
+        self.segundos = segundos
 
 
 @_com_apoio_liberado
@@ -2733,6 +2891,56 @@ def info_pc(caminho):
 def tentativas_restantes(caminho):
     """Quantas tentativas erradas ainda restam, lendo só o cabeçalho (sem senha)."""
     return info_cofre(caminho)[0]
+
+
+MAX_FRASE_SEGURANCA = 60   # caracteres; cabe numa linha da tela de desbloqueio
+_ENTROPIA_FRASE = b"cofre-frase-seguranca-v1"   # diferente da entropia do pc_local.bin (segredos não se confundem)
+
+
+def _caminho_frase_seguranca(caminho):
+    """Caminho do arquivo que guarda a frase de segurança, ao lado do cofre."""
+    return caminho + ".frase"
+
+
+def ler_frase_seguranca(caminho):
+    """Lê a frase de segurança pessoal (sem precisar da senha mestra: ela precisa aparecer ANTES de você digitar a
+    senha). Protegida com DPAPI (como o pc_local.bin: só decifra rodando como o MESMO usuário do Windows que a
+    configurou) e selada com SHA-256 contra adulteração do arquivo. None se não houver frase, o arquivo não puder
+    ser lido, a proteção não decifrar (outro usuário/computador) ou o selo não bater (arquivo corrompido ou trocado
+    por outro conteúdo) — nos três casos é mais seguro não mostrar nada do que mostrar uma frase errada."""
+    try:
+        with open(_caminho_frase_seguranca(caminho), "rb") as f:
+            bruto_arquivo = f.read(8192)
+    except OSError:
+        return None
+    if len(bruto_arquivo) <= 32:
+        return None
+    selo, protegido = bruto_arquivo[:32], bruto_arquivo[32:]
+    bruto = _dpapi(protegido, False, _ENTROPIA_FRASE) if EH_WINDOWS else protegido
+    if not bruto or not secrets.compare_digest(hashlib.sha256(bruto).digest(), selo):
+        return None
+    texto = bruto.decode("utf-8", errors="replace")
+    texto = " ".join(texto.split())[:MAX_FRASE_SEGURANCA].strip()
+    return texto or None
+
+
+def gravar_frase_seguranca(caminho, texto):
+    """Grava (ou remove, se texto vazio) a frase de segurança ao lado do cofre, protegida com DPAPI (fora do
+    Windows, só em desenvolvimento/testes, fica sem a camada do Windows) e selada com SHA-256."""
+    texto = " ".join((texto or "").split())[:MAX_FRASE_SEGURANCA].strip()
+    alvo = _caminho_frase_seguranca(caminho)
+    if not texto:
+        try:
+            os.remove(alvo)
+        except OSError:
+            pass
+        return
+    bruto = texto.encode("utf-8")
+    protegido = _dpapi(bruto, True, _ENTROPIA_FRASE) if EH_WINDOWS else bruto
+    if not protegido:
+        raise OSError("Não foi possível proteger a frase de segurança neste computador (DPAPI indisponível).")
+    selo = hashlib.sha256(bruto).digest()
+    _gravar_atomico(alvo, selo + protegido)
 
 
 def _hash_registros(itens):
@@ -5430,6 +5638,213 @@ class Cofre:
         except (OSError, ValueError, TypeError):
             pass
 
+    # ----- selo da planilha de importação (PLANO_BLINDAGEM_PLANILHA.md) -----
+    # meta["selo"]: 32 bytes aleatórios (base64) que só existem DENTRO do cofre cifrado. Acompanham o cofre em troca de
+    # senha, troca de chave interna, recuperação e cópias .bak; somem com a autodestruição. meta["selo_ids"]: modelos
+    # emitidos (id + data, no máximo 20), cada um vale por 30 dias e para UMA importação.
+    def selo_segredo(self, criar=True):
+        """Segredo do selo (bytes). Cofre antigo sem segredo: cria no primeiro uso e salva."""
+        valor = self.meta.get("selo") if isinstance(self.meta, dict) else None
+        try:
+            segredo = base64.b64decode(valor, validate=True) if isinstance(valor, str) else b""
+        except (ValueError, TypeError):
+            segredo = b""
+        if len(segredo) == planilha_segura.TAM_SEGREDO:
+            return segredo
+        if not criar:
+            return None
+        segredo = planilha_segura.novo_segredo()
+        self.meta["selo"] = base64.b64encode(segredo).decode("ascii")
+        self.meta["selo_ids"] = []
+        self.salvar()
+        return segredo
+
+    def registro_modelos(self):
+        """Modelos de planilha emitidos e ainda válidos (lista de {"id", "criado"})."""
+        reg = self.meta.get("selo_ids") if isinstance(self.meta, dict) else None
+        return [dict(e) for e in reg if isinstance(e, dict)] if isinstance(reg, list) else []
+
+    def emitir_modelo_planilha(self):
+        """Campos do selo de um modelo NOVO (já registrado no cofre e salvo)."""
+        segredo = self.selo_segredo()
+        abas = [(a, "visible") for a in planilha_segura.ABAS_DO_MODELO] + [(planilha_segura.ABA_SELO, "veryHidden")]
+        campos, entrada = planilha_segura.emitir(segredo, CABECALHO_COMPLETO, abas)
+        zerar_objeto(segredo, permitir_compartilhado=True)
+        self.meta["selo_ids"] = planilha_segura.registrar(self.registro_modelos(), entrada)
+        self.salvar()
+        return campos
+
+    def dados_selo(self):
+        """O que ler_planilha precisa para conferir o selo: segredo e registro de modelos."""
+        return {"segredo": self.selo_segredo(), "registro": self.registro_modelos()}
+
+    def consumir_modelo(self, id_modelo):
+        """Uso único: depois de importar, o modelo deixa de valer."""
+        self.meta["selo_ids"] = planilha_segura.consumir(self.registro_modelos(), id_modelo)
+        self.salvar()
+
+    def invalidar_modelos(self):
+        """Troca o segredo do selo: TODOS os modelos baixados antes deixam de valer (modelo vazou, cofre restaurado)."""
+        self.meta["selo"] = base64.b64encode(planilha_segura.novo_segredo()).decode("ascii")
+        self.meta["selo_ids"] = []
+        self.salvar()
+
+    # ----- área de fotos (PLANO_AREA_DE_FOTOS.md, etapa 3) -----
+    # O cofre guarda, cifrado em meta["fotos"]: o id que liga a área a este cofre, o contador "seq" do índice (avisa se
+    # alguém voltar uma cópia antiga da pasta) e, conforme o modo: "chave" (padrão) ou "segredo" (camada extra, dois de
+    # dois: a senha das fotos só funciona junto com este segredo, então copiar só a pasta não basta para atacá-la).
+    ESPERA_FOTOS_MAX = 300                  # segundos: teto da espera depois de várias senhas das fotos erradas
+
+    def fotos_info(self):
+        """dict com "id" (e "chave" no modo padrão) se este cofre tem área de fotos; senão None."""
+        info = self.meta.get("fotos") if isinstance(self.meta, dict) else None
+        if not isinstance(info, dict) or not isinstance(info.get("id"), str):
+            return None
+        try:
+            if len(bytes.fromhex(info["id"])) != 16:
+                return None
+        except ValueError:
+            return None
+        return info
+
+    def fotos_existe(self):
+        """True se o cofre tem área de fotos E o índice está no disco."""
+        pasta = pasta_fotos(self.caminho)
+        nomes = [fotos_cofre.NOME_INDICE] + [f"{fotos_cofre.NOME_INDICE}.bak{i}"
+                                             for i in range(1, fotos_cofre.COPIAS_INDICE + 1)]
+        return self.fotos_info() is not None and any(os.path.isfile(os.path.join(pasta, n)) for n in nomes)
+
+    def fotos_usa_senha_propria(self):
+        """True no modo "camada extra" (a chave não está guardada dentro do cofre)."""
+        info = self.fotos_info()
+        return info is not None and not info.get("chave")
+
+    def _fotos_b64(self, nome):
+        """Bytes de meta["fotos"][nome] (chave ou segredo), ou None."""
+        valor = (self.fotos_info() or {}).get(nome)
+        if not valor:
+            return None
+        try:
+            return base64.b64decode(valor, validate=True)
+        except (ValueError, TypeError) as e:
+            raise fotos_cofre.ErroChaveErrada("Os dados das fotos guardados no cofre estão danificados.") from e
+
+    def _fotos_registrar_seq(self, seq):
+        """Depois de cada gravação do índice: guarda o contador no cofre (detecta volta de cópia antiga)."""
+        info = self.fotos_info()
+        if info is not None and seq > int(info.get("seq", 0) or 0):
+            info["seq"] = seq
+            self.salvar()
+
+    def fotos_criar(self, modo, senha=None, custo=None):
+        """Cria a área de fotos e já salva o cofre. Devolve (area, codigo_de_recuperacao); o código só existe na
+        camada extra e deve ser mostrado UMA vez. Se o cofre não puder ser salvo, a área recém-criada é apagada."""
+        if self.fotos_info() is not None:
+            raise fotos_cofre.ErroFotos("Este cofre já tem uma área de fotos.")
+        pasta = pasta_fotos(self.caminho)
+        if os.path.lexists(pasta) and (os.path.islink(pasta) or os.listdir(pasta)):
+            raise fotos_cofre.ErroFotos("Já existe uma pasta de fotos ao lado do cofre que não pertence a ele.")
+        id_cofre = secrets.token_bytes(16)
+        segredo = secrets.token_bytes(fotos_cofre.TAM_SEGREDO) if modo == fotos_cofre.MODO_EXTRA else None
+        area, codigo = fotos_cofre.criar_area(pasta, id_cofre, _deps_fotos(), modo, senha=senha,
+                                              custo=custo or fotos_cofre.CUSTO_PADRAO, segredo=segredo)
+        info = {"id": id_cofre.hex(), "seq": area.seq}
+        if modo == fotos_cofre.MODO_PADRAO:
+            info["chave"] = base64.b64encode(area.chave_para_guardar()).decode("ascii")
+        else:
+            info["segredo"] = base64.b64encode(segredo).decode("ascii")
+        self.meta["fotos"] = info
+        try:
+            self.salvar()
+        except BaseException:
+            self.meta.pop("fotos", None)
+            area.fechar()
+            _destruir_pasta_fotos(self.caminho)
+            raise
+        self.fechar_fotos()
+        area.indice_antigo = False
+        area.ao_gravar = self._fotos_registrar_seq
+        self._area_fotos = area
+        return area, codigo
+
+    def fotos_abrir(self, senha=None, codigo=None):
+        """Abre a área. Modo padrão: sem argumentos. Camada extra: `senha` das fotos OU `codigo` de recuperação.
+        Senha/código errado NUNCA apaga nada: só faz esperar (2, 4, 8... s, até ESPERA_FOTOS_MAX) - FotosEspere."""
+        info = self.fotos_info()
+        if info is None:
+            raise fotos_cofre.ErroAreaInexistente("Este cofre ainda não tem área de fotos.")
+        resta = getattr(self, "_fotos_bloqueado_ate", 0.0) - time.monotonic()
+        if resta > 0:
+            raise FotosEspere(int(resta) + 1)
+        chave = self._fotos_b64("chave")
+        segredo = self._fotos_b64("segredo")
+        try:
+            area = fotos_cofre.abrir_area(pasta_fotos(self.caminho), bytes.fromhex(info["id"]), _deps_fotos(),
+                                          chave=chave, senha=senha, codigo=codigo, segredo=segredo)
+        except fotos_cofre.ErroChaveErrada:
+            if chave is None:                  # só conta palpite de senha/código (a chave do cofre não é palpite)
+                self._fotos_erros = getattr(self, "_fotos_erros", 0) + 1
+                self._fotos_bloqueado_ate = time.monotonic() + min(2 ** self._fotos_erros, self.ESPERA_FOTOS_MAX)
+            raise
+        finally:
+            zerar_objeto(chave, permitir_compartilhado=True)
+            zerar_objeto(segredo, permitir_compartilhado=True)
+        self._fotos_erros = 0
+        self.fechar_fotos()
+        # Índice mais velho que o último que este cofre gravou = alguém voltou uma cópia antiga da pasta de fotos
+        # (fotos apagadas podem reaparecer e as novas sumir). Não é erro: a tela avisa.
+        area.indice_antigo = area.seq < int(info.get("seq", 0) or 0)
+        area.ao_gravar = self._fotos_registrar_seq
+        self._area_fotos = area
+        return area
+
+    def fotos_area(self):
+        """A área aberta nesta sessão (ou None)."""
+        return getattr(self, "_area_fotos", None)
+
+    def fechar_fotos(self):
+        """Tranca a área de fotos: apaga a chave das fotos da memória. Chamado ao bloquear/fechar o cofre."""
+        area = getattr(self, "_area_fotos", None)
+        self._area_fotos = None
+        if area is not None:
+            area.fechar()
+
+    def fotos_para_senha_propria(self, senha):
+        """Padrão -> camada extra. Devolve o código de recuperação (mostrar uma vez). Primeiro regrava o índice com
+        a senha nova; só depois tira a chave de dentro do cofre (se o cofre não salvar, a chave continua lá e nada
+        se perde)."""
+        area = self.fotos_area()
+        if area is None:
+            raise fotos_cofre.ErroAreaFechada("Abra a área de fotos antes.")
+        info = self.fotos_info()
+        # 1) o segredo entra no cofre ANTES (a chave continua lá: se algo falhar, nada se perde)
+        segredo = self._fotos_b64("segredo") or secrets.token_bytes(fotos_cofre.TAM_SEGREDO)
+        if not info.get("segredo"):
+            info["segredo"] = base64.b64encode(segredo).decode("ascii")
+            self.salvar()
+        # 2) o índice passa a exigir senha + segredo; 3) só então a chave sai do cofre
+        area.definir_segredo(segredo)
+        zerar_objeto(segredo, permitir_compartilhado=True)
+        codigo = area.para_modo_extra(senha)
+        info.pop("chave", None)
+        self.salvar()
+        return codigo
+
+    def fotos_para_chave_do_cofre(self, senha_atual):
+        """Camada extra -> padrão. Primeiro guarda a chave no cofre (e salva); só depois tira a senha do índice."""
+        area = self.fotos_area()
+        if area is None:
+            raise fotos_cofre.ErroAreaFechada("Abra a área de fotos antes.")
+        area._conferir_senha_atual(senha_atual)
+        info = self.fotos_info()
+        chave = bytes(area._chave)
+        info["chave"] = base64.b64encode(chave).decode("ascii")
+        zerar_objeto(chave, permitir_compartilhado=True)
+        self.salvar()
+        area.para_modo_padrao(senha_atual)
+        info.pop("segredo", None)
+        self.salvar()
+
     # ----- chave FIDO (as alterações só ficam valendo depois de salvar()) -----
     def salt_fido(self):
         """Salt usado para pedir o segredo à chave FIDO (o mesmo para todas as chaves do cofre)."""
@@ -5615,7 +6030,14 @@ class Cofre:
     def fechar(self):
         """Descarta as chaves e os itens da memória. Além de soltar as referências, sobrescreve com zeros
         (melhor esforço, só CPython) as chaves e os textos dos itens, para não sobrarem na RAM do processo."""
+        self.fechar_fotos()                 # a chave das fotos sai da memória junto com as do cofre
         with _TRAVA_SALVAR:
+            info_fotos = self.meta.get("fotos") if isinstance(self.meta, dict) else None
+            if isinstance(info_fotos, dict):
+                zerar_objeto(info_fotos.get("chave"), permitir_compartilhado=True)
+                zerar_objeto(info_fotos.get("segredo"), permitir_compartilhado=True)
+            if isinstance(self.meta, dict):
+                zerar_objeto(self.meta.get("selo"), permitir_compartilhado=True)
             for k in ("dek", "_ks", "_kb", "_F", "_G", "_vkey", "chave_gerada"):
                 zerar_objeto(getattr(self, k, None), permitir_compartilhado=True)
             for m in (self._vmacs or []):
@@ -6083,10 +6505,22 @@ def _destruir_quarentena(pasta):
         pass
 
 
+# Lacuna L2 (RED_BLUE_LACUNAS_DO_COFRE.md): o cofre só apaga as cópias que ele mesmo mantém na pasta. Cópias feitas
+# fora (nuvem, pendrive, backups seus) continuam abrindo com a senha antiga e têm os dados daquela época.
+AVISO_DEPOIS_DA_TROCA = (
+    "Senha mestra alterada e a chave interna dos dados foi RENOVADA: a senha antiga não abre mais ESTE arquivo.\n\n"
+    "{copias}"
+    "IMPORTANTE: cópias antigas FORA desta pasta (histórico da nuvem, pendrive de backup, cópias que você fez) "
+    "AINDA ABREM COM A SENHA ANTIGA e têm os dados daquela época. O cofre não tem como apagá-las.\n\n"
+    "• Se você trocou porque a senha VAZOU: crie um cofre NOVO, troque as senhas guardadas dentro dele (as dos sites) "
+    "e apague os backups antigos.\n"
+    "• Em qualquer caso: faça um backup novo agora (⋯ > Backup do cofre) e escreva a data nele.")
+
+
 IMPORTAR_SOMENTE_COM_SELO = True     # True: o cofre só importa planilhas GERADAS POR ELE (modelo com selo conferido)
 
 
-def ler_planilha(caminho, tempo_limite=None, selo=None, exigir_selo=False):
+def ler_planilha(caminho, tempo_limite=None, selo=None, exigir_selo=False, info=None):
     """Importação em QUARENTENA. Retorna (registros, avisos). Etapas, todas antes de tocar no cofre:
     1) lê o arquivo UMA vez para a memória (limite 50 MB) e confere os 'magic bytes' (identidade real);
     2) analisa CSV diretamente dessa captura imutável; XLSX/XLSM são copiados para a quarentena privada;
@@ -6096,14 +6530,21 @@ def ler_planilha(caminho, tempo_limite=None, selo=None, exigir_selo=False):
     'selo' = (sal_k, nonce_k, wrap_k) do cofre aberto: com ele o SELO DE AUTENTICIDADE da planilha (modelo gerado
     pelo cofre) é conferido; selo falso ou estrutura alterada recusa a importação.
     'exigir_selo' = True: aceita SOMENTE planilha .xlsx com selo válido deste cofre (CSV, planilha comum, selo de
-    outro cofre ou sem selo são recusados antes de ler qualquer dado)."""
+    outro cofre ou sem selo são recusados antes de ler qualquer dado). Nesse caminho (o do programa) a leitura é
+    feita no PROCESSO SEPARADO (planilha_segura), que não recebe o segredo; 'selo' = Cofre.dados_selo() e 'info'
+    (dict) recebe o "id_modelo" para o modelo ser consumido depois de importado (uso único)."""
     import threading
     import tempfile
+    if caminho_de_rede(caminho):
+        raise ValueError("Planilhas em pasta de rede não são aceitas (o Windows enviaria suas credenciais ao "
+                         "servidor). Copie o arquivo para uma pasta do computador. Nada foi importado.")
     ext = os.path.splitext(caminho)[1].lower()
     with open(caminho, "rb") as fo:
         dados = fo.read(LIMITE_ARQUIVO + 1)
     if len(dados) > LIMITE_ARQUIVO:
         raise ValueError("Arquivo muito grande (limite de 50 MB).")
+    if exigir_selo:
+        return _ler_planilha_isolada(dados, ext, selo, tempo_limite, info)
     if ext not in (".xlsx", ".xlsm", ".csv"):
         return _ler_planilha_arquivo(caminho, selo, exigir_selo)   # mensagens humanas de formato não suportado
     verificar_assinatura(dados[:16], ext)
@@ -6153,6 +6594,47 @@ def ler_planilha(caminho, tempo_limite=None, selo=None, exigir_selo=False):
                 if not os.path.exists(quarentena):
                     break
                 time.sleep(0.5)
+
+
+def _ler_planilha_isolada(dados, ext, selo, tempo_limite=None, info=None):
+    """Caminho do programa (IMPORTAR_SOMENTE_COM_SELO): só .xlsx do modelo, lido no processo separado, selo v2
+    conferido aqui (o único lugar com o segredo), só a aba 'Senhas'. Devolve (registros, avisos)."""
+    if ext != ".xlsx":
+        motivo = ("Planilhas .xlsm (com macro) não são aceitas." if ext == ".xlsm" else
+                  "Arquivos CSV e outros formatos não têm como ser confirmados pelo cofre.")
+        raise ValueError("IMPORTAÇÃO SEGURA: o cofre só aceita a planilha GERADA POR ELE.\n\n" + motivo +
+                         " Baixe o modelo em  ⋯ > Baixar modelo de planilha,  cole suas linhas na aba 'Senhas' e "
+                         "salve como .xlsx.\n\nNada foi lido nem importado.")
+    verificar_assinatura(dados[:16], ext)
+    if not selo or not selo.get("segredo"):
+        raise ValueError("O cofre não conseguiu conferir o selo desta planilha. Nada foi importado.")
+    try:
+        lido = planilha_segura.ler_no_processo_separado(dados, tempo_limite or TEMPO_LIMITE_LEITURA_S)
+    except processo_isolado.ErroRecusa as e:
+        raise ValueError(str(e)) from None
+    try:
+        id_modelo = planilha_segura.conferir(selo["segredo"], lido["selo"], lido["abas"], lido["cabecalho"],
+                                             selo.get("registro"))
+    except planilha_segura.ErroSelo as e:
+        raise ValueError("SELO DE AUTENTICIDADE: importação recusada.\n\n" + str(e) + "\n\nNada foi lido nem "
+                         "importado. Baixe um modelo novo em  ⋯ > Baixar modelo de planilha  e preencha apenas as "
+                         "linhas da aba 'Senhas'.") from None
+    if tuple(lido["cabecalho"][:len(CABECALHO_COMPLETO)]) != CABECALHO_COMPLETO:
+        raise ValueError("SELO DE AUTENTICIDADE: as colunas da aba 'Senhas' não são as do modelo. Nada foi importado.")
+    registros, avisos = _linhas_para_registros(lido["linhas"], "Senhas", "")
+    avisos = ["🛡 OK Selo de autenticidade confere: modelo gerado por este cofre em "
+              f"{lido['selo']['criado_utc'][:10]} (código {id_modelo[:8].upper()}).",
+              "🛡 OK Lida no processo separado: só a aba 'Senhas', sem fórmulas, macros, vínculos nem abas escondidas."
+              ] + avisos
+    n_exemplos = sum(1 for r in registros if _e_exemplo(r))
+    registros = [r for r in registros if not _e_exemplo(r)]
+    if n_exemplos:
+        avisos.append(f"{n_exemplos} linha(s) de EXEMPLO (Conta começando com 'EXEMPLO') foram ignoradas.")
+    avisos += ["🛡 " + a for a in varrer_registros(registros)]
+    avisos += avisos_texto_enganoso(registros)
+    if info is not None:
+        info["id_modelo"] = id_modelo
+    return sanear_registros(registros), avisos
 
 
 def _ler_planilha_arquivo(caminho, selo=None, exigir_selo=False, dados_csv=None):
@@ -6316,7 +6798,56 @@ def _ler_planilha_arquivo(caminho, selo=None, exigir_selo=False, dados_csv=None)
     if any(r.get("pin", "").isdigit() and len(r["pin"]) < 4 for r in registros):
         avisos.append("Alguns PINs têm menos de 4 dígitos. Se o Excel apagou zeros à esquerda "
                       "(ex.: 0123 virou 123), corrija esses itens depois de importar.")
+    avisos += avisos_texto_enganoso(registros)
     return registros, avisos
+
+
+# Caracteres que não aparecem na tela mas mudam o texto (espaço de largura zero, hífen invisível, marcas de direção):
+# servem para um item "parecer" outro site (achado P8). Saem dos campos de texto comum; senhas nunca são alteradas.
+_FORMATACAO_INVISIVEL = re.compile("[\u00ad\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e"
+                                   "\u2060-\u206f\u3164\ufeff\uffa0]")
+_ALFABETOS_CONFUNDIVEIS = {"LATIN", "CYRILLIC", "GREEK", "ARMENIAN", "CHEROKEE"}
+
+
+def _alfabetos(texto):
+    import unicodedata
+    vistos = set()
+    for ch in texto:
+        if ch.isalpha():
+            nome = unicodedata.name(ch, "")
+            if nome:
+                vistos.add(nome.split(" ", 1)[0])
+    return vistos & _ALFABETOS_CONFUNDIVEIS
+
+
+def avisos_texto_enganoso(registros):
+    """Tira caracteres invisíveis dos campos comuns (conta, login, grupo, pessoa, endereço, notas), normaliza o texto
+    (NFC) e avisa na prévia quando uma conta mistura alfabetos parecidos (ex.: 'а' cirílico no lugar do 'a' latino,
+    truque para imitar outro site). Senhas e códigos nunca são alterados. Devolve os avisos."""
+    import unicodedata
+    n_inv, misturas = 0, []
+    for r in registros:
+        for k in ("servico", "login", "grupo", "pessoa", "url", "notas"):
+            v = r.get(k)
+            if not isinstance(v, str) or not v:
+                continue
+            sem = _FORMATACAO_INVISIVEL.sub("", v)
+            if sem != v:
+                n_inv += 1
+            r[k] = unicodedata.normalize("NFC", sem)
+        for k in ("servico", "login", "url"):
+            if len(_alfabetos(r.get(k, ""))) > 1:
+                misturas.append(r.get("servico", "") or "(sem nome)")
+                break
+    avisos = []
+    if n_inv:
+        avisos.append(f"{n_inv} campo(s) tinham caracteres invisíveis (espaço de largura zero, marca de direção): "
+                      "foram removidos.")
+    if misturas:
+        nomes = ", ".join(sorted(set(misturas))[:5])
+        avisos.append(f"ATENÇÃO: {len(misturas)} conta(s) misturam letras de alfabetos diferentes que parecem iguais "
+                      f"(truque para imitar outro site): {nomes}. Confira com cuidado na prévia.")
+    return avisos
 
 
 def classificar_importacao(existentes, novos):
@@ -6352,82 +6883,47 @@ def _e_exemplo(registro):
 CABECALHO_MODELO = ("Conta / App", "Login", "Senha", "Senha extra", "PIN", "Chave")      # começo do cabeçalho do modelo
 
 
-ABA_SELO = "_selo_cofre"                    # aba MUITO oculta com o selo de autenticidade da planilha
-MARCA_SELO = "COFRE-SELO-V1"
-ABAS_DO_MODELO = ("Leia-me", "Senhas", "Listas")
+ABA_SELO = planilha_segura.ABA_SELO         # aba MUITO oculta com o selo de autenticidade da planilha
+MARCA_SELO = planilha_segura.MARCA_SELO
+ABAS_DO_MODELO = planilha_segura.ABAS_DO_MODELO
 CABECALHO_COMPLETO = ("Conta / App", "Login", "Senha", "Senha extra", "PIN", "Chave",
                       "Códigos de recuperação", "Notas", "Grupo", "Pessoa")
 
 
-def _chave_mac_planilha(selo):
-    """(id público do cofre em hex, chave HMAC) tirados do cabeçalho do cofre (sal_k, nonce_k, wrap_k). Só quem tem
-    este cofre consegue conferir; ninguém sem ele consegue fabricar um selo válido."""
-    sal_k, nonce_k, wrap_k = selo
-    ident, _kek = _selo_do_cofre(sal_k, nonce_k, wrap_k)
-    base = bytes(sal_k) + bytes(nonce_k) + bytes(wrap_k)
-    chave = HKDF(algorithm=hashes.SHA256(), length=32, salt=bytes(sal_k), info=b"cofre-selo-planilha-v1").derive(base)
-    return ident.hex(), chave
-
-
-def _esqueleto_planilha(abas_visiveis, cabecalho):
-    """Hash (SHA-256) da ESTRUTURA da planilha: nomes das abas visíveis e título das colunas. O que o
-    usuário digita nas linhas de dados não entra: só a estrutura é selada (o Excel regrava o arquivo inteiro ao
-    salvar, mas não muda abas nem títulos)."""
-    dados = json.dumps({"abas": list(abas_visiveis), "cabecalho": [str(c or "").strip() for c in cabecalho]},
-                       ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(dados.encode("utf-8")).hexdigest()
-
-
-def _mac_selo(chave, ident, tipo, criado, id_arq, esqueleto):
-    """HMAC-SHA256 dos campos do selo."""
-    import hmac
-    msg = "|".join((MARCA_SELO, ident, tipo, criado, id_arq, esqueleto)).encode("utf-8")
-    return hmac.new(chave, msg, hashlib.sha256).hexdigest()
-
-
 def verificar_selo_planilha(wb, selo):
-    """Confere o selo de autenticidade de uma planilha aberta (openpyxl). Retorna (estado, texto):
-    'ausente' (não é um modelo selado), 'desconhecido' (cofre sem dados para conferir), 'ok' (gerada por ESTE cofre
-    e com a estrutura intacta), 'outro_cofre' (selo válido de outro cofre: origem não comprovável aqui) ou
-    'adulterado' (diz ser deste cofre, mas a estrutura ou o selo foram alterados/falsificados)."""
-    import hmac
+    """Confere o selo (v2) de uma planilha aberta com openpyxl. Usado só no caminho NÃO estrito (testes, quem
+    recompila com IMPORTAR_SOMENTE_COM_SELO = False); o caminho do programa lê no processo separado (ler_planilha).
+    'selo' = Cofre.dados_selo(). Retorna (estado, texto): 'ausente', 'desconhecido', 'ok', 'outro_cofre' ou
+    'adulterado' (inclui selo v1, vencido, já usado e estrutura alterada)."""
     aba = next((w for w in wb.worksheets if w.title == ABA_SELO), None)
     if aba is None:
         return "ausente", ""
-    if selo is None:
+    if not selo:
         return "desconhecido", ""
     campos = {}
     try:
         for lin in aba.iter_rows(min_row=1, max_row=12, max_col=2, values_only=True):
             if lin and lin[0] is not None:
-                campos[str(lin[0])] = "" if len(lin) < 2 or lin[1] is None else str(lin[1])
+                chave = str(lin[0])
+                if chave in (planilha_segura.MARCA_SELO, planilha_segura.MARCA_SELO_V1):
+                    campos["_marca"] = chave
+                else:
+                    campos[chave] = "" if len(lin) < 2 or lin[1] is None else str(lin[1])
     except Exception:                                     # noqa: BLE001 - aba ilegível = selo inválido
         return "adulterado", "O selo da planilha está ilegível."
-    if MARCA_SELO not in campos or not all(k in campos for k in ("id_cofre", "tipo", "criado_utc", "id_arquivo",
-                                                                 "esqueleto", "mac")):
-        return "adulterado", "A planilha tem uma aba de selo incompleta ou falsificada."
-    try:
-        ident, chave = _chave_mac_planilha(selo)
-    except Exception:                                     # noqa: BLE001
-        return "desconhecido", ""
-    if campos["id_cofre"] != ident:
-        return "outro_cofre", ("Planilha com selo de OUTRO cofre (ou de antes de uma reinstalação): não dá para comprovar "
-                               "a origem. A varredura de segurança normal foi aplicada.")
-    visiveis = [w.title for w in wb.worksheets if w.title != ABA_SELO and getattr(w, "sheet_state", "visible") == "visible"]
+    abas = [(w.title, getattr(w, "sheet_state", "visible")) for w in wb.worksheets]
     cab = ()
     senhas = next((w for w in wb.worksheets if w.title == "Senhas"), None)
     if senhas is not None:
         for lin in senhas.iter_rows(min_row=1, max_row=1, max_col=len(CABECALHO_COMPLETO), values_only=True):
             cab = tuple(lin)
             break
-    esq = _esqueleto_planilha(visiveis, cab)
-    esperado = _mac_selo(chave, ident, campos["tipo"], campos["criado_utc"], campos["id_arquivo"], campos["esqueleto"])
-    if not hmac.compare_digest(esperado, campos["mac"]):
-        return "adulterado", "O selo de autenticidade não confere: o arquivo foi alterado depois de gerado pelo cofre, ou o selo é falso."
-    if not hmac.compare_digest(esq, campos["esqueleto"]):
-        return "adulterado", ("A estrutura da planilha (abas ou títulos das colunas) foi alterada depois de gerada pelo "
-                              "cofre.")
-    return "ok", f"modelo gerado por este cofre em {campos['criado_utc'][:10]} (código {campos['id_arquivo']}), estrutura intacta."
+    try:
+        id_modelo = planilha_segura.conferir(selo["segredo"], campos, abas, cab, selo.get("registro"))
+    except planilha_segura.ErroSelo as e:
+        return ("outro_cofre" if e.codigo == "outro_cofre" else "adulterado"), str(e)
+    return "ok", (f"modelo gerado por este cofre em {campos['criado_utc'][:10]} (código {id_modelo[:8].upper()}), "
+                  "estrutura intacta.")
 
 
 def criar_modelo_planilha(destino, selo=None):
@@ -6447,9 +6943,8 @@ def criar_modelo_planilha(destino, selo=None):
     linha 1 bloqueada, o Excel recusa qualquer ordenação cuja seleção inclua o cabeçalho. Não há como a planilha
     se reordenar SOZINHA sem fórmula/macro (ambas são bloqueadas de propósito na importação, por segurança -- ver
     varrer_planilha); o que existe é essa ordenação de um clique, sempre disponível, sem precisar destravar nada.
-    Isto não muda o selo: _esqueleto_planilha só olha nomes de aba e texto do cabeçalho, nunca proteção/formatação."""
+    Isto não muda o selo: planilha_segura.esqueleto só olha abas (nome e estado) e o texto do cabeçalho, nunca proteção/formatação."""
     import openpyxl
-    from datetime import UTC, datetime
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Protection, Side
     from openpyxl.worksheet.datavalidation import DataValidation
     from openpyxl.formatting.rule import FormulaRule
@@ -6590,7 +7085,7 @@ def criar_modelo_planilha(destino, selo=None):
     ws.row_dimensions[1].height = 32
     # Nota (balão) sobre o cabeçalho avisando que as linhas cinzentas são só exemplo: um comentário/balão em vez
     # de uma linha nova no topo, de propósito — o cabeçalho PRECISA continuar na linha 1 (é o que o selo de
-    # autenticidade e a importação conferem; ver _esqueleto_planilha/verificar_selo_planilha e
+    # autenticidade e a importação conferem; ver planilha_segura.esqueleto/verificar_selo_planilha e
     # _ler_planilha_arquivo, que leem a linha 1 como cabeçalho). Aparece ao passar o mouse ou clicar na célula.
     from openpyxl.comments import Comment
     ws["A1"].comment = Comment("As linhas CINZENTAS abaixo (\"EXEMPLO - ...\") são só modelo: o cofre as ignora "
@@ -6636,7 +7131,7 @@ def criar_modelo_planilha(destino, selo=None):
     # ações mesmo com a planilha protegida (é assim que dá para ordenar pela conta -- seta do cabeçalho > Classificar
     # -- sem precisar desproteger nada); 'insertRows'/'deleteRows' = False mantêm o que o Leia-me já promete
     # ("pode apagar as linhas EXEMPLO", "escolha o grupo... ou crie um novo" implica poder acrescentar linha).
-    # Não muda o selo: _esqueleto_planilha só olha nomes de aba e texto do cabeçalho (ver comentário na função).
+    # Não muda o selo: planilha_segura.esqueleto só olha abas (nome e estado) e o texto do cabeçalho.
     ws.protection.sheet = True
     ws.protection.sort = False
     ws.protection.autoFilter = False
@@ -6697,17 +7192,13 @@ def criar_modelo_planilha(destino, selo=None):
         ws.add_data_validation(dv)
         dv.add(f"{col}2:{col}{ultima}")
 
-    # ---------------- Selo de autenticidade ----------------
+    # ---------------- Selo de autenticidade (v2) ----------------
+    # 'selo' = campos prontos de Cofre.emitir_modelo_planilha() (o segredo nunca chega aqui).
     if selo is not None:
-        ident, chave = _chave_mac_planilha(selo)
-        criado = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        id_arq = secrets.token_hex(8)
-        esq = _esqueleto_planilha(ABAS_DO_MODELO, CABECALHO_COMPLETO)
-        mac = _mac_selo(chave, ident, "modelo", criado, id_arq, esq)
         se = wb.create_sheet(ABA_SELO)
-        for k, v in ((MARCA_SELO, ""), ("id_cofre", ident), ("tipo", "modelo"), ("criado_utc", criado),
-                     ("id_arquivo", id_arq), ("esqueleto", esq), ("mac", mac)):
-            se.append([k, v])
+        se.append([MARCA_SELO, ""])
+        for k in ("versao", "id_cofre", "tipo", "criado_utc", "id_modelo", "esqueleto", "mac"):
+            se.append([k, selo[k]])
         se.sheet_state = "veryHidden"
     wb.active = 0                                    # abre no Leia-me
     wb.save(destino)
@@ -6770,6 +7261,43 @@ def nivel_protecao(modo, m, fido, pc=None):
         pontos = min(pontos, 100)
     nome = "Básica" if pontos < 40 else "Boa" if pontos < 65 else "Forte" if pontos < 90 else "Máxima"
     return pontos, nome, itens
+
+
+# Explicação de cada camada em linguagem simples (tela "Segurança adicional"): o que ela faz por você.
+_EXPLICA_PROTECAO = (
+    ("Senha mestra", "A senha que só você sabe. Sempre ligada."),
+    ("Chave de acesso obrigatória", "Além da senha, o cofre pede um código longo guardado fora do pendrive: quem "
+                                    "descobrir só a sua senha não entra."),
+    ("Chave de acesso (senha OU chave)", "Um código longo que abre o cofre no lugar da senha (útil se você esquecer a "
+                                         "senha). Exigir os dois juntos (senha E chave) protege mais."),
+    ("Chave de acesso (senha E chave)", "Além da senha, o cofre passa a pedir um código longo guardado fora do "
+                                        "pendrive: quem descobrir só a sua senha não entra."),
+    ("Chave de segurança FIDO", "Uma chave física USB/NFC (ex.: YubiKey) que você encosta para abrir. Sem ela na mão, "
+                                "ninguém abre, nem sabendo a senha."),
+    ("Segunda chave de reserva", "Uma segunda chave física, para você não ficar trancado fora se perder a primeira."),
+    ("Computador autorizado", "O cofre só abre nos computadores que você autorizou (até 8). Num PC estranho, não abre."),
+    ("Proteção máxima contra tentativas", "Deixa cada tentativa de adivinhar a senha muito lenta e cara."),
+    ("Proteção alta contra tentativas", "Deixa cada tentativa de adivinhar a senha lenta e cara."),
+)
+_NOME_CURTO_PROTECAO = {"chave": "chave de acesso", "fido": "chave FIDO", "reserva": "chave FIDO reserva",
+                        "pc": "computador autorizado"}
+
+
+def explicacao_protecao(rotulo):
+    """Uma frase simples dizendo o que a camada de proteção faz (vazia se não houver)."""
+    for prefixo, texto in _EXPLICA_PROTECAO:
+        if rotulo.startswith(prefixo):
+            return texto
+    return ""
+
+
+def proximo_passo_protecao(itens):
+    """O item que falta e que MAIS sobe a barra: (nome curto, pontos) ou None se não falta nada que dê para ligar."""
+    faltam = [(pt, acao) for _rot, pt, ativo, acao in itens if not ativo and acao]
+    if not faltam:
+        return None
+    pt, acao = max(faltam, key=lambda x: x[0])
+    return _NOME_CURTO_PROTECAO.get(acao, acao), pt
 
 
 def _msg_fido(ex):
@@ -6948,7 +7476,15 @@ CORES.update({
 
 CORES_BASE = dict(CORES)
 PALETAS = {
-    "Ametista": CORES_BASE.copy(),   # antigo "Roxo (atual)"
+    "Ametista": {   # ametista de verdade: ardósia arroxeada e berilo violeta, não o indigo genérico de SaaS
+        **CORES_BASE, "fundo": "#110d18", "lateral": "#0c0912", "sup": "#181220",
+        "sup2": "#201829", "sup3": "#2b2036", "sup4": "#372a45", "campo": "#0c0912",
+        "borda": "#2a2036", "borda2": "#3b2d4a", "texto": "#f4f0f7", "suave": "#b9abc8",
+        "fraco": "#9d8bb0", "prim": "#8349b8", "prim_hover": "#9c5fd0", "prim_press": "#6a3691",
+        "prim_txt": "#caa0e8", "prim_fundo": "#2b1d3c", "prim_fg": "#ffffff",
+        "ok": "#3fd48e", "ok_fundo": "#132a1f", "alerta": "#eeab49", "alerta_fundo": "#302411",
+        "perigo": "#ef5b7a", "perigo_fundo": "#301a22", "num": "#8db8ea", "sim": "#e78fd1",
+    },
     "Obsidiana": {
         **CORES_BASE, "fundo": "#111315", "lateral": "#0d0f11", "sup": "#181a1e",
         "sup2": "#1f2228", "sup3": "#252932", "sup4": "#30353d", "campo": "#121417",
@@ -7004,7 +7540,7 @@ PALETAS = {
         "perigo": "#fb7185", "perigo_fundo": "#331119", "num": "#7dd3fc", "sim": "#f0a8d0",
     },
 }
-TEMA_PADRAO = "Ametista"
+TEMA_PADRAO = "Arca"
 # Nomes antigos dos temas: preferências já salvas (e testes antigos) continuam valendo, convertidas para o nome novo.
 _NOMES_ANTIGOS_TEMA = {"Roxo (atual)": "Ametista", "Claro": "Névoa", "Terminal": "Matrix",
                        "Azul (Novo Item)": "Safira", "Rosa": "Rubi Escuro"}
@@ -7678,7 +8214,7 @@ ICONES = {
     "grupo": ("", "▤"), "historico": ("", "⟲"), "teclado": ("", "⌨"),
     "escudo": ("", "🛡"), "info": ("", "ⓘ"), "todos": ("", "▦"), "atualizar": ("", "↻"),
     "backup": ("", "⛁"), "verificar": ("", "✔"), "tag": ("", "#"), "documento": ("", "▭"),
-    "sair": ("", "⏻"), "seta": ("", "›"),
+    "sair": ("", "⏻"), "seta": ("", "›"), "telefone": ("", "☎"),
 }
 
 
@@ -9473,13 +10009,64 @@ class PainelForca(ttk.Frame if tk else object):  # type: ignore[misc]
     """Análise de uma senha em blocos (no estilo do 1Password/Kaspersky): nota com barra,
     composição em etiquetas, tempo para descobrir e recomendações com ícones."""
 
-    def __init__(self, mestre, app, vazio="", largura=380, pref="", compacto=False):
-        """Cria o painel que mostra a avaliação de força de uma senha."""
+    # Senhas de amostra para medir a MAIOR altura que o painel pode ter (fraca = mais recomendações; média; forte).
+    _AMOSTRAS_ALTURA = ("senha123", "Abcdefgh1!", "cavalo azul come pizza na chuva 2026")
+
+    def __init__(self, mestre, app, vazio="", largura=380, pref="", compacto=False, reservar=False):
+        """Cria o painel que mostra a avaliação de força de uma senha.
+        reservar=True: o painel já nasce com a altura do maior relatório e NUNCA muda de altura enquanto existe.
+        Sem isso, ao gerar ou digitar a senha o painel crescia (de 1 linha para o relatório inteiro) e empurrava a
+        tela, que parecia "se formar na frente" do usuário (tela de criar cofre, relato de 10/12)."""
         super().__init__(mestre, style=pref + "TFrame")
         self.app, self.vazio, self.largura, self.pref = app, vazio, largura, pref
         self.compacto = compacto
         self._texto = ""
+        self._alt_min = 0
+        self._espaco = None
+        if reservar:
+            for amostra in self._AMOSTRAS_ALTURA:            # mede fora da tela (o painel ainda não foi posicionado)
+                self._montar(amostra)
+                try:
+                    self.update_idletasks()
+                    self._alt_min = max(self._alt_min, self.winfo_reqheight())
+                except tk.TclError:
+                    pass
         self.mostrar("")
+
+    def mostrar(self, senha, pin=False, titulo=""):
+        """Mostra a análise (veja _montar). No Windows a janela fica congelada enquanto o conteúdo é trocado e é
+        repintada de uma vez: os controles novos não aparecem um a um na frente do usuário."""
+        try:
+            janela = self.winfo_toplevel()
+        except tk.TclError:
+            janela = None
+        congelou = janela is not None and _congelar_pintura(janela, True)
+        try:
+            self._montar(senha, pin=pin, titulo=titulo)
+            self._manter_altura()
+        finally:
+            if congelou:
+                _congelar_pintura(janela, False)
+
+    def _manter_altura(self):
+        """Painel com altura reservada: completa com espaço vazio até a altura máxima, para nada abaixo ou ao
+        redor se mexer quando o relatório muda de tamanho."""
+        if not self._alt_min:
+            return
+        try:
+            self.update_idletasks()
+            falta = self._alt_min - self.winfo_reqheight()
+            if falta > 0:
+                if str(self.cget("style")) != "Card2.TFrame":
+                    self._cartao()                  # sem senha: o cartão continua do mesmo tamanho (fica vazio)
+                    self.update_idletasks()
+                    falta = self._alt_min - self.winfo_reqheight()
+                self._espaco = ttk.Frame(self, style="S2.TFrame", height=max(falta, 1))
+                self._espaco.pack(fill="x")
+            else:
+                self._alt_min = self.winfo_reqheight()     # cresceu além do medido: a nova altura vira a reserva
+        except tk.TclError:
+            pass
 
     def cget(self, chave):
         """Devolve o texto puro do relatório (usado pelos testes) ou a opção pedida."""
@@ -9577,7 +10164,7 @@ class PainelForca(ttk.Frame if tk else object):  # type: ignore[misc]
                                                                 pady=(_px(2), 0))
 
     # ---- uso ----
-    def mostrar(self, senha, pin=False, titulo=""):
+    def _montar(self, senha, pin=False, titulo=""):
         """Analisa uma senha digitada (estimativa realista, com penalidades)."""
         self._limpar()
         C = CORES
@@ -10126,9 +10713,6 @@ class App:
         """'cheio' = tela inteira; 'centro'/'topo' = cartão centralizado sobre fundo com halo suave."""
         if getattr(self, "_tour", None) is not None:
             self._tour.encerrar()
-        if getattr(self, "_seg_popover", None) is not None:      # a janela de proteção não fica aberta ao trocar de tela
-            self._seg_aberto = False
-            self._fechar_popover_protecao()
         rodape_criar = getattr(self, "_rodape_criar", None)
         if rodape_criar is not None:
             rodape_criar.destroy()
@@ -10761,8 +11345,8 @@ class App:
         bg.pack(side="left", padx=(6, 0))
         self._dica(bg, "Gera uma senha forte: escolha o tipo e o TAMANHO.\nRecomendado: frase fácil de lembrar "
                        "com 5 ou 6 palavras.")
-        self._dicas_mestra = PainelForca(esq, self, largura=_px(400), pref="C.",
-                                         vazio="A análise aparece quando você digitar a senha.")
+        self._dicas_mestra = PainelForca(esq, self, largura=_px(400), pref="C.", reservar=True,
+                                         vazio="A análise aparece quando você digitar ou gerar a senha.")
         self._medidor(esq, s1, dicas_lbl=self._dicas_mestra, pref="C.").pack(anchor="w", pady=(8, 0))
         self._rotulo_campo(esq, "Confirme a senha").pack(anchor="w", pady=(14, 0))
         l2, s2 = self._linha_secreta(esq, 20, "C.", placeholder="Repita a senha mestra")
@@ -11028,6 +11612,43 @@ class App:
         self._img_marca = desenhar_marca(64).imagem(self.root)
         ttk.Label(f, image=self._img_marca, style="C.TLabel").pack()
         ttk.Label(f, text=_NOME_PRODUTO, style="C.Titulo.TLabel").pack(pady=(12, 0))
+        frase_seg = ler_frase_seguranca(self.caminho) if getattr(self, "caminho", None) else None
+        frase_cam = _caminho_frase_seguranca(self.caminho) if getattr(self, "caminho", None) else None
+        # guardado para conferir, DEPOIS de abrir (quando o sinal cifrado "frase_configurada" já pode ser lido),
+        # se esta tela deveria ter mostrado uma frase e não mostrou — mesmo que o arquivo .frase tenha sumido
+        # por inteiro (ver _alerta_frase_ausente).
+        self._frase_vista_no_desbloqueio = bool(frase_seg)
+        if frase_seg:
+            linha_frase = ttk.Frame(f, style="C.TFrame")
+            linha_frase.pack(pady=(10, 0))
+            chip_frase = tk.Label(linha_frase, text=frase_seg,
+                                  image=imagem_icone(self.root, "chave", C["prim_txt"], 14), compound="left",
+                                  bg=C["sup2"], fg=C["prim_txt"], font="CofreForte", padx=12, pady=6)
+            chip_frase.pack(side="left")
+            self._ajuda(linha_frase, "Frase de segurança",
+                        "Se esta frase NÃO aparecer, ou aparecer diferente da que você escolheu, não digite sua "
+                        "senha: esta tela pode ser uma cópia falsa, feita para roubá-la.\n\nConfigure ou troque a "
+                        "frase (depois de abrir o cofre de verdade) em ⋯ → Segurança → Frase de segurança "
+                        "pessoal.\n\nLimite: a frase fica protegida pelo Windows (como o computador autorizado); "
+                        "alguém com acesso ao SEU usuário do Windows ainda consegue lê-la, mas copiar só a pasta "
+                        "para outro lugar não é mais suficiente.", C["fundo"]).pack(side="left", padx=(6, 0))
+        elif frase_cam and os.path.exists(frase_cam):
+            # havia uma frase configurada (o arquivo existe) e ela NÃO apareceu: pode ser falha técnica, mas
+            # também pode ser o sinal que o aviso acima promete — por isso alarme, não silêncio (achado do usuário,
+            # 11/12/2026: "frase ausente" e "nunca configurei" pareciam a mesma coisa na tela).
+            linha_frase = ttk.Frame(f, style="C.TFrame")
+            linha_frase.pack(pady=(10, 0))
+            chip_frase = tk.Label(linha_frase, text="Frase de segurança ausente",
+                                  image=imagem_icone(self.root, "alerta", C["perigo"], 14), compound="left",
+                                  bg=C["perigo_fundo"], fg=C["perigo"], font="CofreForte", padx=12, pady=6)
+            chip_frase.pack(side="left")
+            self._ajuda(linha_frase, "Frase de segurança ausente",
+                        "Você tinha configurado uma frase de segurança e ela deveria aparecer aqui, mas não "
+                        "aparece (ou não foi possível confirmá-la). Pode ser só uma falha técnica (ex.: abrindo "
+                        "com outro usuário do Windows), mas também pode ser sinal de uma tela falsa ou de alguém "
+                        "mexendo na pasta do cofre.\n\nNÃO digite sua senha mestra até entender o motivo: confira "
+                        "em outro computador ou com outra cópia do cofre que você confie.",
+                        C["fundo"]).pack(side="left", padx=(6, 0))
         modo_cofre, exige_fido = MODO_OU, False
         rest = None
         exige_pc, pc_ok = False, True
@@ -11125,7 +11746,12 @@ class App:
                 return
             e_chave.delete(0, "end")
             e_chave.insert(0, conteudo)
-            lbl.config(text="Chave carregada ✓", foreground=C["ok"])
+            if mesma_unidade(arq, self.caminho):        # lacuna L5.3: a chave junto do cofre deixa de ser 2º fator
+                lbl.config(text="Chave carregada ✓  Atenção: ela está no MESMO disco/pendrive do cofre. Quem levar "
+                                "um leva os dois: guarde a chave em OUTRO pendrive (e anotada em papel).",
+                           foreground=C["alerta"])
+            else:
+                lbl.config(text="Chave carregada ✓", foreground=C["ok"])
 
         bt_arq.config(command=carregar_arquivo)
         if not dois_fatores and not so_senha:
@@ -11367,6 +11993,7 @@ class App:
             if _variavel_de_teste("COFRE_SEM_VERIFICACAO_INICIAL") != "1":    # testes de interface podem desligar
                 self.verificar_integridade_cofre(automatica=True)
             self._alerta_invasao()
+            self._alerta_frase_ausente()
             if getattr(self, "_msg_abertura", ""):
                 try:                       # a verificação/alerta acima abrem janelas: a tela pode ter sido trocada ou bloqueada
                     self.status.config(text=self._msg_abertura)
@@ -11925,6 +12552,26 @@ class App:
                 "• Verifique onde o pendrive esteve e quem teve acesso a ele.\n"
                 "• Considere trocar a senha mestra e gerar uma nova chave de acesso.")
 
+    def _alerta_frase_ausente(self):
+        """Confere, logo apos abrir, se o cofre diz (sinal cifrado, nao o texto) que havia uma frase de seguranca
+        configurada e, se havia, se a tela de desbloqueio anterior realmente mostrou uma. Cobre o caso que o aviso
+        da propria tela nao cobre sozinho: alguem apagar o arquivo .frase por inteiro (ai a tela fica igual a de
+        quem nunca configurou nada). Achado do usuario, 11/12/2026."""
+        c = self.cofre
+        if c is None:
+            return
+        vista = getattr(self, "_frase_vista_no_desbloqueio", True)   # True por padrao: sem sinal, nao alarma a toa
+        self._frase_vista_no_desbloqueio = True
+        if c.meta.get("frase_configurada") and not vista:
+            messagebox.showwarning(
+                "⚠ Frase de seguranca ausente",
+                "Este cofre tem uma frase de seguranca configurada, mas a tela de desbloqueio anterior nao "
+                "mostrou nenhuma frase.\n\n"
+                "Isso pode ser so uma falha tecnica (por exemplo, abrindo com outro usuario do Windows), mas "
+                "tambem pode ser sinal de que alguem apagou o arquivo da frase ou de que aquela tela era uma "
+                "copia falsa.\n\n"
+                "Se voce nao reconhece o motivo, considere trocar a senha mestra e reconfigurar a frase em "
+                "⋯ -> Seguranca -> Frase de seguranca pessoal.")
     def historico_aberturas(self):
         """Janela com o histórico cifrado de aberturas (data e tentativas erradas antes de cada uma)."""
         import datetime
@@ -11951,6 +12598,475 @@ class App:
             tree.insert("", "end", values=(q, e), tags=("alerta",) if e else ())
         tree.pack(fill="both", expand=True)
         ttk.Button(fr, text="Fechar", command=d.destroy, style="Primario.TButton").pack(anchor="e", pady=(14, 0))
+
+    # ---------- Fotos protegidas (PLANO_AREA_DE_FOTOS.md, etapa 4) ----------
+    # As fotos ficam cifradas em "<cofre>.fotos". Toda foto nova passa pelo processo separado (fotos_validador), que
+    # confere e LIMPA a imagem (GPS, câmera, dados escondidos). Para ver uma foto, quem decodifica é o processo
+    # separado: aqui só chegam pixels crus. As miniaturas da galeria foram geradas por esse mesmo processo e ficam no
+    # índice cifrado e autenticado (ninguém consegue trocá-las sem a chave das fotos), por isso abrem aqui direto.
+
+    def _fotos_erro(self, ex, pai=None):
+        """Mensagem clara para cada falha da área de fotos (nunca mostra caminho nem conteúdo de foto)."""
+        if isinstance(ex, FotosEspere):
+            texto = str(ex)
+        elif isinstance(ex, fotos_cofre.ErroChaveErrada):
+            texto = "Senha das fotos ou código de recuperação errado. Nada foi apagado: confira e tente de novo."
+        elif isinstance(ex, ChaveMalFormada):
+            texto = str(ex)
+        elif isinstance(ex, fotos_cofre.ErroOutroCofre):
+            texto = "A pasta de fotos ao lado do cofre pertence a OUTRO cofre. Nada foi alterado."
+        elif isinstance(ex, fotos_cofre.ErroIndiceCorrompido):
+            texto = ("A lista das fotos está danificada, e as cópias dela também. Nada foi apagado. Restaure a pasta "
+                     f"\"{os.path.basename(pasta_fotos(self.caminho))}\" de um backup.")
+        elif isinstance(ex, (fotos_cofre.ErroArquivoAdulterado, fotos_cofre.ErroFotoInexistente)):
+            texto = "Esta foto foi alterada ou sumiu da pasta de fotos (ela não passou na conferência). Use um backup."
+        elif isinstance(ex, fotos_cofre.ErroAreaInexistente):
+            texto = (f"A pasta de fotos \"{os.path.basename(pasta_fotos(self.caminho))}\" não foi encontrada ao lado "
+                     "do cofre. Se você moveu o cofre, mova a pasta junto (ou restaure-a de um backup).")
+        elif isinstance(ex, (fotos_validador.ErroValidacao, fotos_cofre.ErroLimite, fotos_cofre.ErroFotoInvalida)):
+            texto = str(ex)
+        elif isinstance(ex, MemoryError):
+            texto = "Faltou memória livre. Feche outros programas e tente de novo."
+        elif isinstance(ex, OSError):
+            texto = texto_erro(ex)
+        else:
+            texto = "Não foi possível concluir a operação com as fotos. Nada foi apagado."
+        try:
+            if pai is not None and not pai.winfo_exists():
+                pai = None
+        except tk.TclError:
+            pai = None
+        messagebox.showerror("Fotos protegidas", texto, parent=pai or self.root)
+
+    def fotos(self):
+        """Entrada da área de fotos: cria (primeira vez), pede a senha das fotos (se houver) e abre a galeria."""
+        cof = self.cofre
+        if cof is None:
+            return
+        if cof.fotos_info() is None:
+            self._fotos_criar()
+            return
+        if not cof.fotos_existe():
+            self._fotos_erro(fotos_cofre.ErroAreaInexistente(""))
+            return
+        area = cof.fotos_area() or self._fotos_abrir()
+        if area is not None:
+            self._fotos_galeria(area)
+
+    def _fotos_nova_senha(self, titulo):
+        """Pede a senha nova das fotos duas vezes (com medidor de força). None se cancelar ou não conferir."""
+        a = self._pedir_senha(titulo, "Crie a senha das fotos. Use uma senha forte e DIFERENTE da senha mestra: "
+                              "assim, quem souber a senha do cofre ainda não vê as fotos.", medidor=True,
+                              placeholder="Senha das fotos")
+        if a is None:
+            return None
+        problema = avaliar_senha(a)
+        if problema:
+            messagebox.showerror("Senha fraca", problema)
+            return None
+        b = self._pedir_senha(titulo, "Digite a senha das fotos de novo, para conferir.", placeholder="Senha das fotos")
+        if b is None:
+            return None
+        if a != b:
+            messagebox.showerror("Fotos protegidas", "As senhas não conferem.")
+            return None
+        return a
+
+    def _fotos_mostrar_codigo(self, codigo):
+        """Mostra UMA vez o código de recuperação das fotos (para anotar em papel)."""
+        d = self._nova_janela("Código de recuperação das fotos")
+        self._modal(d)
+        fr = ttk.Frame(d, padding=(26, 22, 26, 20))
+        fr.pack(fill="both", expand=True)
+        self._cabecalho_dialogo(fr, "chave", "Anote este código em papel",
+                                "Ele abre as fotos se você esquecer a senha das fotos. Guarde longe do computador. "
+                                "Ele NÃO será mostrado de novo (você pode gerar outro depois, com a senha das fotos).")
+        campo = ttk.Entry(fr, width=len(codigo) + 2, font="CofreForte", justify="center")
+        campo.insert(0, codigo)
+        campo.configure(state="readonly")
+        campo.pack(fill="x", pady=(4, 0))
+        ttk.Button(fr, text="Já anotei", command=d.destroy, style="Primario.TButton").pack(anchor="e", pady=(16, 0))
+        self.root.wait_window(d)
+
+    def _fotos_criar(self):
+        """Primeira vez: explica a área de fotos e deixa escolher entre senha própria (recomendado) ou a do cofre."""
+        cof = self.cofre
+        d = self._nova_janela("Fotos protegidas")
+        self._modal(d)
+        fr = ttk.Frame(d, padding=(26, 22, 26, 20))
+        fr.pack(fill="both", expand=True)
+        nome_pasta = os.path.basename(pasta_fotos(self.caminho))
+        self._cabecalho_dialogo(fr, "cadeado", "Fotos protegidas",
+                                "Guarde fotos de documentos, cartões e papéis importantes cifradas, ao lado do cofre. "
+                                "Antes de entrar, cada foto é conferida e LIMPA: localização (GPS), dados da câmera e "
+                                "qualquer coisa escondida no arquivo são removidos. Aceita JPEG, PNG e WebP, até 25 MB.")
+        modo = tk.IntVar(value=fotos_cofre.MODO_EXTRA)
+        largura = _px(470)
+        for valor, titulo, explica in (
+                (fotos_cofre.MODO_EXTRA, "Senha própria para as fotos (recomendado)",
+                 "Mesmo com o cofre aberto, as fotos só abrem com outra senha. Você recebe um código de recuperação "
+                 "para anotar em papel, caso esqueça essa senha."),
+                (fotos_cofre.MODO_PADRAO, "Usar só a senha do cofre (mais simples)",
+                 "Quem abrir o cofre também vê as fotos.")):
+            ttk.Radiobutton(fr, text=titulo, value=valor, variable=modo).pack(anchor="w", pady=(10, 0))
+            ttk.Label(fr, text=explica, style="Fraco.TLabel", wraplength=largura, justify="left").pack(
+                anchor="w", padx=(26, 0))
+        ttk.Label(fr, text=f"Backup: copie a pasta \"{nome_pasta}\" junto com o cofre. Sem ela as fotos se perdem.",
+                  style="Fraco.TLabel", wraplength=largura, justify="left").pack(anchor="w", pady=(14, 0))
+        escolha = {"v": None}
+
+        def ok(event=None):
+            """Confirma o modo escolhido."""
+            escolha["v"] = modo.get()
+            d.destroy()
+
+        bt = ttk.Frame(fr)
+        bt.pack(fill="x", pady=(18, 0))
+        ttk.Button(bt, text="Criar área de fotos", command=ok, style="Primario.TButton").pack(side="right")
+        ttk.Button(bt, text="Cancelar", command=d.destroy).pack(side="right", padx=8)
+        self.root.wait_window(d)
+        if escolha["v"] is None or self.cofre is not cof:
+            return
+        senha = None
+        if escolha["v"] == fotos_cofre.MODO_EXTRA:
+            senha = self._fotos_nova_senha("Senha das fotos")
+            if senha is None:
+                return
+        try:
+            area, codigo = self._com_espera(lambda: cof.fotos_criar(escolha["v"], senha=senha),
+                                            "Criando a área de fotos…")
+        except Exception as ex:  # noqa: BLE001 - qualquer falha vira mensagem clara; nada fica pela metade
+            self._fotos_erro(ex)
+            return
+        finally:
+            zerar_objeto(senha)
+        if codigo:
+            self._fotos_mostrar_codigo(codigo)
+        self._fotos_galeria(area)
+
+    def _fotos_pedir_credencial(self):
+        """Pede a senha das fotos (ou o código de recuperação). Devolve ("senha"|"codigo", texto) ou None."""
+        d = self._nova_janela("Fotos protegidas")
+        self._modal(d)
+        fr = ttk.Frame(d, padding=(26, 22, 26, 20))
+        fr.pack()
+        res = {"v": None}
+        tipo = {"v": "senha"}
+        cab = self._cabecalho_dialogo(fr, "cadeado", "Senha das fotos",
+                                      "As fotos deste cofre têm senha própria. Digite a senha das fotos.")
+        linha, e = self._linha_secreta(fr, 36, placeholder="Senha das fotos")
+        linha.pack(fill="x")
+
+        def ok(event=None):
+            """Confirma o que foi digitado."""
+            if e.get():
+                res["v"] = (tipo["v"], e.get())
+                d.destroy()
+
+        def usar_codigo():
+            """Troca para o código de recuperação (anotado em papel)."""
+            tipo["v"] = "codigo"
+            e.delete(0, "end")
+            try:
+                for w in cab.winfo_children():
+                    if isinstance(w, ttk.Label) and "senha própria" in str(w.cget("text")):
+                        w.configure(text="Digite o código de recuperação das fotos (o que você anotou em papel).")
+            except (tk.TclError, AttributeError):
+                pass
+            b_cod.pack_forget()
+            e.focus_set()
+
+        e.bind("<Return>", ok)
+        bt = ttk.Frame(fr)
+        bt.pack(fill="x", pady=(18, 0))
+        ttk.Button(bt, text="Abrir", command=ok, style="Primario.TButton").pack(side="right")
+        ttk.Button(bt, text="Cancelar", command=d.destroy).pack(side="right", padx=8)
+        b_cod = ttk.Button(bt, text="Esqueci: usar o código de recuperação", style="Fantasma.TButton",
+                           command=usar_codigo)
+        b_cod.pack(side="left")
+        e.focus_set()
+        self.root.wait_window(d)
+        return res["v"]
+
+    def _fotos_abrir(self):
+        """Abre a área (pedindo a senha das fotos, se houver). Devolve a área ou None."""
+        cof = self.cofre
+        senha = codigo = None
+        if cof.fotos_usa_senha_propria():
+            cred = self._fotos_pedir_credencial()
+            if cred is None:
+                return None
+            senha, codigo = (cred[1], None) if cred[0] == "senha" else (None, cred[1])
+        try:
+            return self._com_espera(lambda: cof.fotos_abrir(senha=senha, codigo=codigo), "Abrindo as fotos…")
+        except Exception as ex:  # noqa: BLE001
+            self._fotos_erro(ex)
+            return None
+        finally:
+            zerar_objeto(senha)
+            zerar_objeto(codigo)
+
+    def _fotos_galeria(self, area):
+        """Janela com as miniaturas: adicionar, ver (duplo clique) e excluir fotos; senha das fotos."""
+        import io
+        from PIL import Image as _Img, ImageTk as _ImgTk
+        cof = self.cofre
+        d = self._nova_janela("Fotos protegidas")
+        self._modal(d)
+        fr = ttk.Frame(d, padding=(26, 22, 26, 20))
+        fr.pack(fill="both", expand=True)
+        self._cabecalho_dialogo(fr, "cadeado", "Fotos protegidas",
+                                "Cifradas ao lado do cofre. Duplo clique numa foto para ver. As fotos não podem ser "
+                                "copiadas nem aparecem em capturas de tela.")
+        aviso = ttk.Label(fr, text="", style="Fraco.TLabel", wraplength=_px(620), justify="left")
+        avisos = []
+        if area.restaurado_de:
+            avisos.append(f"A lista principal das fotos estava danificada; foi usada a cópia \"{area.restaurado_de}\". "
+                          "Confira se falta alguma foto recente.")
+        if getattr(area, "indice_antigo", False):
+            avisos.append("A pasta de fotos é MAIS ANTIGA do que a última que este cofre gravou: alguém pode ter "
+                          "voltado uma cópia velha dela. Fotos apagadas podem ter reaparecido e fotos novas podem faltar.")
+        if avisos:
+            aviso.configure(text="Atenção: " + " ".join(avisos))
+            aviso.pack(anchor="w", pady=(0, 8))
+        COLS, LADO = 4, _px(150)
+        moldura = tk.Frame(fr, bg=CORES["borda2"])
+        moldura.pack(fill="both", expand=True)
+        canvas = tk.Canvas(moldura, bg=CORES["fundo"], highlightthickness=0, width=COLS * (LADO + _px(16)),
+                           height=2 * (LADO + _px(44)))
+        rolagem = ttk.Scrollbar(moldura, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=rolagem.set)
+        rolagem.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True, padx=1, pady=1)
+        grade = tk.Frame(canvas, bg=CORES["fundo"])
+        canvas.create_window((0, 0), window=grade, anchor="nw")
+        grade.bind("<Configure>", lambda e=None: canvas.configure(scrollregion=canvas.bbox("all")))
+        rodape = ttk.Label(fr, text="", style="Fraco.TLabel")
+        rodape.pack(anchor="w", pady=(8, 0))
+        estado = {"sel": None, "imgs": [], "celulas": {}}
+
+        def selecionar(id_foto):
+            """Marca a foto clicada."""
+            estado["sel"] = id_foto
+            for i, cel in estado["celulas"].items():
+                try:
+                    cel.configure(bg=CORES["sel"] if i == id_foto else CORES["fundo"])
+                except tk.TclError:
+                    pass
+
+        def desenhar():
+            """(Re)monta a grade de miniaturas a partir do índice."""
+            for w in grade.winfo_children():
+                w.destroy()
+            estado["imgs"].clear()
+            estado["celulas"].clear()
+            try:
+                fotos = area.listar()
+            except Exception as ex:  # noqa: BLE001
+                self._fotos_erro(ex, d)
+                return
+            if not fotos:
+                tk.Label(grade, text="Nenhuma foto ainda. Clique em \"Adicionar fotos…\".", bg=CORES["fundo"],
+                         fg=CORES["suave"], font="CofreTexto").grid(row=0, column=0, padx=_px(16), pady=_px(24))
+            for n, f in enumerate(fotos):
+                cel = tk.Frame(grade, bg=CORES["fundo"], padx=_px(3), pady=_px(3))
+                cel.grid(row=n // COLS, column=n % COLS, padx=_px(4), pady=_px(4), sticky="n")
+                img = None
+                if f.get("tem_mini"):
+                    try:
+                        mini = _Img.open(io.BytesIO(area.miniatura(f["id"])), formats=["JPEG"])
+                        mini.thumbnail((LADO, LADO))
+                        img = _ImgTk.PhotoImage(mini, master=d)
+                        estado["imgs"].append(img)
+                    except Exception:  # noqa: BLE001 - miniatura ruim: mostra só o nome
+                        img = None
+                quadro = tk.Label(cel, bg=CORES["campo"],
+                                  width=LADO if img else None, height=LADO if img else None)
+                if img is not None:
+                    quadro.configure(image=img)
+                else:
+                    quadro.configure(text="(sem prévia)", fg=CORES["suave"], width=18, height=8)
+                quadro.pack()
+                nome = f.get("nome") or "foto"
+                tk.Label(cel, text=nome if len(nome) <= 22 else nome[:20] + "…", bg=CORES["fundo"],
+                         fg=CORES["texto"], font="CofreTexto").pack(fill="x")
+                for w in (cel, quadro) + tuple(cel.winfo_children()):
+                    w.bind("<Button-1>", lambda e=None, i=f["id"]: selecionar(i))
+                    w.bind("<Double-Button-1>", lambda e=None, i=f["id"], nm=nome: ver(i, nm))
+                estado["celulas"][f["id"]] = cel
+            total = sum(int(f.get("tam") or 0) for f in fotos)
+            usado = f"{total / 1048576:.1f} MB" if total >= 1048576 else f"{max(1, total // 1024)} KB"
+            rodape.configure(text=f"{len(fotos)} foto(s) · {usado} de "
+                                  f"{fotos_cofre.MAX_TOTAL // 1073741824} GB · senha própria: "
+                                  f"{'sim' if cof.fotos_usa_senha_propria() else 'não (usa a do cofre)'}")
+            selecionar(estado["sel"] if estado["sel"] in estado["celulas"] else None)
+
+        def adicionar():
+            """Escolhe arquivos, confere e limpa cada um no processo separado e guarda cifrado."""
+            arqs = filedialog.askopenfilenames(parent=d, title="Adicionar fotos ao cofre",
+                                               filetypes=[("Fotos (JPEG, PNG, WebP)", "*.jpg *.jpeg *.png *.webp"),
+                                                          ("Todos os arquivos", "*.*")])
+            if not arqs:
+                return
+            certas, erradas = 0, []
+            for caminho in arqs:
+                if self.cofre is not cof or not d.winfo_exists():   # bloqueou no meio: para aqui
+                    return
+                nome = os.path.basename(caminho)
+                dados = None
+                try:
+                    dados = ler_arquivo_comum(caminho, fotos_validador.MAX_ENTRADA)
+                    r = self._com_espera(lambda: fotos_validador.validar_e_reconstruir(dados),
+                                         f"Conferindo e limpando {nome[:40]}…")
+                    self._com_espera(lambda: area.adicionar(r["dados"], nome, miniatura=r["miniatura"]),
+                                     "Guardando cifrada…")
+                    certas += 1
+                except Exception as ex:  # noqa: BLE001 - uma foto ruim não impede as outras
+                    if isinstance(ex, OSError):
+                        motivo = texto_erro(ex)
+                    elif isinstance(ex, (fotos_validador.ErroValidacao, fotos_cofre.ErroFotos)):
+                        motivo = str(ex)
+                    else:
+                        motivo = "não foi possível guardar"
+                    erradas.append(f"• {nome[:60]}: {motivo}")
+                finally:
+                    zerar_objeto(dados)
+            if self.cofre is not cof or not d.winfo_exists():
+                return
+            desenhar()
+            texto = f"{certas} foto(s) guardada(s) no cofre, já sem localização nem dados da câmera."
+            if certas:
+                texto += ("\n\nO arquivo original continua no seu computador. Se quiser que a foto fique só no cofre, "
+                          "apague o original.")
+            if erradas:
+                texto += "\n\nRecusadas:\n" + "\n".join(erradas[:12])
+            (messagebox.showwarning if erradas else messagebox.showinfo)("Fotos protegidas", texto, parent=d)
+
+        def ver(id_foto=None, nome=None):
+            """Abre a foto numa janela protegida (pixels decodificados pelo processo separado)."""
+            id_foto = id_foto or estado["sel"]
+            if not id_foto:
+                messagebox.showinfo("Fotos protegidas", "Clique numa foto primeiro.", parent=d)
+                return
+            nome = nome or next((f["nome"] for f in area.listar() if f["id"] == id_foto), "Foto")
+            lado = max(400, min(d.winfo_screenwidth(), d.winfo_screenheight()) - _px(160))
+            dados = None
+            try:
+                dados = self._com_espera(lambda: area.ler(id_foto), "Abrindo a foto…")
+                modo, lg, al, pix = self._com_espera(
+                    lambda: fotos_validador.decodificar_para_tela(dados, lado=lado), "Abrindo a foto…")
+            except Exception as ex:  # noqa: BLE001
+                self._fotos_erro(ex, d)
+                return
+            finally:
+                zerar_objeto(dados)
+            v = self._nova_janela(nome, mestre=d)
+            img = _ImgTk.PhotoImage(_Img.frombytes(modo, (lg, al), pix), master=v)
+            zerar_objeto(pix)
+            tk.Label(v, image=img, bg=CORES["fundo"]).pack(padx=_px(12), pady=(_px(12), 0))
+            v._foto = img                               # mantém a imagem viva enquanto a janela existir
+            ttk.Button(v, text="Fechar", command=v.destroy, style="Primario.TButton").pack(anchor="e", padx=_px(12),
+                                                                                          pady=_px(12))
+            v.bind("<Escape>", lambda e=None: v.destroy())
+
+        def excluir():
+            """Apaga a foto selecionada (sobrescreve o arquivo cifrado)."""
+            if not estado["sel"]:
+                messagebox.showinfo("Fotos protegidas", "Clique numa foto primeiro.", parent=d)
+                return
+            if not messagebox.askyesno("Excluir foto", "Excluir esta foto do cofre? Não dá para desfazer.", parent=d):
+                return
+            try:
+                self._com_espera(lambda: area.excluir(estado["sel"]), "Excluindo…")
+            except Exception as ex:  # noqa: BLE001
+                self._fotos_erro(ex, d)
+            estado["sel"] = None
+            desenhar()
+
+        def ligar_senha():
+            """Padrão -> senha própria das fotos."""
+            senha = self._fotos_nova_senha("Senha própria das fotos")
+            if senha is None:
+                return
+            try:
+                codigo = self._com_espera(lambda: cof.fotos_para_senha_propria(senha), "Protegendo as fotos…")
+            except Exception as ex:  # noqa: BLE001
+                self._fotos_erro(ex, d)
+                return
+            finally:
+                zerar_objeto(senha)
+            self._fotos_mostrar_codigo(codigo)
+            desenhar()
+
+        def senha_atual_fotos():
+            return self._pedir_senha("Senha das fotos", "Digite a senha ATUAL das fotos.", placeholder="Senha das fotos")
+
+        def trocar_senha():
+            """Troca a senha das fotos (o código de recuperação continua valendo)."""
+            atual = senha_atual_fotos()
+            if atual is None:
+                return
+            nova = self._fotos_nova_senha("Nova senha das fotos")
+            try:
+                if nova is not None:
+                    self._com_espera(lambda: area.trocar_senha(atual, nova), "Trocando a senha das fotos…")
+                    messagebox.showinfo("Fotos protegidas", "Senha das fotos trocada.", parent=d)
+            except Exception as ex:  # noqa: BLE001
+                self._fotos_erro(ex, d)
+            finally:
+                zerar_objeto(atual)
+                zerar_objeto(nova)
+
+        def novo_codigo():
+            """Gera outro código de recuperação (o antigo deixa de valer)."""
+            atual = senha_atual_fotos()
+            if atual is None:
+                return
+            try:
+                codigo = self._com_espera(lambda: area.novo_codigo_recuperacao(atual), "Gerando o código…")
+            except Exception as ex:  # noqa: BLE001
+                self._fotos_erro(ex, d)
+                return
+            finally:
+                zerar_objeto(atual)
+            self._fotos_mostrar_codigo(codigo)
+
+        def desligar_senha():
+            """Senha própria -> só a senha do cofre."""
+            if not messagebox.askyesno("Fotos protegidas", "Voltar a abrir as fotos só com a senha do cofre? A senha "
+                                       "das fotos e o código de recuperação deixam de valer.", parent=d):
+                return
+            atual = senha_atual_fotos()
+            if atual is None:
+                return
+            try:
+                self._com_espera(lambda: cof.fotos_para_chave_do_cofre(atual), "Atualizando…")
+            except Exception as ex:  # noqa: BLE001
+                self._fotos_erro(ex, d)
+            finally:
+                zerar_objeto(atual)
+            desenhar()
+
+        def menu_senha():
+            """Opções da senha das fotos, conforme o modo atual."""
+            if cof.fotos_usa_senha_propria():
+                itens = [("Trocar a senha das fotos…", "editar", trocar_senha),
+                         ("Gerar novo código de recuperação…", "chave", novo_codigo),
+                         ("Voltar a usar só a senha do cofre…", "cadeado", desligar_senha)]
+            else:
+                itens = [("Ligar senha própria para as fotos (recomendado)…", "cadeado", ligar_senha)]
+            MenuTema(self, itens).abrir(b_senha)
+
+        bt = ttk.Frame(fr)
+        bt.pack(fill="x", pady=(14, 0))
+        ttk.Button(bt, text="Fechar", command=d.destroy, style="TButton").pack(side="right")
+        ttk.Button(bt, text="Excluir", command=excluir, style="Fantasma.TButton").pack(side="right", padx=(0, 6))
+        ttk.Button(bt, text="Ver", command=ver, style="Fantasma.TButton").pack(side="right", padx=(0, 6))
+        ttk.Button(bt, text="Adicionar fotos…", command=adicionar, style="Primario.TButton").pack(side="left")
+        b_senha = ttk.Button(bt, text="Senha das fotos…", command=menu_senha, style="Fantasma.TButton")
+        b_senha.pack(side="left", padx=(6, 0))
+        self._fotos_janela = d
+        desenhar()
 
     # ---------- Diagnóstico, bloqueio por inatividade e número de tentativas ----------
 
@@ -12129,7 +13245,9 @@ class App:
                 nivel, resumo = "atencao", "Cofre íntegro, mas com ressalvas (veja abaixo)."
         cor = {"ok": C["ok"], "atencao": C["alerta"], "problema": C["perigo"]}[nivel]
         self._cabecalho_dialogo(fr, "escudo", "Verificar integridade do cofre",
-                                "Estado do arquivo do cofre antes de você usá-lo. Esta conferência só lê; não altera nada.")
+                                "Confere se o ARQUIVO com as suas senhas (e as cópias automáticas) está inteiro, sem "
+                                "estrago do pendrive ou do disco. Abre sozinha a cada desbloqueio. Só lê; não muda nada. "
+                                "(Para saber se o PROGRAMA é o original, use 'Integridade do programa'.)")
         ttk.Label(fr, text=resumo, foreground=cor, wraplength=_px(640), justify="left").pack(anchor="w", pady=(4, 12))
         hash_exe = self._hash_proprio_programa()
         if hash_exe:
@@ -12174,9 +13292,10 @@ class App:
         fr = ttk.Frame(d, padding=(26, 22, 26, 20))
         fr.pack(fill="both", expand=True)
         self._cabecalho_dialogo(fr, "escudo", "Verificar integridade do programa",
-                                "Compare o código abaixo com o SHA-256 que você anotou em PAPEL quando instalou o "
-                                "cofre. Se forem diferentes, este programa foi substituído: não digite sua senha "
-                                "mestra -- reinstale a partir do zero num computador de confiança.")
+                                "Confere se ESTE PROGRAMA é o original, e não uma cópia falsa feita para roubar a sua senha. "
+                                "Compare o código abaixo com o que você anotou em PAPEL quando instalou o cofre. "
+                                "Iguais: tudo certo. Diferentes: não digite a senha mestra; reinstale num computador de "
+                                "confiança. (Para saber se as SENHAS estão inteiras, use 'Integridade do cofre'.)")
         try:
             caminho_exe = os.path.abspath(sys.argv[0])
         except Exception:
@@ -12212,6 +13331,59 @@ class App:
                      "A proteção real do CONTEÚDO do cofre é a cifra (Argon2id + ChaCha20-Poly1305/AES-256-GCM); a "
                      "do PROGRAMA contra troca é o BitLocker do pendrive e o número anotado em papel, fora do "
                      "computador.", CORES["fundo"]).pack(side="left", padx=(6, 0))
+        ttk.Button(fr, text="Fechar", command=d.destroy, style="Primario.TButton").pack(anchor="e", pady=(16, 0))
+
+    def comunicacao_oficial(self):
+        """Mostra o telefone e o e-mail OFICIAIS para o usuário conferir, antes de confiar em qualquer contato
+        (ligação, e-mail, mensagem) que diga ser "do cofre" ou "da empresa". É só leitura: não dá para editar pela
+        interface, e o valor fica gravado dentro do próprio programa (constantes TELEFONE_OFICIAL/EMAIL_OFICIAL),
+        nunca é lido de um arquivo externo nem enviado para lugar nenhum. Lacuna "golpe se passando pela empresa",
+        10/12/2026."""
+        d = self._nova_janela("Comunicação oficial")
+        self._modal(d)
+        fr = ttk.Frame(d, padding=(26, 22, 26, 20))
+        fr.pack(fill="both", expand=True)
+        self._cabecalho_dialogo(fr, "telefone", "Comunicação oficial",
+                                "Use ISTO para conferir quem te procurou. Se alguém ligar, mandar e-mail ou mensagem "
+                                "dizendo ser do suporte ou da empresa, o telefone e o e-mail de verdade são só estes "
+                                "aqui -- não confie em nenhum outro contato, mesmo que pareça convincente ou urgente. "
+                                "Estes valores não podem ser alterados por esta tela.")
+
+        def linha_contato(rotulo, valor, descricao):
+            """Uma linha com rótulo, valor em destaque (seleção manual) e botão de copiar."""
+            lin = ttk.Frame(fr)
+            lin.pack(fill="x", pady=(14, 0))
+            ttk.Label(lin, text=rotulo, style="Fraco.TLabel").pack(anchor="w")
+            caixa_lin = ttk.Frame(lin)
+            caixa_lin.pack(fill="x", pady=(2, 0))
+            caixa = tk.Text(caixa_lin, height=1, width=28, font=(FONTES["CofreMonoG"].cget("family"), 14),
+                            relief="flat", bd=0, wrap="none", exportselection=True, cursor="arrow", padx=6, pady=6,
+                            highlightthickness=0, bg=CORES["sup2"], fg=CORES["texto"],
+                            insertbackground=CORES["sup2"], selectbackground=CORES["prim_fundo"])
+            caixa.insert("end", valor)
+            caixa.config(state="disabled")
+            caixa.pack(side="left", fill="x", expand=True)
+
+            def copiar():
+                ok, texto = self._copiar_texto(valor, descricao)
+                if ok:
+                    self._copiado(bt_cop, com_texto=False)
+                else:
+                    self._avisar("⚠ " + texto)
+            bt_cop = ttk.Button(caixa_lin, image=imagem_icone(self.root, "copiar", CORES["suave"], 16),
+                                style="Icone.TButton", command=copiar)
+            bt_cop.pack(side="left", padx=(8, 0))
+            self._dica(bt_cop, f"Copiar {descricao.lower()}")
+
+        linha_contato("Telefone oficial", TELEFONE_OFICIAL, "Telefone")
+        linha_contato("E-mail oficial", EMAIL_OFICIAL, "E-mail")
+
+        aviso = ttk.Frame(fr, style="Card2.TFrame", padding=(14, 12))
+        aviso.pack(fill="x", pady=(16, 0))
+        ttk.Label(aviso, style="S2.TLabel", justify="left", wraplength=_px(560),
+                  text="Nunca digite a senha mestra, códigos ou dados do cofre para alguém que te contatou, mesmo "
+                  "se o número ou e-mail parecer com este. Ligue ou escreva você mesmo para o contato acima, em vez "
+                  "de responder a quem te procurou.").pack(anchor="w")
         ttk.Button(fr, text="Fechar", command=d.destroy, style="Primario.TButton").pack(anchor="e", pady=(16, 0))
 
     def _atividade(self, event=None):
@@ -12323,6 +13495,50 @@ class App:
                                     "Backups e cópias antigas continuam com o limite antigo.")
             else:
                 self.cofre.max_t = antes
+        ttk.Button(fr, text="Salvar", command=salvar, style="Primario.TButton").pack(anchor="e", pady=(16, 0))
+
+    def configurar_frase_seguranca(self):
+        """Define, troca ou remove a frase de segurança pessoal, mostrada na tela de desbloqueio ANTES da senha.
+        Não é secreta (não protege nada sozinha): serve só para você reconhecer que a tela é a de verdade, não uma
+        cópia falsa. Por isso fica num arquivo simples ao lado do cofre, fora da parte cifrada (senão não daria
+        para mostrar antes de digitar a senha). Lacuna "tela de desbloqueio falsa", 10/12/2026."""
+        if self.cofre is None:
+            return
+        d = self._nova_janela("Frase de segurança pessoal")
+        self._modal(d)
+        fr = ttk.Frame(d, padding=(26, 22, 26, 20))
+        fr.pack(fill="both", expand=True)
+        self._cabecalho_dialogo(fr, "chave", "Frase de segurança pessoal",
+                                "Escolha uma frase curta, só sua (não óbvia, tipo seu nome ou data). Ela aparece na "
+                                "tela de desbloqueio, antes do campo de senha. Se um dia essa tela não mostrar a "
+                                "frase certa, NÃO digite a senha mestra: pode ser uma cópia falsa. Deixe em branco "
+                                "para remover.")
+        atual = ler_frase_seguranca(self.caminho) or ""
+        ttk.Label(fr, text="Frase", style="Fraco.TLabel").pack(anchor="w", pady=(14, 0))
+        e_frase = ttk.Entry(fr, width=40, font="CofreTexto")
+        e_frase.insert(0, atual)
+        e_frase.pack(fill="x", pady=(2, 0))
+
+        def salvar():
+            """Grava (ou remove) a frase no arquivo ao lado do cofre, e um SINAL (só um booleano, não o texto)
+            dentro do cofre cifrado: serve para a tela de desbloqueio saber, na PRÓXIMA abertura, se deveria ter
+            visto uma frase e não viu — mesmo que o arquivo .frase tenha sido apagado por inteiro (achado do
+            usuário, 11/12/2026: até então "nunca configurei" e "apagaram minha frase" pareciam a mesma coisa)."""
+            novo = " ".join(e_frase.get().split()).strip()
+            try:
+                gravar_frase_seguranca(self.caminho, novo)
+            except OSError as ex:
+                messagebox.showerror("Frase de segurança", str(ex))
+                return
+            self.cofre.meta["frase_configurada"] = bool(novo)
+            self._salvar()
+            d.destroy()
+            if novo:
+                messagebox.showinfo("Frase de segurança", "Pronto: a frase vai aparecer na próxima tela de "
+                                    "desbloqueio.")
+            else:
+                messagebox.showinfo("Frase de segurança", "Frase removida: a tela de desbloqueio volta a não "
+                                    "mostrar nenhuma.")
         ttk.Button(fr, text="Salvar", command=salvar, style="Primario.TButton").pack(anchor="e", pady=(16, 0))
 
     def _fechar_aviso_bloqueio(self):
@@ -12955,7 +14171,7 @@ class App:
 
     # ---------- Chave de acesso e montagem da tela principal ----------
 
-    def _pedir_senha(self, titulo, texto, medidor=False):
+    def _pedir_senha(self, titulo, texto, medidor=False, placeholder="Senha mestra"):
         """Diálogo de senha protegido (substitui o simpledialog, que não tem proteção).
         Com medidor=True mostra, em tempo real, a avaliação da força e do tempo para quebrar a senha."""
         d = self._nova_janela(titulo)
@@ -12964,7 +14180,7 @@ class App:
         fr = ttk.Frame(d, padding=(26, 22, 26, 20))
         fr.pack()
         self._cabecalho_dialogo(fr, "cadeado", titulo, texto)
-        linha, e = self._linha_secreta(fr, 36, placeholder="Senha mestra")
+        linha, e = self._linha_secreta(fr, 36, placeholder=placeholder)
         linha.pack(fill="x")
         if medidor:
             painel_forca = PainelForca(fr, self, largura=_px(420))
@@ -13236,9 +14452,11 @@ class App:
         self._btn_bloquear = bt("Bloquear", "cadeado", self.bloquear, "TButton", C["texto"], "Trancar o cofre agora (Ctrl+L)")
         self._menu_mais = MenuTema(self, [
             "Uso geral",
+            ("Fotos protegidas (documentos, cartões)…", "cadeado", self.fotos),
             ("Aparência e cores…", "config", self.dialogo_aparencia),
             ("Importar planilha (Excel / CSV)…", "importar", self.importar),
             ("Baixar modelo de planilha…", "documento", self.modelo_planilha),
+            ("Invalidar modelos de planilha já baixados…", "cadeado", self.invalidar_modelos),
             ("Gerador e teste de senhas…  (Ctrl+G)", "gerar", lambda: self.dialogo_gerador()),
             ("Verificar senhas (força e repetidas)…", "verificar", self.verificar_senhas),
             ("Histórico de aberturas…", "historico", self.historico_aberturas),
@@ -13246,16 +14464,18 @@ class App:
             ("Backup do cofre…", "backup", self.backup),
             None,
             "Segurança",
-            ("Verificar integridade do cofre…", "escudo", self.verificar_integridade_cofre),
-            ("Verificar integridade do programa…", "escudo", self.verificar_integridade),
+            ("Integridade do cofre: suas senhas estão inteiras?…", "escudo", self.verificar_integridade_cofre),
+            ("Integridade do programa: é o programa original?…", "escudo", self.verificar_integridade),
             ("Segurança adicional (visão geral)…", "escudo", self.tela_seguranca_adicional),
             ("Chaves FIDO…", "chave", self.gerenciar_fido),
             ("Computadores autorizados…", "cadeado", self.gerenciar_computadores),
             ("Trocar senha mestra…", "editar", self.trocar_senha),
+            ("Frase de segurança pessoal…", "chave", self.configurar_frase_seguranca),
             *([] if self.cofre.modo == MODO_S else [("Nova chave de acesso…", "atualizar", self.nova_chave)]),
             ("Bloqueio automático…", "cadeado", self.configurar_bloqueio),
             ("Proteção extra (pedir senha mestra de novo)…", "cadeado", self.configurar_protecao_extra),
             ("Tentativas erradas…", "cadeado", self.configurar_tentativas),
+            ("Comunicação oficial (telefone/e-mail para conferir)…", "telefone", self.comunicacao_oficial),
         ])
         bmais = bt("", "mais", lambda: self._menu_mais.abrir(bmais), "Icone.TButton", C["texto"], "Mais opções")
         bt("Chave FIDO", "chave", self.gerenciar_fido, dica="Cadastrar ou gerenciar chaves de segurança FIDO2")
@@ -13441,14 +14661,12 @@ class App:
             return
         txt, cor = self._texto_protecao()
         tudo_ok = cor == C["ok"]
-        aberto = getattr(self, "_seg_aberto", False)           # recolhido por padrão: só o escudo
         caixa = tk.Frame(p, bg=C["sup"], highlightthickness=1, highlightbackground=C["borda"], padx=12, pady=8,
                          cursor="hand2")
         caixa.pack(fill="x")
         topo = tk.Frame(caixa, bg=C["sup"], cursor="hand2")
         topo.pack(fill="x")
-        seta = tk.Label(topo, text="▾" if aberto else "▸", bg=C["sup"], fg=C["fraco"], font="CofrePequeno",
-                        cursor="hand2")
+        seta = tk.Label(topo, text="›", bg=C["sup"], fg=C["fraco"], font="CofreForte", cursor="hand2")
         seta.pack(side="right")
         escudo = tk.Label(topo, image=imagem_icone(self.root, "escudo" if tudo_ok else "alerta",
                                                    C["ok"] if tudo_ok else C["alerta"], 16), bg=C["sup"],
@@ -13469,130 +14687,18 @@ class App:
             0, 0, int(e.width * pts / 100), 6, fill=cor_nivel, width=0)))
         tk.Label(faixa, text=f"Proteção: {nivel}  ({pts}/100)", bg=C["sup"], fg=cor_nivel, font="CofrePequeno",
                  cursor="hand2", wraplength=_px(160), justify="left").pack(anchor="w", pady=(3, 0))
+        # Diz COMO subir a barra (pedido do usuário, 10/12: "a barra é vaga"): o próximo item que mais soma pontos.
+        passo = proximo_passo_protecao(itens_nivel)
+        tk.Label(faixa, text=(f"Suba a barra: ligue {passo[0]} (+{passo[1]})" if passo else "Tudo ligado ✓"),
+                 bg=C["sup"], fg=C["prim_txt"] if passo else C["ok"], font="CofrePequeno", cursor="hand2",
+                 wraplength=_px(160), justify="left").pack(anchor="w", pady=(2, 0))
 
-        def alternar(event=None):
-            """Abre ou fecha a janela de detalhes da proteção (captura de tela, memória, FIDO, bloqueio automático)."""
-            self._seg_aberto = not getattr(self, "_seg_aberto", False)
-            self._atualizar_indicadores()
+        def abrir_seguranca(event=None):
+            """Clicar no cartão abre DIRETO a tela "Segurança adicional" (pedido do usuário, 10/12: antes abria uma
+            janelinha intermediária "O que aumenta a proteção", com o mesmo conteúdo resumido e um "Ver tudo e ativar")."""
+            self.tela_seguranca_adicional()
         for w in (caixa, topo, escudo, rotulo, seta, faixa) + tuple(faixa.winfo_children()):
-            w.bind("<Button-1>", alternar)
-        if aberto:
-            self._abrir_popover_protecao(caixa, itens_nivel)     # se a janela já existe, só atualiza o conteúdo
-        else:
-            self._fechar_popover_protecao()
-
-    def _abrir_popover_protecao(self, ancora, itens_nivel):
-        """Detalhes da proteção numa JANELA própria (a mesma de outros diálogos do programa), não mais num quadro colado
-        na barra lateral. Antes o quadro flutuava ao lado da barra e podia cortar ou sobrepor a lista; como janela, tem
-        tamanho certo, título e botão Fechar. Se a janela já está aberta (a proteção mudou), só refaz o conteúdo, sem
-        piscar. Fecha com Fechar, ✕, Esc, ao bloquear ou ao trocar de tela. 'Ativar' fecha a janela e abre o lugar certo.
-        (O nome _seg_popover continua sendo o da janela, para os testes.)"""
-        C = CORES
-        d = getattr(self, "_seg_popover", None)
-        try:
-            if d is not None and not d.winfo_exists():
-                d = None
-        except tk.TclError:
-            d = None
-        if d is None:
-            d = self._nova_janela("O que aumenta a proteção")
-            self._seg_popover = d
-
-            def ao_fechar(_e=None):
-                self._seg_aberto = False
-                self._fechar_popover_protecao()
-            d._ao_fechar = ao_fechar                     # os testes chamam direto (tecla exige foco, que o teste não tem)
-            d.protocol("WM_DELETE_WINDOW", ao_fechar)
-            d.bind("<Escape>", ao_fechar)
-            d.bind("<Destroy>", lambda e: setattr(self, "_seg_aberto", False)
-                   if e.widget is d and getattr(self, "_seg_popover", None) is d else None, add="+")
-        for w in d.winfo_children():
-            try:
-                w.destroy()
-            except tk.TclError:
-                pass
-        pop = tk.Frame(d, bg=C["fundo"], padx=_px(20), pady=_px(16))
-        pop.pack(fill="both", expand=True)
-
-        def recolher(_e=None):
-            self._seg_aberto = False
-            self._fechar_popover_protecao()
-        tk.Label(pop, text="O que aumenta a proteção", bg=C["fundo"], fg=C["texto"], font="CofreForte").pack(anchor="w")
-        grade = tk.Frame(pop, bg=C["fundo"])
-        grade.pack(fill="x", pady=(10, 0))
-        grade.columnconfigure(1, weight=1)
-
-        def ativar(acao):
-            recolher()                                           # fecha a janela e abre o lugar certo
-            if acao == "pc":
-                self.gerenciar_computadores()
-            elif acao in ("fido", "reserva"):
-                self.gerenciar_fido()
-            else:
-                self.tela_seguranca_adicional()
-        for i, (rot, pt, ativo, acao) in enumerate(itens_nivel):
-            tk.Label(grade, image=_ponto_img(self.root, C["ok"] if ativo else C["fraco"], 6), bg=C["fundo"]).grid(
-                row=i, column=0, sticky="n", padx=(0, 10), pady=(_px(7), 0))
-            tk.Label(grade, text=rot, bg=C["fundo"], fg=C["texto"] if ativo else C["suave"], font="CofrePequeno",
-                     wraplength=_px(300), justify="left", anchor="w").grid(row=i, column=1, sticky="w", pady=3)
-            if ativo:
-                tk.Label(grade, text="✓", bg=C["fundo"], fg=C["ok"], font="CofrePequeno").grid(
-                    row=i, column=2, sticky="e", padx=(12, 0))
-                continue
-            direita = tk.Frame(grade, bg=C["fundo"])
-            direita.grid(row=i, column=2, sticky="e", padx=(12, 0))
-            # "Ativar" leva direto ao lugar certo: computador autorizado, chaves FIDO ou, para a chave de acesso, a
-            # tela "Segurança adicional" (lá ficam as duas formas: senha E chave / senha OU chave). Item inativo sem
-            # ação não existe hoje; se aparecer, o clique também abre a "Segurança adicional" (nunca fica sem fazer nada).
-            b = tk.Label(direita, text="Ativar", bg=C["fundo"], fg=C["prim_txt"], font="CofrePequeno", cursor="hand2")
-            b.bind("<Button-1>", lambda e, a=acao: ativar(a))
-            b.pack(side="left")
-            tk.Label(direita, text=f"+{pt}", bg=C["fundo"], fg=C["fraco"], font="CofrePequeno").pack(
-                side="left", padx=(8, 0))
-        tk.Frame(pop, bg=C["borda"], height=1).pack(fill="x", pady=(10, 6))
-        linhas = [("Captura de tela bloqueada" if self.protegido else "Captura de tela livre", self.protegido)]
-        if EH_WINDOWS:
-            linhas.append(("Memória trancada", "memoria" in BLINDAGEM))
-            linhas.append(("Anti-injeção e anti-espiões", "ganchos" in BLINDAGEM))
-        fido = self.cofre.fido if self.cofre is not None else None
-        linhas.append((f"Chave FIDO: {len(fido['chaves'])}" if fido else "Chave FIDO: nenhuma", bool(fido)))
-        pcs = self.cofre.pc if self.cofre is not None else None
-        linhas.append((f"Computadores autorizados: {len(pcs['maquinas'])}" if pcs else "Computadores autorizados: nenhum",
-                       bool(pcs)))
-        linhas.append((f"Bloqueio automático: {self._inatividade_ms() // 60000} min", True))
-        for texto, bom in linhas:
-            lin = tk.Frame(pop, bg=C["fundo"])
-            lin.pack(fill="x", pady=2)
-            tk.Label(lin, image=_ponto_img(self.root, C["ok"] if bom else C["fraco"], 6), bg=C["fundo"]).pack(
-                side="left", padx=(0, 10))
-            tk.Label(lin, text=texto, bg=C["fundo"], fg=C["suave"], font="CofrePequeno", anchor="w").pack(
-                side="left", fill="x")
-        rodape = tk.Frame(pop, bg=C["fundo"])
-        rodape.pack(fill="x", pady=(14, 0))
-        bt_tudo = tk.Label(rodape, text="Ver tudo e ativar", bg=C["fundo"], fg=C["prim_txt"], font="CofrePequeno",
-                           cursor="hand2")
-        bt_tudo.pack(side="left")
-        bt_tudo.bind("<Button-1>", lambda e: ativar("tudo"))
-        bt_fechar = tk.Label(rodape, text="Fechar", bg=C["sup"], fg=C["texto"], font="CofrePequeno", cursor="hand2",
-                             padx=_px(14), pady=_px(4), highlightthickness=1, highlightbackground=C["borda"])
-        bt_fechar.pack(side="right")
-        bt_fechar.bind("<Button-1>", recolher)
-        try:
-            d.update_idletasks()
-            if d.winfo_viewable():
-                self._centralizar(d)
-        except tk.TclError:
-            pass
-
-    def _fechar_popover_protecao(self):
-        """Fecha a janela de detalhes da proteção (se estiver aberta)."""
-        pop = getattr(self, "_seg_popover", None)
-        self._seg_popover = None
-        if pop is not None:
-            try:
-                pop.destroy()
-            except tk.TclError:
-                pass
+            w.bind("<Button-1>", abrir_seguranca)
 
     def _ponto(self, grupo):
         """Bolinha com a cor do grupo."""
@@ -14995,7 +16101,9 @@ class App:
         credenciais = ttk.Frame(fr, style="Card.TFrame", padding=(_px(14), _px(12)))
         credenciais.pack(fill="x", pady=(12, 0))
         ttk.Label(credenciais, text="ACESSO", style="C.Campo.TLabel").pack(anchor="w", pady=(0, 6))   # o campo já se chama "Senha"
-        ORDEM_EXTRA = ("senha_extra", "pin", "chave", "numero_conta", "agencia", "codigos")
+        # "banco" = UM item só com agência e conta lado a lado (pedido do usuário, 10/12: antes eram dois botões e dois
+        # blocos separados, "Nº da conta" e "Agência"). Os dados continuam nos campos "agencia" e "numero_conta".
+        ORDEM_EXTRA = ("senha_extra", "pin", "chave", "banco", "codigos")
         rotulos_extra = {
             "codigos": "Códigos de recuperação",
             "senha_extra": "Senha extra",
@@ -15003,9 +16111,10 @@ class App:
             "chave": "Chave / token",
             "numero_conta": "Número da conta",
             "agencia": "Agência",
+            "banco": "Dados bancários (agência e conta)",
         }
         nomes_botao = {"senha_extra": "Senha extra", "pin": "PIN", "chave": "Chave / token",
-                       "numero_conta": "Nº da conta", "agencia": "Agência", "codigos": "Códigos de recuperação"}
+                       "banco": "Dados bancários", "codigos": "Códigos de recuperação"}
         secretos = []
         blocos = {}
         ativos = []                                   # credenciais extras visíveis, NA ORDEM em que foram adicionadas
@@ -15074,7 +16183,8 @@ class App:
             chips[chave] = ttk.Button(barra_add, text="＋ " + nomes_botao[chave], style="Pequeno.TButton",
                                       command=lambda k=chave: adicionar_credencial(k))
         dica_banco = ttk.Label(barra_add, style="C.Fraco.TLabel", wraplength=_px(620), justify="left",
-                               text="Conta de banco? Use “Nº da conta” e “Agência” (protegidos pela senha mestra).")
+                               text="Conta de banco? Use “Dados bancários”: agência e conta juntas, protegidas pela "
+                                    "senha mestra.")
         # criada DEPOIS da senha e da barra: o Tab segue a ordem de criação (Senha → botões → campos extras → Notas)
         area_extras = ttk.Frame(credenciais, style="C.TFrame")
         area_extras.pack(fill="x")
@@ -15202,9 +16312,46 @@ class App:
         # area_extras, então o Tab segue a ordem em que aparecem na tela.
         EXTRAS_SECRETOS = ("senha_extra", "pin", "chave", "numero_conta", "agencia")
 
+        def criar_bloco_banco():
+            """Dados bancários num bloco só: AGÊNCIA (curta) e NÚMERO DA CONTA lado a lado, um olho em cada."""
+            bloco = ttk.Frame(area_extras, style="C.TFrame")
+            cab_campo = ttk.Frame(bloco, style="C.TFrame")
+            cab_campo.pack(fill="x")
+            ttk.Label(cab_campo, text="DADOS BANCÁRIOS", style="C.Campo.TLabel").pack(side="left")
+            bt_remover = ttk.Button(cab_campo, text="✕ Remover", style="Icone.TButton",
+                                    command=lambda: remover_credencial("banco"))
+            bt_remover.pack(side="right")
+            self._dica(bt_remover, "Tira este campo do formulário. Se houver algo digitado, o cofre pergunta antes.")
+            linha = ttk.Frame(bloco, style="C.TFrame")
+            linha.pack(fill="x", pady=(4, 0))
+            linha.columnconfigure(1, weight=1)
+            for col, (k, rot, larg) in enumerate((("agencia", "Agência", 10), ("numero_conta", "Número da conta", 20))):
+                parte = ttk.Frame(linha, style="C.TFrame")
+                parte.grid(row=0, column=col, sticky="ew", padx=(0, _px(10)) if col == 0 else 0)
+                ttk.Label(parte, text=rot, style="C.Fraco.TLabel").pack(anchor="w")
+                fila = ttk.Frame(parte, style="C.TFrame")
+                fila.pack(fill="x")
+                caixa, ent_ = self._linha_secreta(fila, larg, olho=True, pref="C.", placeholder=rot)
+                caixa.pack(side="left", fill="x", expand=True)
+                if reg:
+                    ent_.insert(0, reg.get(k, ""))
+                    getattr(ent_, "_pista_atualizar", lambda: None)()
+                    bcp = ttk.Button(fila, text="Copiar", style="Quadrado.TButton", takefocus=0,
+                                     image=imagem_icone(self.root, "copiar", C["texto"], 18), compound="image")
+                    bcp.config(command=lambda e=ent_, b=bcp, n=ROTULOS[k]: self._copiar_campo(e, b, n))
+                    bcp.pack(side="right", fill="y", padx=(6, 0))
+                    self._dica(bcp, f"Copiar {ROTULOS[k].lower()} (a área de transferência é limpa em "
+                                    f"{self.LIMPAR_CLIPBOARD_MS // 1000} s)")
+                campos[k] = ent_
+                secretos.append(ent_)
+            blocos["banco"] = bloco
+
         def garantir_bloco(chave):
             """Cria o bloco do campo extra na primeira vez que ele é usado (depois, só reaproveita)."""
             if chave == "codigos" or chave in blocos:
+                return
+            if chave == "banco":
+                criar_bloco_banco()
                 return
             criar_bloco_secreto(chave)
             if chave in ("senha_extra", "pin"):
@@ -15212,7 +16359,7 @@ class App:
 
         def campo_foco(chave):
             """Campo que recebe o cursor quando a credencial é adicionada."""
-            return codigos if chave == "codigos" else campos[chave]
+            return codigos if chave == "codigos" else campos["agencia"] if chave == "banco" else campos[chave]
         contar_codigos()
         if reg:
             codigos.insert("1.0", reg.get("codigos", ""))
@@ -15228,7 +16375,7 @@ class App:
             dica_banco.grid_forget()
             if restantes:
                 barra_add.pack(fill="x", pady=(14, 0), before=area_extras)
-                if banco_ativo[0] and not ({"numero_conta", "agencia"} & set(ativos)):
+                if banco_ativo[0] and "banco" not in ativos:
                     dica_banco.grid(row=10, column=0, columnspan=3, sticky="w", pady=(8, 0))
             else:
                 barra_add.pack_forget()
@@ -15275,6 +16422,8 @@ class App:
             """Tira o campo do formulário. Com algo digitado, pergunta antes (o texto é apagado de verdade)."""
             if chave == "codigos":
                 preenchido = bool(codigos.get("1.0", "end").strip())
+            elif chave == "banco":
+                preenchido = bool(campos["agencia"].get() or campos["numero_conta"].get())
             else:
                 preenchido = bool(campos[chave].get())
             if preenchido and not messagebox.askyesno(
@@ -15285,8 +16434,9 @@ class App:
                 codigos.delete("1.0", "end")
                 cancelar_timer_cod()
             else:
-                campos[chave].delete(0, "end")
-                getattr(campos[chave], "_pista_atualizar", lambda: None)()
+                for k_campo in (("agencia", "numero_conta") if chave == "banco" else (chave,)):
+                    campos[k_campo].delete(0, "end")
+                    getattr(campos[k_campo], "_pista_atualizar", lambda: None)()
             blocos[chave].pack_forget()
             if chave in ativos:
                 ativos.remove(chave)
@@ -15299,7 +16449,9 @@ class App:
             self._recalcular_dialogo(d)
 
         for k_ in ORDEM_EXTRA:                  # edição: só aparecem as credenciais que o item já tem
-            if reg and (reg.get(k_) or "").strip():
+            tem = any((reg.get(x) or "").strip() for x in (("agencia", "numero_conta") if k_ == "banco" else (k_,))) \
+                if reg else False
+            if tem:
                 garantir_bloco(k_)
                 blocos[k_].pack(fill="x", pady=(14, 0))
                 ativos.append(k_)
@@ -15480,7 +16632,7 @@ class App:
                  "Digite ou use o botão de gerar (Ctrl+G) para criar uma senha forte. O olho ao lado mostra ou oculta só "
                  "este campo. A barra mostra a força e quanto tempo levaria para quebrar."),
                 (lambda: campos["numero_conta"], "Mais credenciais",
-                 "Um clique em “＋ PIN”, “＋ Chave / token”, “＋ Nº da conta” e outros acrescenta o campo logo abaixo, cada "
+                 "Um clique em “＋ PIN”, “＋ Chave / token”, “＋ Dados bancários” e outros acrescenta o campo logo abaixo, cada "
                  "um com o seu olho e o seu botão de remover. Dados bancários SEMPRE pedem a senha mestra de novo para "
                  "ver, copiar ou editar."),
                 (lambda: fc, "Códigos de recuperação",
@@ -15502,7 +16654,7 @@ class App:
         bt_tour.config(command=passeio_com_tudo)
 
         def ajustar_bancarios(event=None):
-            """Grupo de banco/finanças: SUGERE Número da conta e Agência (não abre nada sozinho)."""
+            """Grupo de banco/finanças: SUGERE Dados bancários (agência e conta) sem abrir nada sozinho."""
             try:
                 nome_g = chave_ordem_alfabetica(cg.get())
             except tk.TclError:
@@ -15620,13 +16772,11 @@ class App:
             messagebox.showerror("Erro", f"Não foi possível gravar o cofre:\n{texto_erro(ex)}")
             return
         self._ocupado(False)
-        messagebox.showinfo("Pronto", "Senha mestra alterada e a chave interna dos dados foi RENOVADA: a "
-                            "senha antiga não abre mais este cofre, nem com uma cópia antiga do arquivo "
-                            "em mãos. " + (("ATENÇÃO: não consegui apagar estas cópias antigas, que ainda abrem com a "
-                                            "senha velha: " + ", ".join(self.cofre.copias_nao_apagadas) + ". Apague-as à mão.\n\n")
-                                           if getattr(self.cofre, "copias_nao_apagadas", None)
-                                           else "As cópias automáticas antigas foram apagadas. ") +
-                            "Backups SEUS, feitos antes, continuam abrindo com a senha antiga: refaça o backup.")
+        messagebox.showinfo("Pronto", AVISO_DEPOIS_DA_TROCA.format(
+            copias=(("ATENÇÃO: não consegui apagar estas cópias antigas desta pasta, que ainda abrem com a senha "
+                     "velha: " + ", ".join(self.cofre.copias_nao_apagadas) + ". Apague-as à mão.\n\n")
+                    if getattr(self.cofre, "copias_nao_apagadas", None)
+                    else "As cópias automáticas antigas DESTA PASTA foram apagadas.\n\n")))
         if chave_nova:
             self.mostrar_chave_acesso(chave_nova, self.cofre.modo)
 
@@ -15703,12 +16853,16 @@ class App:
             return
         if not self._confirmar_destino(destino, "a planilha (depois de preenchida ela terá senhas sem proteção)"):
             return
+        if pasta_de_nuvem(destino) and not messagebox.askyesno(
+                "Pasta que sincroniza com a nuvem",
+                "Esta pasta parece sincronizar com a nuvem (OneDrive, Dropbox, Google Drive, iCloud...).\n\n"
+                "Depois de preenchida, a planilha guarda suas senhas em TEXTO ABERTO, e a nuvem pode guardar cópias "
+                "dela (inclusive versões antigas) que o cofre não consegue apagar.\n\n"
+                "Prefira uma pasta que não sincroniza (por exemplo C:\\Temp) ou o pendrive do cofre.\n\n"
+                "Salvar aqui mesmo assim?"):
+            return
         try:
-            try:
-                c_ = self.cofre
-                selo_ = (c_.sal_k, c_.nonce_k, c_.wrap_k)         # ata a planilha a ESTE cofre (selo de autenticidade)
-            except AttributeError:
-                selo_ = None
+            selo_ = self.cofre.emitir_modelo_planilha() if self.cofre is not None else None   # selo v2 deste cofre
             criar_modelo_planilha(destino, selo_)
         except ImportError:
             messagebox.showerror("Erro", "Falta a biblioteca de Excel. Rode:  pip install openpyxl defusedxml")
@@ -15716,14 +16870,34 @@ class App:
         except OSError as ex:
             messagebox.showerror("Erro", f"Não foi possível salvar:\n{texto_erro(ex)}")
             return
+        codigo = (selo_ or {}).get("id_modelo", "")[:8].upper()
         messagebox.showinfo("Modelo criado",
+                            (f"Código deste modelo: {codigo}  (aparece na prévia da importação).\n"
+                             f"Ele vale por {planilha_segura.VALIDADE_DIAS} dias e para UMA importação.\n\n"
+                             if codigo else "") +
                             "Abra o arquivo no Excel:\n\n"
                             "1) Leia a aba 'Leia-me' (1 minuto).\n"
                             "2) Preencha a aba 'Senhas': uma linha por conta. As linhas EXEMPLO mostram como usar "
                             "vários perfis (Eu, Pai, Mãe), grupos (Bancos, Compras...) e vários códigos de "
                             "recuperação. O cofre ignora as linhas EXEMPLO.\n"
                             "3) Salve, volte aqui e use  ⋯  >  Importar planilha.\n"
-                            "4) Depois de importar, APAGUE a planilha: ela guarda as senhas sem criptografia.")
+                            "4) Depois de importar, APAGUE a planilha e esvazie a Lixeira: ela guarda as senhas sem "
+                            "criptografia.\n\nSó importe um modelo que VOCÊ baixou agora. Se alguém te mandar uma "
+                            "planilha \"para recuperar suas senhas\", não importe.")
+
+    def invalidar_modelos(self):
+        """Troca o segredo do selo: todo modelo de planilha baixado antes deixa de valer."""
+        if not messagebox.askyesno("Invalidar modelos de planilha",
+                                   "Todos os modelos de planilha baixados até agora deixam de ser aceitos (use se um "
+                                   "modelo vazou ou se você restaurou o cofre de uma cópia antiga).\n\nContinuar?"):
+            return
+        try:
+            self.cofre.invalidar_modelos()
+        except OSError as ex:
+            messagebox.showerror("Erro", f"Não foi possível salvar o cofre:\n{texto_erro(ex)}")
+            return
+        messagebox.showinfo("Invalidar modelos de planilha", "Pronto: os modelos antigos não valem mais. Baixe um "
+                            "modelo novo quando for importar.")
 
     def importar(self):
         """Lê uma planilha ou CSV e mostra a prévia da importação."""
@@ -15733,13 +16907,12 @@ class App:
         if not arq:
             return
         self._ocupado(True)
+        info = {}
         try:
-            try:
-                c_ = self.cofre
-                selo_ = (c_.sal_k, c_.nonce_k, c_.wrap_k)
-            except AttributeError:
-                selo_ = None
-            novos, avisos = ler_planilha(arq, selo=selo_, exigir_selo=IMPORTAR_SOMENTE_COM_SELO)
+            selo_ = self.cofre.dados_selo() if self.cofre is not None else None
+            novos, avisos = self._com_espera(
+                lambda: ler_planilha(arq, selo=selo_, exigir_selo=IMPORTAR_SOMENTE_COM_SELO, info=info),
+                "Conferindo a planilha…")
         except (ValueError, OSError) as ex:
             self._ocupado(False)
             messagebox.showerror("Importar planilha", texto_erro(ex))
@@ -15753,6 +16926,7 @@ class App:
                                 "'Leia-me'.")
             return
         inserir, iguais, conflitos = classificar_importacao(self.cofre.registros, novos)
+        self._id_modelo_importando = info.get("id_modelo")
         self._previa_importacao(arq, inserir, iguais, conflitos, avisos)
 
     # ---------- Importação de planilha: prévia, avisos e conferência ----------
@@ -15853,6 +17027,13 @@ class App:
             if not self._transacao(mudar):          # desfaz TUDO na memória se a gravação falhar (F8)
                 return
             n_atual = contagem["atualizadas"]
+            id_modelo = getattr(self, "_id_modelo_importando", None)
+            if id_modelo:                           # uso único: este modelo não importa de novo
+                try:
+                    self.cofre.consumir_modelo(id_modelo)
+                except OSError:
+                    pass
+                self._id_modelo_importando = None
             d.destroy()
             self.atualizar_lista()
             self.status.config(text=f"Importadas {len(inserir)} conta(s); atualizadas {n_atual}.")
@@ -16836,12 +18017,21 @@ class App:
         E NÃO TEM AÇÃO — hoje só a 'chave de acesso' quando não foi escolhida ao criar o cofre — não levava a
         lugar nenhum; e o menu "…" misturava itens gerais com itens de segurança sem nenhuma separação)."""
         C = CORES
+        aberta = getattr(self, "_janela_seguranca", None)
+        try:
+            if aberta is not None and aberta.winfo_exists():     # clique repetido no cartão: não abre outra igual
+                aberta.lift()
+                return
+        except tk.TclError:
+            pass
         d = self._nova_janela("Segurança adicional")
+        self._janela_seguranca = d
         self._modal(d)
         fr = ttk.Frame(d, padding=(26, 22, 26, 20))
         fr.pack(fill="both", expand=True)
         self._cabecalho_dialogo(fr, "escudo", "Segurança adicional",
-                                "O que cada camada extra faz, o quanto ela soma e como ligar.", "alerta")
+                                "A barra mede quantas camadas de proteção estão ligadas. Cada camada que você "
+                                "liga soma pontos; com todas ligadas, a barra chega ao máximo.", "alerta")
         pts, nivel, itens_nivel = nivel_protecao(self.cofre.modo, self.cofre.m, self.cofre.fido, self.cofre.pc) \
             if self.cofre is not None else (0, "Básica", [])
         cor_nivel = C["perigo"] if pts < 40 else C["alerta"] if pts < 65 else C["ok"]
@@ -16852,8 +18042,22 @@ class App:
         barra.bind("<Configure>", lambda e, b=barra: (b.delete("all"), b.create_rectangle(
             0, 0, int(e.width * pts / 100), 8, fill=cor_nivel, width=0)))
         ttk.Label(fr, text=f"Proteção: {nivel}  ({pts}/100)", foreground=cor_nivel, font="CofreForte").pack(
-            anchor="w", pady=(6, 14))
-        for rot, pt, ativo, acao in itens_nivel:
+            anchor="w", pady=(6, 2))
+        ttk.Label(fr, text="Níveis:  Básica 0-39   ·   Boa 40-64   ·   Forte 65-89   ·   Máxima 90-100",
+                  style="Fraco.TLabel").pack(anchor="w")
+        faltam = [x for x in itens_nivel if not x[2] and x[3]]
+        ganho = min(100, pts + sum(x[1] for x in faltam)) - pts
+        ttk.Label(fr, wraplength=_px(460), justify="left", text=(
+            f"Para subir a barra: ligue os itens marcados \"Ganhe +pontos\" abaixo (até +{ganho} pontos). "
+            "Os que já estão ligados aparecem com ✓." if faltam else
+            "Tudo o que dá para ligar já está ligado. ✓")).pack(anchor="w", pady=(8, 14))
+        for alerta in alertas_de_guarda(self.caminho):              # lacunas L5.3 e L3 (RED_BLUE_LACUNAS_DO_COFRE.md)
+            ttk.Label(fr, text=alerta, wraplength=_px(460), justify="left", foreground=C["alerta"],
+                      image=imagem_icone(self.root, "alerta", C["alerta"], 14), compound="left").pack(
+                anchor="w", pady=(0, 10))
+        # Primeiro o que FALTA (do que mais sobe a barra ao que menos), depois o que já está ligado.
+        ordem = sorted(itens_nivel, key=lambda x: (x[2], -x[1]))
+        for rot, pt, ativo, acao in ordem:
             lin = ttk.Frame(fr, style="Card2.TFrame", padding=(14, 12))
             lin.pack(fill="x", pady=(0, 10))
             topo = ttk.Frame(lin, style="Card2.TFrame")
@@ -16862,10 +18066,14 @@ class App:
                       C["ok"] if ativo else C["fraco"], 16), style="S2.TLabel").pack(side="left", anchor="n")
             ttk.Label(topo, text=rot, style="S2.TLabel", font="CofreForte", wraplength=_px(380),
                       justify="left").pack(side="left", padx=(8, 0), fill="x", expand=True)
-            ttk.Label(topo, text="Ativo ✓" if ativo else f"+{pt} pontos", style="S2.TLabel",
-                      foreground=C["ok"] if ativo else C["fraco"]).pack(side="right")
+            ttk.Label(topo, text="Ativo ✓" if ativo else f"Ganhe +{pt} pontos", style="S2.TLabel",
+                      foreground=C["ok"] if ativo else C["prim_txt"]).pack(side="right")
             if ativo:
                 continue
+            explica = explicacao_protecao(rot)
+            if explica:
+                ttk.Label(lin, text=explica, style="S2.Fraco.TLabel", justify="left",
+                          wraplength=_px(420)).pack(anchor="w", pady=(6, 0))
             if acao in ("fido", "reserva", "pc"):
                 ttk.Button(lin, text="Ativar agora…", style="Acao.TButton",
                            command=(lambda a=acao: (d.destroy(),

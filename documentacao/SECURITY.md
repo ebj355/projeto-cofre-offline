@@ -24,6 +24,11 @@ Só a **versão mais recente** deste repositório recebe correções de seguran�
 | Malware no seu usuário lendo a memória do programa | **Parcial (melhor esforço).** Segredos cifrados na memória, memória trancada, e limpeza dos textos copiados ao esvaziar a área de transferência e ao bloquear. Não impede um malware determinado nem quem copia a senha da área de transferência enquanto ela está lá. |
 | Malware no seu usuário com o cofre aberto | **Parcial.** Não impede um malware determinado. |
 | Captura de tela ou do mouse por malware com a janela aberta | **Não coberto.** |
+| Foto preparada para atacar (arquivo de imagem malicioso) | **Reduzido.** Cada foto é aberta num processo separado, sem chave nem senha, com limite de tempo e de memória, e é recriada só com os pixels (sem metadados). Esse processo ainda roda com os direitos do seu usuário: reduz o estrago de uma falha no leitor de imagens, não é uma caixa trancada. |
+| Foto aberta na tela | Mesma proteção das senhas: invisível a capturas de tela do Windows, fecha ao bloquear. Malware no seu usuário pode vê-la enquanto está aberta. |
+| Planilha de importação forjada ou maliciosa | **Defendido** no fluxo do programa: só o modelo do **seu** cofre (selo v2 com segredo dentro do cofre), válido por 30 dias e uso único, sem fórmulas, macros, vínculos ou abas extras, lido num processo separado. Limite: o selo prova origem e estrutura, não as linhas que você digitou (por isso há a prévia). |
+| Programa (`.exe`) trocado por um falso | **Parcial.** O programa não consegue se conferir sozinho. Confira o SHA-256 com o papel (`ferramentas_windows_opcionais\5 - VERIFICAR o programa do cofre`). |
+| Cópias antigas do cofre fora da pasta depois de trocar a senha | **Não defendido** pelo programa: elas abrem com a senha antiga. O aviso da troca de senha e o manual (15.2) dizem o que fazer. |
 | Malware com administrador ou kernel | **Não defendido.** |
 | Computador comprometido | O elo mais fraco é o computador onde o cofre é usado. Num PC comprometido, nenhuma defesa de software vence. |
 

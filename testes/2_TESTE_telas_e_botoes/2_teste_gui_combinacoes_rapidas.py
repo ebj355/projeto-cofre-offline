@@ -58,8 +58,7 @@ def sem_erros(nome):
 
 
 # ---------------------------------------------------------------------------------------------------------- 1
-rel.secao("1) Proteção parcial aberta + trocar pessoa/grupo rápido + paginar")
-app._seg_aberto = True; app._atualizar_indicadores(); A.bombear(root, 0.2)
+rel.secao("1) trocar pessoa/grupo rápido + paginar (cartão de proteção na barra lateral)")
 for _ in range(25):
     p = random.choice(pessoas + ["*"])
     app.filtro_pessoa.set(p); app.atualizar_lista()
@@ -71,12 +70,10 @@ for _ in range(25):
         pass
     root.update()
 A.bombear(root, 0.3)
-pop = getattr(app, "_seg_popover", None)
-rel.verifica(pop is not None and pop.winfo_ismapped() and dentro_da_janela(pop),
-             "o quadro de proteção continua aberto e inteiro dentro da janela")
+rel.verifica(app._painel_seg.winfo_ismapped() and dentro_da_janela(app._painel_seg),
+             "o cartão de proteção (com 'Suba a barra') continua inteiro dentro da janela")
 rel.verifica(app.lateral.winfo_ismapped() and dentro_da_janela(app.lateral), "a barra lateral continua inteira")
 sem_erros("parte 1")
-app._seg_aberto = False; app._atualizar_indicadores(); A.bombear(root, 0.2)
 app.filtro_pessoa.set("*"); app.filtro_grupo.set("Todos"); app.atualizar_lista(); A.bombear(root, 0.2)
 
 # ---------------------------------------------------------------------------------------------------------- 2
@@ -87,12 +84,16 @@ for _ in range(4):
 A.bombear(root, 0.8)
 rel.verifica(len(formularios()) <= 1, f"4 cliques em 'Novo item': no máximo 1 formulário aberto ({len(formularios())})")
 fechar_formularios()
+rotulo_cartao = next(w for w in A.todos(app._painel_seg)
+                     if w.winfo_class() == "Label" and A.texto_de(w) in ("Cofre protegido", "Proteção parcial"))
 for _ in range(5):
-    app._seg_aberto = not getattr(app, "_seg_aberto", False); app._atualizar_indicadores()
-A.bombear(root, 0.3)
-quadros = [w for w in app.frame.winfo_children() if w is getattr(app, "_seg_popover", None)]
-rel.verifica(len(quadros) <= 1, "5 cliques no cartão de proteção: no máximo 1 quadro")
-app._seg_aberto = False; app._atualizar_indicadores(); A.bombear(root, 0.2)
+    rotulo_cartao.event_generate("<Button-1>")      # abre direto a "Segurança adicional"
+A.bombear(root, 0.5)
+seg = [t for t in A.toplevels(root) if t.title().endswith("Segurança adicional")]
+rel.verifica(len(seg) == 1, f"5 cliques no cartão de proteção: só 1 janela 'Segurança adicional' ({len(seg)})")
+for t in seg:
+    t.destroy()
+A.bombear(root, 0.2)
 sem_erros("parte 2")
 
 # ---------------------------------------------------------------------------------------------------------- 3
@@ -165,13 +166,13 @@ rel.verifica(len(app.cofre.registros) == antes, "os 3 itens foram apagados")
 sem_erros("parte 6")
 
 # ---------------------------------------------------------------------------------------------------------- 7
-rel.secao("7) bloquear com quadro e formulário abertos")
-app._seg_aberto = True; app._atualizar_indicadores()
+rel.secao("7) bloquear com 'Segurança adicional' e formulário abertos")
+app.tela_seguranca_adicional()
 app.dialogo_registro(None); A.bombear(root, 0.5)
 app.bloquear(); A.bombear(root, 0.8)
 rel.verifica(app.cofre is None and not A.toplevels(root), "tela de senha sem formulários soltos")
-rel.verifica(getattr(app, "_seg_popover", None) is None or not app._seg_popover.winfo_exists(),
-             "o quadro de proteção não sobra na tela de senha")
+rel.verifica(not any("Segurança adicional" in t.title() for t in A.toplevels(root)),
+             "a janela 'Segurança adicional' não sobra na tela de senha")
 sem_erros("parte 7")
 A.fechar_app(cs, app)
 rel.fim()
