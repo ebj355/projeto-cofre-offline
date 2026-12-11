@@ -30,7 +30,7 @@ Describe 'instalar_cofre.ps1: funções auxiliares' {
     }
     It 'Test-PrefixoSha256 recusa curto, errado, vazio e não-hexadecimal' {
         $h = 'A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90' # pragma: allowlist secret
-        foreach ($ruim in 'a1b2c3d4e5f60718', $h.Substring(0, 32), $h.Substring(0, 63), ($h.Substring(0, 63) + '1'), '', 'n', ($h.Substring(0, 63) + 'G'), ('.' * 64)) { # 16/32/63 caracteres, 1 errado, vazio, não-hex
+        foreach ($ruim in 'a1b2c3d4e5f60718', $h.Substring(0, 32), $h.Substring(0, 63), ($h.Substring(0, 63) + '1'), '', 'n', ($h.Substring(0, 63) + 'G'), ('.' * 64)) { # 16/32/63 caracteres, 1 errado # pragma: allowlist secret, vazio, não-hex
             if (Test-PrefixoSha256 $h $ruim) { throw "devia recusar: '$ruim'" }
         }
         if (Test-PrefixoSha256 '' $h) { throw 'hash vazio não pode aceitar nada' }

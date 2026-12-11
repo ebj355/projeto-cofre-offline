@@ -698,7 +698,7 @@ def abrir_area(pasta, id_cofre, deps, chave=None, senha=None, codigo=None, segre
             continue
         return AreaFotos(pasta, bytes(id_cofre), deps, modo, id_area, chave_fotos, extra, indice,
                          None if cand == principal else os.path.basename(cand), segredo=segredo)
-    for ex in erros:
-        if isinstance(ex, (ErroChaveErrada, ErroModo)):
-            raise ex
+    for erro_antigo in erros:
+        if isinstance(erro_antigo, (ErroChaveErrada, ErroModo)):
+            raise erro_antigo
     raise ErroIndiceCorrompido("o índice de fotos e as cópias estão estragados") from (erros[0] if erros else None)

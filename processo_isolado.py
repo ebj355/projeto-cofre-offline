@@ -77,7 +77,7 @@ def executar(op, dados, tempo=TEMPO_PADRAO, comando_teste=None, max_resposta=64 
         raise ErroProcesso(f"Não foi possível abrir o {nome}.") from e
     saida = _conversar(proc, bytes(dados), tempo, max_resposta, nome)
     if len(saida) < 4:
-        raise ErroProcesso(f"O {nome} parou sem responder (o arquivo pode ser malicioso).")
+        raise ErroProcesso(f"O {nome} parou sem responder (o arquivo pode ser malicioso). Código de saída: {proc.returncode}.")
     (n,) = struct.unpack(">I", saida[:4])
     if n > _MAX_CABECALHO or 4 + n > len(saida):
         raise ErroProcesso(f"Resposta inválida do {nome}.")
@@ -185,7 +185,17 @@ def limitar_memoria(limite):
                             ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
 
             k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            # Tipos declarados de propósito: sem argtypes o ctypes passa cada número como int de 32 bits, e o "handle"
+            # do processo atual (GetCurrentProcess = -1, 0xFFFF... em 64 bits) estoura com ctypes.ArgumentError. Isso
+            # derrubava o processo separado ANTES de ele responder (visto no Windows em 11/12/2026: "o verificador
+            # de fotos parou sem responder"). O resto do projeto já declara os tipos.
+            k32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
             k32.CreateJobObjectW.restype = wintypes.HANDLE
+            k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+            k32.SetInformationJobObject.restype = wintypes.BOOL
+            k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+            k32.AssignProcessToJobObject.restype = wintypes.BOOL
+            k32.GetCurrentProcess.argtypes = []
             k32.GetCurrentProcess.restype = wintypes.HANDLE
             job = k32.CreateJobObjectW(None, None)
             if not job:
@@ -201,7 +211,7 @@ def limitar_memoria(limite):
                 return False
             limitar_memoria.job = job              # o handle fica aberto enquanto o processo viver
             return True
-        except (OSError, AttributeError, ValueError):
+        except Exception:  # noqa: BLE001 - melhor esforço: qualquer falha do ctypes/Windows só deixa de limitar
             return False
     try:
         import resource
@@ -234,7 +244,10 @@ def _tarefa(op, dados):
 
 def rodar_worker(argv):
     """Corpo do processo separado. Lê o arquivo da entrada padrão e responde na saída padrão. Código de saída 0."""
-    limitar_memoria(LIMITE_MEMORIA)
+    try:
+        limitar_memoria(LIMITE_MEMORIA)
+    except Exception:  # noqa: BLE001 - o limite é só um reforço; nunca pode impedir o processo de responder
+        pass
     op = argv[0] if argv else ""
     dados = sys.stdin.buffer.read(MAX_ENTRADA + 1)
     generico = "O arquivo está danificado ou não pôde ser lido com segurança."

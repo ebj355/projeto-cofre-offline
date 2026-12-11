@@ -447,6 +447,20 @@ else:
     if _del_variavel_original is not None:
         tk.Variable.__del__ = _del_variavel_segura  # type: ignore[method-assign]
 
+    # Python 3.13: se um widget é destruído DENTRO de um callback do after(), o Tk chama deletecommand no widget já
+    # destruído e levanta AttributeError ('NoneType' ... 'remove'), fora do alcance do nosso código (teste visual bruto
+    # no Windows, 11/12: Gerador de senhas). O comando Tcl já foi removido pelo destroy; só ignoramos esse caso.
+    _deletecommand_original = tk.Misc.deletecommand
+
+    def _deletecommand_seguro(self, name):
+        try:
+            _deletecommand_original(self, name)
+        except AttributeError:
+            if getattr(self, "_tclCommands", True) is not None:
+                raise
+
+    tk.Misc.deletecommand = _deletecommand_seguro  # type: ignore[method-assign]
+
 # SEGURANÇA: ao criar a janela, o Tkinter EXECUTA os arquivos ".Tk.py", ".<programa>.py" (e ".tcl") da pasta HOME ou,
 # no Windows (que não tem HOME), da pasta atual: a do próprio programa/pendrive. Um arquivo solto ali rodaria DENTRO
 # do cofre e leria a senha mestra. O cofre não usa esses perfis, então ficam desligados antes de qualquer janela.
@@ -10872,6 +10886,12 @@ class App:
             com_ajuda("Hibernação ligada neste PC.", AVISO_HIBERNACAO, CORES["alerta"], "Hibernação ligada")
         txt, cor = self._texto_protecao()
         ic = "escudo" if cor == CORES["ok"] else "alerta"
+        if compacto and cor == CORES["ok"]:
+            # rodapé da tela de criação: exatamente 2 linhas (1ª: a captura de tela; 2ª: as demais proteções)
+            itens = txt.split("Proteções ativas: ", 1)[-1].split("  •  ")
+            if len(itens) >= 3:
+                txt = "Proteções ativas: " + itens[0] + "\n" + "  •  ".join(itens[1:])
+            largura = _px(520)
         self._linha_icone(f, ic, cor, txt, pref, largura, cor).pack(
             side=lado, anchor="w", fill="x", expand=compacto, pady=(0, 0 if compacto else 6))
 
@@ -11319,7 +11339,7 @@ class App:
 
         colunas = ttk.Frame(f, style="C.TFrame")
         colunas.pack(fill="x")
-        esq = ttk.Frame(colunas, style="Card.TFrame", width=_px(380), padding=(_px(12), _px(10)))
+        esq = ttk.Frame(colunas, style="Card.TFrame", width=_px(380), padding=(_px(12), _px(6)))
         esq.pack(side="left", fill="y", anchor="n")
         ttk.Frame(colunas, style="C.TFrame", width=_px(18)).pack(side="left")
         dir_ = ttk.Frame(colunas, style="Card.TFrame", padding=(_px(12), _px(10)))
@@ -11328,10 +11348,7 @@ class App:
         ttk.Label(esq, text="1. Defina a senha mestra", style="C.H2.TLabel",
                   image=imagem_icone(self.root, "cadeado", C["prim_txt"], 16), compound="left").pack(anchor="w")
         ttk.Label(esq, text="Se esquecer esta senha, não será possível recuperar o cofre.",
-                  style="C.Suave.TLabel", wraplength=_px(340), justify="left").pack(anchor="w", pady=(3, 8))
-        ttk.Label(esq, text="Faça backup cifrado fora do pendrive. Cópias locais podem ser apagadas após erros.",
-                  style="C.Suave.TLabel", wraplength=_px(340), justify="left",
-                  foreground=C["alerta"]).pack(anchor="w", pady=(0, 8))
+                  style="C.Suave.TLabel", wraplength=_px(340), justify="left").pack(anchor="w", pady=(3, 4))
         self._rotulo_campo(esq, f"Nova senha  (mínimo {MIN_SENHA} caracteres)").pack(anchor="w")
         l1fr = ttk.Frame(esq, style="C.TFrame")
         l1fr.pack(fill="x", pady=(4, 0))
@@ -11348,12 +11365,12 @@ class App:
         self._dicas_mestra = PainelForca(esq, self, largura=_px(400), pref="C.", reservar=True,
                                          vazio="A análise aparece quando você digitar ou gerar a senha.")
         self._medidor(esq, s1, dicas_lbl=self._dicas_mestra, pref="C.").pack(anchor="w", pady=(8, 0))
-        self._rotulo_campo(esq, "Confirme a senha").pack(anchor="w", pady=(14, 0))
+        self._rotulo_campo(esq, "Confirme a senha").pack(anchor="w", pady=(8, 0))
         l2, s2 = self._linha_secreta(esq, 20, "C.", placeholder="Repita a senha mestra")
         l2.pack(fill="x", pady=(4, 0))
         confere = ttk.Label(esq, text="", style="C.TLabel")
-        confere.pack(anchor="w", pady=(6, 0))
-        self._dicas_mestra.pack(fill="x", pady=(6, 0))
+        confere.pack(anchor="w", pady=(2, 0))
+        self._dicas_mestra.pack(fill="x", pady=(3, 0))
 
         modo = tk.IntVar(value=MODO_E)
         usar_fido = tk.BooleanVar(value=False)
@@ -11469,6 +11486,10 @@ class App:
         proximo_fr.pack(fill="x", pady=(_px(4), 0))
         proximo = ttk.Label(proximo_fr, text="", style="C.Suave.TLabel", wraplength=_px(420), justify="left")
         proximo.pack(anchor="w")
+        # aviso de backup na coluna da direita (a da esquerda estourava a altura da janela 1082x686 com a análise reservada)
+        ttk.Label(dir_, text="Faça backup cifrado fora do pendrive. Cópias locais podem ser apagadas após erros.",
+                  style="C.Suave.TLabel", wraplength=_px(420), justify="left",
+                  foreground=C["alerta"]).pack(anchor="w", pady=(6, 0))
         # Reserva a altura do MAIOR texto possivel: trocar de opcao nao muda mais a altura da tela.
         modo_orig, fido_orig, altura_max = modo.get(), usar_fido.get(), 0
         for m_ in (MODO_S, MODO_E, MODO_OU):
@@ -12916,9 +12937,9 @@ class App:
                 dados = None
                 try:
                     dados = ler_arquivo_comum(caminho, fotos_validador.MAX_ENTRADA)
-                    r = self._com_espera(lambda: fotos_validador.validar_e_reconstruir(dados),
+                    r = self._com_espera(lambda dados=dados: fotos_validador.validar_e_reconstruir(dados),
                                          f"Conferindo e limpando {nome[:40]}…")
-                    self._com_espera(lambda: area.adicionar(r["dados"], nome, miniatura=r["miniatura"]),
+                    self._com_espera(lambda r=r, nome=nome: area.adicionar(r["dados"], nome, miniatura=r["miniatura"]),
                                      "Guardando cifrada…")
                     certas += 1
                 except Exception as ex:  # noqa: BLE001 - uma foto ruim não impede as outras

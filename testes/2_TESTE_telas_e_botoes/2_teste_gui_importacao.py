@@ -44,10 +44,19 @@ def ok(condicao, texto):
     if not condicao:
         falhas.append(texto)
 
+_tentativas = [0]
+
+
 def fluxo():
     janelas = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
     d = next((w for w in janelas if w.title() == "Conferir importação"), None)
     if d is None:
+        # No Windows a leitura da planilha roda num processo isolado (inicia mais devagar, ainda mais com antivírus):
+        # espera a prévia por até ~40 s em vez de uma pausa fixa de 0,8 s.
+        _tentativas[0] += 1
+        if _tentativas[0] < 80:
+            root.after(500, fluxo)
+            return
         falhas.append("a prévia da importação não abriu")
         return
     root.update()
@@ -91,5 +100,17 @@ def fim():
     print("\nTODOS OK" if not falhas else "\nFALHAS: %d" % len(falhas))
     _sys.exit(0 if not falhas else 1)
 
-root.after(4000, fim)
+_espera = [0]
+
+
+def _esperar_fim():
+    """Chama fim() quando a importação terminou (planilha apagada) ou depois de ~50 s."""
+    _espera[0] += 1
+    if "Planilha apagada" in respostas or _espera[0] > 100:
+        root.after(500, fim)
+    else:
+        root.after(500, _esperar_fim)
+
+
+root.after(4000, _esperar_fim)
 root.mainloop()
