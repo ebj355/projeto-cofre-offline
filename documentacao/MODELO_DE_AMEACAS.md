@@ -691,3 +691,40 @@ A ferramenta `5 - VERIFICAR o programa do cofre` (hash do `.exe`, `verificar_exe
    contato real.
 
 Nenhuma mudança no formato do cofre, na criptografia nem nos mecanismos de autodestruição.
+
+### Adendo 81 (12/12/2026: avisos do disco do Windows)
+
+1. **Novos avisos no painel "Avançado" da tela de desbloqueio:** BitLocker desligado no disco do Windows e arquivo de
+   paginação (`pagefile.sys`) não apagado ao desligar. Motivo: sem BitLocker, quem leva o computador ou o disco lê restos
+   de memória gravados em `pagefile.sys` e `hiberfil.sys`; o cofre já trava as páginas das chaves na RAM
+   (`VirtualLock`), mas isso é melhor esforço.
+2. **Como é lido:** só o registro, sem administrador e sem PowerShell: `HKLM\SYSTEM\CurrentControlSet\Control\BitLockerStatus`
+   (`BootStatus`: 1 = ligado) e `...\Session Manager\Memory Management` (`ClearPageFileAtShutdown`). Nada é alterado
+   no sistema. Se o registro não responder, o cofre NÃO avisa (nunca alarma por dúvida). O aviso da paginação só aparece
+   sem BitLocker, porque com ele o arquivo já está cifrado em repouso.
+3. **Limite:** `BootStatus` descreve o disco do sistema. Pendrive com BitLocker To Go continua coberto pelo aviso próprio
+   de sistema de arquivos. Estes avisos informam; não ligam nada sozinhos.
+4. **Chave na memória (análise, sem mudança):** a chave interna (DEK) fica na RAM enquanto o cofre está aberto porque
+   cada salvamento precisa dela; está travada com `VirtualLock`, as subchaves são zeradas após cada uso e os campos
+   secretos dos itens ficam cifrados em RAM (`SegredosEmRAM`, chave da sessão com `CryptProtectMemory`). Cifrar a DEK de
+   novo em memória só protegeria contra leitura de RAM sem rodar código dentro do processo, e quem lê a RAM já vê os dados
+   abertos no instante do uso; o ganho não compensa o risco de mexer no caminho de gravação.
+
+Nenhuma mudança no formato do cofre, na criptografia nem nos mecanismos de autodestruição.
+
+### Adendo 82 (12/12/2026: formato COFRE06, chaves independentes por camada)
+
+1. **O que mudou:** nos rascunhos anteriores as duas camadas (ChaCha20-Poly1305 por dentro, AES-256-GCM por fora) usavam subchaves
+   derivadas por HKDF da MESMA chave interna de 32 bytes. No COFRE06 a chave interna tem 64 bytes: duas chaves aleatórias
+   independentes, cada camada deriva só da sua (`cofre-v6-camada-chacha20` / `cofre-v6-camada-aes256`). O cabeçalho
+   guarda as duas embrulhadas (nonce 24 e embrulho 96 bytes por cadeado; 2 embrulhos AES-GCM, o da 2ª camada com contexto
+   `COFRE06\0aes`). Cofres novos já nascem COFRE06; troca de senha e nova chave de acesso renovam as duas metades.
+2. **Limite honesto:** as duas metades são embrulhadas pelos MESMOS cadeados (senha, chave de acesso). Quem descobrir a
+   senha abre as duas camadas. O ganho é contra falha em UMA das primitivas ou do seu uso: quebrar só ChaCha20 ou só AES
+   (ou vazar uma subchave) não entrega a outra camada, o que antes era derivável da mesma raiz.
+3. **COFRE06 é o único formato (primeira versão):** não existe migração nem leitura de formatos anteriores. Um arquivo
+   de formato antigo é recusado como "não é um cofre válido"; o cofre é recriado do zero. Foram removidos o código dos
+   formatos 1 a 5, `atualizar_formato`, o item de menu, as cópias `.pre-v5`/`.pre-v6` e os testes e fixtures legados.
+4. **Inalterado:** FIDO, computador autorizado e código de recuperação (embrulham fatores separados, não a chave interna),
+   limite de tentativas e autodestruição.
+

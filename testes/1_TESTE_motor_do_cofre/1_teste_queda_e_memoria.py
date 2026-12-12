@@ -227,7 +227,7 @@ c.memoria_fisica_livre = real
 liv = c.memoria_fisica_livre()
 ok(liv is None or liv > 0, f"leitura real da memória livre funciona ({'?' if liv is None else str(liv // 2**20) + ' MiB'})")
 
-print("== 4) bit danificado no NOME do formato (COFRE05 -> COFRE01) nunca apaga o cofre")
+print("== 4) bit danificado no NOME do formato (COFRE06 -> COFRE01) nunca apaga o cofre")
 # Defeito encontrado por um teste intermitente: com o nome virando 'COFRE01', os campos t/m/p do cofre atual parecem um
 # v1 válido e um byte qualquer vira o 'contador'. Com contador = 1, a senha (certa ou errada) destruiria o cofre.
 alto_original = c.NIVEIS["alto"]
@@ -237,7 +237,7 @@ try:
 finally:
     c.NIVEIS["alto"] = alto_original
 base = open(P, "rb").read()
-ruim = bytearray(base); ruim[:8] = c.MAGIC_V1; ruim[c.HEADER_V1_LEN] = 1; ruim = bytes(ruim)
+ruim = bytearray(base); ruim[:8] = b"COFRE01\x00"; ruim[c.HEADER_LEN6] = 1; ruim = bytes(ruim)
 vivo = True; msg = ""
 for senha in (S, "senha errada qualquer"):
     open(P, "wb").write(ruim)

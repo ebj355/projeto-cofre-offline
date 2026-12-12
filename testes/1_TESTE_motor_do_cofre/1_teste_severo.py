@@ -28,7 +28,7 @@ for modo in (0,1):
         except Exception as e: r=type(e).__name__
         if r!="ok" or not os.path.exists(P) or open(P,"rb").read()[h["hl"]]!=h["contador"]: ruins.append((p,r))
         for f in os.listdir(d):
-            if f not in ("cofre.dat", "cofre.dat.lock", "cofre.dat.gravar.lock") and not f.endswith((".bak1",".bak2",".bak3",".bak4",".bak5",".pre-v5",".diag")): ruins.append((p,"sobra "+f))
+            if f not in ("cofre.dat", "cofre.dat.lock", "cofre.dat.gravar.lock") and not f.endswith((".bak1",".bak2",".bak3",".bak4",".bak5",".diag")): ruins.append((p,"sobra "+f))
     ok(not ruins,f"modo {modo}: {len(pos_hdr)+len(pos_fido)+len(pos_dados)} bit-flips -> nunca destrói, nunca gasta tentativa, nunca SenhaIncorreta {ruins[:3]}")
     open(P,"wb").write(base)
     ok(len(c.Cofre.abrir(P,**kw(modo,K)).registros)==30,"arquivo íntegro ainda abre")
@@ -175,23 +175,6 @@ with zipfile.ZipFile(z,"w",zipfile.ZIP_DEFLATED) as zf: zf.writestr("xl/x.xml",b
 try: c.ler_planilha(z); r="leu"
 except ValueError: r="recusou"
 ok(r=="recusou","zip bomb (450 MB descompactados) recusada"); os.remove(z)
-
-print("== 9) Migrações v1→v5 e v3→v5 (formatos antigos)")
-# usa o programa antigo que gerou v4 (pré-revisão) para criar um v4 real
-spec2=importlib.util.spec_from_file_location('c4',os.path.join(os.path.dirname(os.path.abspath(__file__)),'PECA_DE_TESTE_cofre_versao_4_antiga.py')); c4=importlib.util.module_from_spec(spec2); spec2.loader.exec_module(c4)
-for modo in (0,1):
-    for f in os.listdir(d): os.remove(os.path.join(d,f))
-    v=c4.Cofre.criar(P,S,5,modo,"alto"); K=v.chave_gerada; v.registros.append({"id":"1","servico":"Real","login":"a","senha":"s3"}); v.salvar()
-    # simula 2 tentativas erradas antes (contador 3/5), como o seu cofre real
-    for i in range(2):
-        try: c4.Cofre.abrir(P,**(dict(senha="errada errada errada 123",chave=K) if modo else dict(senha="errada errada errada 123")))
-        except c4.SenhaIncorreta: pass
-    ok(open(P,"rb").read()[:8]==b"COFRE04\x00","(programa anterior) gerou COFRE04 de verdade")
-    w=c.Cofre.abrir(P,**kw(modo,K))
-    ok(w.registros[0]["senha"]=="s3" and open(P,"rb").read()[:8]==b"COFRE05\x00" and os.path.exists(P+".pre-v5"),f"modo {modo}: COFRE04 real migra; .pre-v5 guardado")
-    pre=open(P+".pre-v5","rb").read(); 
-    ok(pre[:8]==b"COFRE04\x00" and c4.Cofre.abrir(P+".pre-v5",**kw(modo,K)).registros[0]["senha"]=="s3","a cópia .pre-v5 é o v4 original e abre")
-    ok(w.erros_desde_ultima==2,"alerta de 2 tentativas erradas preservado na migração")
 
 print("== 10) NFD antigo é regravado em NFC")
 import unicodedata as ud

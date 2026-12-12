@@ -32,7 +32,7 @@ def nova(nome):
 em("A"); p = nova("a")
 ok(c.info_pc(p) == (False, True), "cofre sem o fator: info_pc = (False, True)")
 v = abre(p); ok(v.pc is None and len(v.registros) == 1, "cofre sem o fator abre normal"); antes = open(p, "rb").read(); v.fechar()
-ok(antes[c.HEADER_LEN5 + 1] == 0, "formato antigo preservado (marca de fatores extras = 0)")
+ok(antes[c.HEADER_LEN6 + 1] == 0, "formato antigo preservado (marca de fatores extras = 0)")
 
 # 2) autorizar o computador A
 v = abre(p); cod = v.pc_adicionar("Desktop"); ok(bool(cod) and len(v.pc["maquinas"]) == 1, "primeiro computador devolve o código de recuperação")
@@ -116,7 +116,7 @@ ok(c.info_pc(q) == (False, True), "desativar o fator: cofre volta a depender só
 em("B"); v = abre(q, fido=fido_prov); ok(len(v.registros) == 1, "sem o fator, B abre com a chave FIDO"); v.fechar()
 # 9) adulteração / corrupção
 em("A"); r = nova("r"); v = abre(r); v.pc_adicionar("X"); v.salvar(); v.fechar()
-raw = bytearray(open(r, "rb").read()); hl = c.HEADER_LEN5
+raw = bytearray(open(r, "rb").read()); hl = c.HEADER_LEN6
 for off, nome in ((hl + 1, "flag"), (hl + 2 + 5, "n/sal"), (hl + 40 + 80, "wrap")):
     t = bytearray(raw); t[off] ^= 0x55; q2 = os.path.join(W, "adult.dat"); open(q2, "wb").write(bytes(t))
     try: abre(q2); res = "abriu"

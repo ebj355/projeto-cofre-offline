@@ -59,7 +59,7 @@ for i in range(3): c.Cofre.abrir(P,senha=S)
 ok(not os.path.exists(P+".bak2"),"aberturas seguidas não duplicam as cópias (regra de 10 min)")
 print("FALHAS:",FAL); shutil.rmtree(d)
 
-# ======== v5: migração, checksum, rotação de DEK, conflito, NFC/NFD, chave com dígitos ========
+# ======== checksum, rotação de DEK, conflito, NFC/NFD, chave com dígitos ========
 FAL2=[]
 def ok2(cond,msg):
     print(("  [OK]   " if cond else "  [FALHOU] ")+msg)
@@ -67,23 +67,13 @@ def ok2(cond,msg):
 import json
 d=tempfile.mkdtemp(); P=os.path.join(d,"cofre.dat"); S="cavalo azul come pizza na chuva"
 for modo in (c.MODO_OU, c.MODO_E):
-    # monta à mão um arquivo v4 (formato do seu pendrive hoje)
     v=c.Cofre.criar(P,S,3,modo,"alto"); K=v.chave_gerada
     v.registros.append({"id":"1","servico":"Velho","login":"a","senha":"SEGREDO-123"}); v.salvar()
-    b=open(P,"rb").read(); h=c._ler_cabecalho(b)
-    cab4=c.MAGIC_V4+b[8:h["hl"]-8]; secao=c._serializar_fido(None)
-    k_cha,k_aes=c._subchaves(v.dek)
-    dados=json.dumps({"itens":v.registros,"meta":v.meta}).encode(); dados+=b"\0"*(4096-len(dados)%4096)
-    aad=cab4+secao
-    interno=c.ChaCha20Poly1305(k_cha).encrypt(h["nonce_c"],dados,aad); externo=c.AESGCM(k_aes).encrypt(h["nonce_a"],interno,aad)
-    open(P,"wb").write(cab4+bytes([3])+secao+externo)
     for f in (P+".bak1",P+".bak2"):
         if os.path.exists(f): os.remove(f)
     kw=dict(senha=S,chave=K) if modo==c.MODO_E else dict(senha=S)
     w=c.Cofre.abrir(P,**kw)
-    ok2(w.registros[0]["senha"]=="SEGREDO-123" and open(P,"rb").read()[:8]==c.MAGIC,f"v4 (modo {modo}) migra para v5 sem perder dados")
-    bk=open(P+".bak1","rb").read() if os.path.exists(P+".bak1") else b""
-    ok2(bk[:8]==c.MAGIC_V4,"a cópia de segurança da migração guarda o v4 original")
+    ok2(w.registros[0]["senha"]=="SEGREDO-123" and open(P,"rb").read()[:8]==c.MAGIC,f"cofre (modo {modo}) é COFRE06 e abre sem perder dados")
     w.fechar()
     # bit-rot em cada região do cabeçalho com a senha CERTA: nunca destrói, nunca gasta tentativa
     base=open(P,"rb").read(); h=c._ler_cabecalho(base); ruins=[]

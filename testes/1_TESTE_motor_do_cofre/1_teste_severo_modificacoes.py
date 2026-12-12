@@ -59,7 +59,7 @@ base = open(p0, "rb").read()
 conhecidos = (c.SenhaIncorreta, c.ArquivoInvalido, c.CofreDestruido, c.FatorFaltando, c.ViolacaoDetectada, c.ChaveMalFormada,
               c.ErroGravacao, ValueError)
 rnd = random.Random(2026); ruins = []; abriu_errado = 0
-posicoes = sorted(set(list(range(c.HEADER_LEN5 - 4, min(len(base), c.HEADER_LEN5 + 190))) + [rnd.randrange(len(base)) for _ in range(25)]))
+posicoes = sorted(set(list(range(c.HEADER_LEN6 - 4, min(len(base), c.HEADER_LEN6 + 190))) + [rnd.randrange(len(base)) for _ in range(25)]))
 for i, pos in enumerate(posicoes):
     d = os.path.join(W, f"t{i}"); os.makedirs(d); p = os.path.join(d, "c.dat")
     b = bytearray(base); b[pos] ^= 1 << rnd.randrange(8); open(p, "wb").write(bytes(b))
@@ -74,7 +74,7 @@ for i, pos in enumerate(posicoes):
     shutil.rmtree(d, ignore_errors=True)
 ok(not ruins, f"{len(posicoes)} bytes invertidos: só erros conhecidos (inesperados: {ruins[:3]})")
 ok(abriu_errado == 0, "nenhuma adulteração abriu o cofre com conteúdo diferente")
-for corte in (0, 10, c.HEADER_LEN5, c.HEADER_LEN5 + 1, c.HEADER_LEN5 + 40, len(base) // 2, len(base) - 1):
+for corte in (0, 10, c.HEADER_LEN6, c.HEADER_LEN6 + 1, c.HEADER_LEN6 + 40, len(base) // 2, len(base) - 1):
     p = os.path.join(W, f"corte{corte}.dat"); open(p, "wb").write(base[:corte])
     try: c.Cofre.abrir(p, senha=cp(SEN)); r = "abriu"
     except conhecidos: r = "erro"

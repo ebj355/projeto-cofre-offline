@@ -88,7 +88,7 @@ ok(c.tentativas_restantes(P) == 4, "a tentativa foi gasta ANTES de testar a senh
 
 print("\n6) Restaurar o contador para o máximo editando o arquivo")
 novo(5)
-b = bytearray(open(P, "rb").read()); b[c.POS_CONTADOR] = 200; open(P, "wb").write(bytes(b))
+b = bytearray(open(P, "rb").read()); b[c.HEADER_LEN6] = 200; open(P, "wb").write(bytes(b))
 try:
     c.Cofre.abrir(P, senha="chute"); res = "abriu"
 except c.ArquivoCorrompido:
@@ -98,10 +98,10 @@ except Exception as e:
 ok(res == "violação" and os.path.exists(P), "contador acima do máximo = violação + autodestruição")
 
 print("\n7) Adulterar o conteúdo cifrado (ataque de reversão/edição de bytes)")
-for nome, pos in [("último byte dos dados", -1), ("meio dos dados", None), ("nonce dos dados", c.HEADER_LEN - 1)]:
+for nome, pos in [("último byte dos dados", -1), ("meio dos dados", None), ("nonce dos dados", c.HEADER_LEN6 - 9)]:
     novo(5)
     tam = os.path.getsize(P)
-    p = tam - 1 if pos == -1 else (c.POS_DADOS + (tam - c.POS_DADOS) // 2 if pos is None else pos)
+    p = tam - 1 if pos == -1 else ((c.HEADER_LEN6 + 1) + (tam - (c.HEADER_LEN6 + 1)) // 2 if pos is None else pos)
     corromper(p)
     try:
         c.Cofre.abrir(P, senha=SENHA); res = "abriu"
@@ -173,7 +173,7 @@ novo(5)
 v = c.Cofre.abrir(P, senha=SENHA)
 nonces = set()
 for _ in range(50):
-    v.salvar(); nonces.add(open(P, "rb").read()[c.HEADER_LEN - 12:c.HEADER_LEN])
+    v.salvar(); nonces.add(open(P, "rb").read()[c.HEADER_LEN6 - 20:c.HEADER_LEN6 - 8])
 ok(len(nonces) == 50, "50 gravações = 50 nonces diferentes")
 
 print("\n13) Política de senha mestra")
@@ -256,19 +256,6 @@ try:
 except Exception:
     res = "negado"
 ok(res == "negado", "chave interna sozinha não abre: as camadas usam chaves derivadas diferentes")
-
-print("\n18) Atualização automática de cofre da versão anterior (v2)")
-dek = secrets.token_bytes(32); sal = secrets.token_bytes(16); t, m = 4, 262144
-n_pw, w_pw = c._embrulhar(c.derivar_chave(SENHA, sal, t, m, 2), dek)
-kb, ktxt = c.nova_chave_acesso(); sk = secrets.token_bytes(16)
-n_k, w_k = c._embrulhar(c.kek_da_chave(kb, sk), dek)
-nn = secrets.token_bytes(12)
-cab = struct.pack(c.HEADER_V2_FMT, c.MAGIC_V2, t, m, 2, 5, sal, n_pw, w_pw, sk, n_k, w_k, nn)
-dados = c.json.dumps([{"id": "1", "servico": "Antigo", "login": "a", "senha": "b", "pin": "", "notas": ""}]).encode()
-open(P, "wb").write(cab + bytes([5]) + c.AESGCM(dek).encrypt(nn, dados, cab))
-v = c.Cofre.abrir(P, chave=ktxt)
-ok(v.registros[0]["servico"] == "Antigo" and open(P, "rb").read()[:8] == c.MAGIC, "cofre v2 abre e é convertido")
-ok(c.Cofre.abrir(P, senha=SENHA).registros[0]["servico"] == "Antigo", "depois da conversão, senha e chave seguem valendo")
 
 print("\n15) Custo da força bruta FORA do programa (copiando o arquivo)")
 nivel_ataque = c.nivel_recomendado()

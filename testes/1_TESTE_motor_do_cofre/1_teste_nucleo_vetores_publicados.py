@@ -155,13 +155,14 @@ ok(cs.kek_da_chave(chave_bytes, sal) == hkdf_sha256(chave_bytes, sal, b"cofre-ch
 ks = bytes(range(64, 96))
 ok(cs.kek_combinada(ks, chave_bytes, sal) == hkdf_sha256(ks + chave_bytes, sal, b"cofre-senha-E-chave", 32),
    "kek_combinada = HKDF-SHA256 sobre (kek_senha + chave), info='cofre-senha-E-chave'")
-dek = bytes(range(96, 128))
+dek = bytes(range(96, 160))          # chave interna: 2 x 32 bytes independentes
 k_cha, k_aes = cs._subchaves(dek)
-ok(k_cha == hkdf_sha256(dek, b"", b"cofre-camada-chacha20", 32), "subchave ChaCha20 = HKDF(dek, info='cofre-camada-chacha20')")
-ok(k_aes == hkdf_sha256(dek, b"", b"cofre-camada-aes256", 32), "subchave AES-256 = HKDF(dek, info='cofre-camada-aes256')")
+ok(k_cha == hkdf_sha256(dek[:32], b"", b"cofre-v6-camada-chacha20", 32), "subchave ChaCha20 = HKDF(1ª metade da chave interna, info='cofre-v6-camada-chacha20')")
+ok(k_aes == hkdf_sha256(dek[32:], b"", b"cofre-v6-camada-aes256", 32), "subchave AES-256 = HKDF(2ª metade da chave interna, info='cofre-v6-camada-aes256')")
 ok(cs._kek_fido(b"x" * 32) == hkdf_sha256(b"x" * 32, b"", b"cofre-kek-chave-fido", 32), "_kek_fido = HKDF da especificação")
-ok(cs._chave_dados(dek, b"f" * 32) == hkdf_sha256(dek + b"f" * 32, b"", b"cofre-dados-com-fido", 32),
-   "_chave_dados com FIDO = HKDF(dek + segredo FIDO)")
+ok(cs._chave_dados(dek, b"f" * 32) == hkdf_sha256(dek[:32] + b"f" * 32, b"", b"cofre-v6-dados-com-fido-cha", 32)
+   + hkdf_sha256(dek[32:] + b"f" * 32, b"", b"cofre-v6-dados-com-fido-aes", 32),
+   "_chave_dados com FIDO = HKDF(metade + segredo FIDO), cada metade em separado")
 ok(cs._chave_dados(dek, None) == dek, "_chave_dados sem FIDO devolve a própria chave interna")
 
 print("\n6) Um cofre REAL, decifrado por código independente (cascata AES-256-GCM por fora, ChaCha20-Poly1305 por dentro)")
@@ -176,12 +177,13 @@ try:
     c.salvar()
     c.fechar()
     bruto = open(caminho, "rb").read()
-    hl = struct.calcsize(cs.HEADER_FMT5)
-    campos = struct.unpack(cs.HEADER_FMT, bruto[:cs.HEADER_LEN])
+    hl = struct.calcsize(cs.HEADER_FMT6)
+    base = hl - 8
+    campos = struct.unpack(cs._HEADER_FMT6_BASE, bruto[:base])
     magic, t, m, p, max_t, modo, sal_pw, nonce_pw, wrap_pw, sal_k, nonce_k, wrap_k, nonce_c, nonce_a = campos
-    ok(magic == cs.MAGIC, "o arquivo começa com a assinatura do formato atual (COFRE05)")
+    ok(magic == cs.MAGIC == b"COFRE06\x00", "o arquivo começa com a assinatura do formato atual (COFRE06)")
     cab = bruto[:hl]
-    ok(hashlib.sha256(bruto[:cs.HEADER_LEN] + b"\x00").digest()[:8] == bruto[cs.HEADER_LEN:hl],
+    ok(hashlib.sha256(bruto[:base] + b"\x00").digest()[:8] == bruto[base:hl],
        "o checksum de 8 bytes do cabeçalho confere com SHA-256 calculado de fora")
     secao = b"\x00"
     ok(bruto[hl] == max_t and bruto[hl + 1:hl + 2] == secao, "contador de tentativas e seção FIDO vazia nos lugares esperados")
@@ -189,10 +191,13 @@ try:
     aad = cab + secao
     ks_ = hash_secret_raw(secret=senha.encode("utf-8"), salt=sal_pw, time_cost=t, memory_cost=m, parallelism=p,
                           hash_len=32, type=Type.ID)
-    dek_ = AESGCM(ks_).decrypt(nonce_pw, wrap_pw, b"COFRE02\x00")
-    ok(len(dek_) == 32, "a chave interna (DEK) abre com Argon2id + AES-GCM, sem usar código do cofre")
-    kc = hkdf_sha256(dek_, b"", b"cofre-camada-chacha20", 32)
-    ka = hkdf_sha256(dek_, b"", b"cofre-camada-aes256", 32)
+    ok(len(nonce_pw) == 24 and len(wrap_pw) == 96, "a senha embrulha DUAS chaves internas (2 x [nonce 12 + 32 + tag 16])")
+    dek_cha = AESGCM(ks_).decrypt(nonce_pw[:12], wrap_pw[:48], b"COFRE02\x00")
+    dek_aes = AESGCM(ks_).decrypt(nonce_pw[12:], wrap_pw[48:], b"COFRE06\x00aes")
+    ok(len(dek_cha) == 32 and len(dek_aes) == 32 and dek_cha != dek_aes,
+       "as duas chaves internas (uma por camada) abrem com Argon2id + AES-GCM, sem usar código do cofre, e são diferentes")
+    kc = hkdf_sha256(dek_cha, b"", b"cofre-v6-camada-chacha20", 32)
+    ka = hkdf_sha256(dek_aes, b"", b"cofre-v6-camada-aes256", 32)
     interno = AESGCM(ka).decrypt(nonce_a, externo, aad)
     ok(True, "camada EXTERNA = AES-256-GCM (decifrada de fora, com o cabeçalho como dado autenticado)")
     dados = ChaCha20Poly1305(kc).decrypt(nonce_c, interno, aad)

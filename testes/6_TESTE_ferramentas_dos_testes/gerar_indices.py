@@ -23,7 +23,6 @@ MANUAL = {   # arquivos que não são .py (ou que não têm texto de abertura): 
     "2_TESTE_telas_e_botoes/2 - RODAR ESTA PASTA - testes das telas e botoes.bat": "Atalho de dois cliques da bateria de INTERFACE no Windows (chama 2_teste_gui_windows.ps1).",
     "2_TESTE_telas_e_botoes/2_teste_gui_windows.ps1": "Prepara um ambiente Python temporário e roda a bateria de interface (rodar_todos.py --so gui) no Windows, gravando o resultado.",
     "1_TESTE_motor_do_cofre/1 - RODAR ESTA PASTA - testes do motor do cofre.bat": "Atalho de dois cliques da bateria do NÚCLEO no Windows (ambiente Python temporário próprio).",
-    "1_TESTE_motor_do_cofre/PECA_DE_TESTE_cofre_versao_4_antiga.py": "FIXTURE (peça de teste, não é teste): cópia do programa na versão 4 antiga. Serve só para o teste_severo provar que cofres do formato antigo ainda abrem. Não apagar.",
     "3_TESTE_ataques_simulados/3 - RODAR ESTA PASTA - testes de ataque simulado.bat": "Atalho de dois cliques da bateria de PENTEST no Windows (chama rodar_pentest.py com Python temporário).",
     "4_TESTE_so_no_windows/4 - A - testar o instalador.bat": "Atalho de dois cliques do teste do INSTALADOR no Windows (chama 4_teste_windows.ps1).",
     "2_TESTE_telas_e_botoes/2 - FILMAR as telas quadro a quadro.bat": "Filma quadro a quadro (pixels reais) os 4 momentos em que a tela se montava na frente do usuário: senha -> tela principal, Novo item, gerar senha na tela de criar e destruir -> tela inicial. Usa cofres de teste.",

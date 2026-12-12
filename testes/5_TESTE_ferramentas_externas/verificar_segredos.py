@@ -10,7 +10,7 @@ import sys
 import shutil
 import tempfile
 
-PROIBIDOS = ["cofre.dat", "*.dat", "*.key", "*.bak", "*.bak[1-5]", "*.diag", "*.pre-v5", "*.lock", "cofre*.xlsx"]
+PROIBIDOS = ["cofre.dat", "*.dat", "*.key", "*.bak", "*.bak[1-5]", "*.diag", "*.lock", "cofre*.xlsx"]
 PULAR = {
     ".git", "pacotes_NAO_MEXER", "ambiente_virtual_ferramentas (NAO MEXER)", "__pycache__", "resultados", "CACHE", "CACHE_PROJETO_NAO_MEXER", "logs_de_compilacao",
     ".mypy_cache", ".pytest_cache", ".ruff_cache", "_build",

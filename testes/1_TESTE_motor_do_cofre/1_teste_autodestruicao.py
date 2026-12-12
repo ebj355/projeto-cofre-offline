@@ -34,7 +34,7 @@ legivel = [os.path.basename(a) for a in arqs if any(s.encode() in open(a, "rb").
 ok(not legivel, f"nenhum arquivo do cofre guarda texto legível ({len(arqs)} arquivos conferidos)")
 
 # ---------- 2) autodestruição apaga TUDO e não deixa resíduo
-for extra in (".danificado", ".pre-v5", ".tmp", ".diag", ".diag.tmp"):
+for extra in (".danificado", ".tmp", ".diag", ".diag.tmp"):
     with open(p + extra, "wb") as fh: fh.write(("resíduo " + " ".join(SEGREDOS)).encode())
 outro = os.path.join(d, "foto_de_ferias.jpg"); open(outro, "wb").write(b"nao mexer")
 destruiu = False

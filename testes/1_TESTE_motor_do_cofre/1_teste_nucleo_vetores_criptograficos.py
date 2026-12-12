@@ -43,7 +43,7 @@ difs = sum(a != b for a, b in zip(k1, k3))
 ok(difs >= 8, f"avalanche real: {difs}/32 bytes mudaram com 1 bit de diferença no sal (não é uma mudança pequena/local)")
 
 print("\n2) Separação de domínio das subchaves ChaCha20 / AES-256 (_subchaves)")
-dek = secrets.token_bytes(32)
+dek = secrets.token_bytes(64)          # chave interna do formato: 2 x 32 bytes independentes
 k_cha, k_aes = c._subchaves(dek)
 ok(k_cha != k_aes, "a subchave ChaCha20 e a subchave AES-256 são diferentes entre si")
 ok(k_cha != dek and k_aes != dek, "nenhuma das duas subchaves é igual ao DEK original (não é um 'disfarce' raso)")

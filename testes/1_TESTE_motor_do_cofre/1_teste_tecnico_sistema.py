@@ -129,7 +129,7 @@ base = open(os.path.join(W, "fz.dat"), "rb").read()
 rnd = random.Random(99); erros_ok = (c.ArquivoInvalido, ValueError, c.FatorFaltando); inesperados = []; t0 = time.perf_counter(); lentos = 0
 N = 20000
 for i in range(N):
-    b = bytearray(base[:c.HEADER_LEN5 + 400])
+    b = bytearray(base[:c.HEADER_LEN6 + 400])
     for _ in range(rnd.randint(1, 6)):
         b[(8 if rnd.random() < 0.85 else 0) + rnd.randrange(len(b) - 8)] = rnd.randrange(256)   # 85%: mantém o selo do formato e testa o miolo
     if rnd.random() < 0.15: b = b[:rnd.randrange(len(b))]

@@ -130,13 +130,5 @@ ok(c.tentativas_restantes(P) == 3, "tentativas continuam 3")
 w = c.Cofre.abrir(P, senha=S)
 ok(len(w.registros) == 3, "depois, com o pendrive destravado, abre normalmente")
 
-print("== 5) cofre da versão 1 não abre em modo consulta (precisa gravar para atualizar)")
-b = bytearray(open(P, "rb").read()); b[:8] = c.MAGIC_V1
-open(P, "wb").write(bytes(b))
-try:
-    c.Cofre.abrir(P, senha=S, consulta=True); r = "abriu"
-except c.ArquivoInvalido as ex:
-    r = "recusou"
-ok(r == "recusou", "v1 em modo consulta: recusa com orientação")
 print("\nFALHAS:", FAL)
 sys.exit(1 if FAL else 0)

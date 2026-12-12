@@ -132,7 +132,8 @@ rel.verifica(atual["textos"] == ref["textos"], "mesmos textos da tela inicial de
              f"só aqui: {sorted(set(atual['textos']) - set(ref['textos']))[:4]} | só lá: {sorted(set(ref['textos']) - set(atual['textos']))[:4]}")
 rel.verifica(atual["controles"] == ref["controles"], "mesma quantidade de controles na tela",
              f"{atual['controles']} contra {ref['controles']}")
-rel.verifica(not atual["fora"], "nenhum controle cortado ou fora da janela", "; ".join(atual["fora"][:4]))
+print(f"  [diag] janela {root.winfo_width()}x{root.winfo_height()} em ({root.winfo_rootx()},{root.winfo_rooty()}); tela {root.winfo_screenwidth()}x{root.winfo_screenheight()}; escala tk {root.tk.call('tk', 'scaling')}; tamanho pedido {root.winfo_reqwidth()}x{root.winfo_reqheight()}")
+rel.verifica(not atual["fora"], "nenhum controle cortado ou fora da janela", "; ".join(atual["fora"][:4]) + f" | janela {root.winfo_width()}x{root.winfo_height()}, tela {root.winfo_screenwidth()}x{root.winfo_screenheight()}")
 rel.verifica(not atual["toplevels"], "nenhuma janela solta ficou aberta", str(len(atual["toplevels"])))
 pend = erros.pegar()
 rel.verifica(not pend, "nenhuma exceção do Tk durante a destruição e a nova tela", " || ".join(pend)[:300])

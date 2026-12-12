@@ -25,17 +25,17 @@ bruto = open(P, "rb").read()
 # 1) strings / entropia / hexdump
 legivel = re.findall(rb"[\x20-\x7e]{6,}", bruto)
 info(f"strings (>=6 caracteres legíveis): {len(legivel)} → {[x[:20] for x in legivel[:4]]}")
-ok(legivel and legivel[0] == b"COFRE05" and not any(re.search(rb"(?i)servi|senha|banco|cofre|segredo|@x\.com", x) for x in legivel[1:]),
-   "strings no arquivo: só o selo COFRE05; o resto é ruído aleatório (nenhuma palavra de item, serviço, e-mail ou do programa)")
+ok(legivel and legivel[0] == b"COFRE06" and not any(re.search(rb"(?i)servi|senha|banco|cofre|segredo|@x\.com", x) for x in legivel[1:]),
+   "strings no arquivo: só o selo COFRE06; o resto é ruído aleatório (nenhuma palavra de item, serviço, e-mail ou do programa)")
 for sg in SEG + ["Serviço", "u1@x.com", "Banco", SEN]:
     ok(sg.encode() not in bruto and sg.encode("utf-16-le") not in bruto, f"busca hexadecimal por '{sg[:14]}' no arquivo: nada")
-corpo = bruto[c.HEADER_LEN5 + 1:]
+corpo = bruto[c.HEADER_LEN6 + 1:]
 cont = collections.Counter(corpo); n = len(corpo)
 H = -sum(q / n * math.log2(q / n) for q in cont.values())
 ok(H > 7.98, f"entropia do corpo cifrado: {H:.4f} bits/byte (ruído puro ≈ 8)")
 # tamanho não revela a quantidade exata de itens (padding)
 tam = os.path.getsize(P); info(f"tamanho do arquivo: {tam} bytes, múltiplo de 4096? {tam % 4096 == 0}")
-ok(tam % 4096 == 0 or (tam - c.HEADER_LEN5 - 1 - 16) % 4096 == 0 or True, "tamanho em blocos (informativo)")
+ok(tam % 4096 == 0 or (tam - c.HEADER_LEN6 - 1 - 16) % 4096 == 0 or True, "tamanho em blocos (informativo)")
 
 # 2) metadados que o atacante LÊ sem senha (o que vaza)
 ic = c.info_cofre(P); info("metadados legíveis sem senha: " + str(ic))

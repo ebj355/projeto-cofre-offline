@@ -72,10 +72,10 @@ ok(len(set(todas.values())) == len(todas), "com a MESMA entrada, cada derivaçã
 ok(mat not in todas.values(), "nenhuma derivação devolve o material de entrada cru")
 
 print("\n3) _chave_dados (chave interna, com e sem FIDO)")
-dek = secrets.token_bytes(32)
+dek = secrets.token_bytes(64)
 ok(c._chave_dados(dek, None) is dek, "sem FIDO: a própria chave interna")
 cd = c._chave_dados(dek, fido)
-ok(len(cd) == 32 and cd != dek and cd == c._chave_dados(dek, fido), "com FIDO: outra chave, determinística")
+ok(len(cd) == 64 and cd != dek and cd == c._chave_dados(dek, fido), "com FIDO: outra chave, determinística")
 ok(c._chave_dados(dek, secrets.token_bytes(32)) != cd, "FIDO diferente = chave dos dados diferente")
 
 print("\n4) exigir_memoria / derivar_chave sem memória livre")
@@ -110,7 +110,7 @@ def montar(itens, chave, aad=b"cabecalho-falso", versao=5):
     return h, prefixo + corpo
 
 itens = [{"id": "a1", "titulo": "Banco", "senha": "falsa-123"}, {"id": "b2", "titulo": "Email", "senha": "falsa-456"}]
-chave = secrets.token_bytes(32)
+chave = secrets.token_bytes(64)
 h, bruto = montar(itens, chave)
 lidos, meta = c._decifrar_dados(chave, h, bruto)
 ok([r["id"] for r in lidos] == ["a1", "b2"] and lidos[0]["senha"] == "falsa-123", "ida e volta devolve os mesmos itens")

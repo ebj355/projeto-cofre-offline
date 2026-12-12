@@ -495,26 +495,19 @@ except ImportError as e:
 # ----------------------------------------------------------------------------
 ARQUIVO_PADRAO = "cofre.dat"
 
-# Formato atual (v3): cascata ChaCha20-Poly1305 + AES-256-GCM, modo de desbloqueio, nível
-MAGIC = b"COFRE05\x00"            # v5 = v4 + checksum do cabeçalho (distingue bit-rot de senha errada)
-MAGIC_V4 = b"COFRE04\x00"        # v4 = v3 + seção FIDO depois do contador
-MAGIC_V3 = b"COFRE03\x00"
-# MAGIC | t | m | p | max_t | modo | sal_pw | nonce_pw | wrap_pw | sal_k | nonce_k | wrap_k | nonce_chacha | nonce_aes
-HEADER_FMT = ">8sIIBBB16s12s48s16s12s48s12s12s"
-HEADER_LEN = struct.calcsize(HEADER_FMT)
-HEADER_FMT5 = HEADER_FMT + "8s"     # v5: + 8 bytes de checksum (SHA-256 truncado) de cabeçalho + seção FIDO
-HEADER_LEN5 = struct.calcsize(HEADER_FMT5)
-POS_CONTADOR = HEADER_LEN          # 1 byte: tentativas restantes (fora do AAD)
-POS_DADOS = HEADER_LEN + 1
+# Formato do cofre (COFRE06 = primeira e única versão): cascata ChaCha20-Poly1305 por dentro + AES-256-GCM por fora, cada
+# camada com a sua PRÓPRIA chave aleatória (chave interna de 64 bytes = 2 x 32), modo de desbloqueio, nível.
+MAGIC = b"COFRE06\x00"
+# MAGIC | t | m | p | max_t | modo | sal_pw | nonce_pw | wrap_pw | sal_k | nonce_k | wrap_k | nonce_chacha | nonce_aes | checksum
+# Cada cadeado (senha, chave de acesso) embrulha as duas chaves, cada uma com seu nonce e seu AAD: nonce de 24 bytes
+# (12 + 12) e embrulho de 96 bytes (48 + 48). O checksum (8 bytes, SHA-256 truncado) cobre cabeçalho + seção FIDO.
+_HEADER_FMT6_BASE = ">8sIIBBB16s24s96s16s24s96s12s12s"
+HEADER_FMT6 = _HEADER_FMT6_BASE + "8s"
+HEADER_LEN6 = struct.calcsize(HEADER_FMT6)
+TAM_DEK_V6 = 64
 
-# Formatos antigos, só para converter cofres criados por versões anteriores
-MAGIC_V2 = b"COFRE02\x00"
-HEADER_V2_FMT = ">8sIIBB16s12s48s16s12s48s12s"
-MAGIC_V1 = b"COFRE01\x00"
-HEADER_V1_FMT = ">8sIIBB16s12s"
-HEADER_V1_LEN = struct.calcsize(HEADER_V1_FMT)
-
-WRAP_AAD = b"COFRE02\x00"         # dado autenticado dos "embrulhos" da chave interna
+WRAP_AAD = b"COFRE02\x00"         # dado autenticado dos embrulhos de 32 bytes (1ª chave interna; fatores FIDO, computador, recuperação)
+WRAP_AAD_V6_AES = b"COFRE06\x00aes"   # embrulho da 2ª chave interna (camada AES-256): um embrulho não serve no lugar do outro
 
 MODO_OU = 0                        # abre com senha OU chave de acesso
 MODO_E = 1                         # exige senha E chave de acesso juntas (dois fatores)
@@ -1249,23 +1242,60 @@ def _desembrulhar(kek, nonce, embrulho):
     return AESGCM(kek).decrypt(nonce, embrulho, WRAP_AAD)   # InvalidTag se errado
 
 
+def _dek_nova():
+    """Chave interna do formato v6: duas chaves ALEATÓRIAS e independentes de 32 bytes (1ª = camada ChaCha20, 2ª = camada
+    AES-256), sorteadas em chamadas separadas. Descobrir uma não revela a outra."""
+    return secrets.token_bytes(32) + secrets.token_bytes(32)
+
+
+def _embrulhar_dek(kek, dek):
+    """Embrulha a chave interna (64 bytes) com a chave de embrulho: DOIS embrulhos independentes (nonce e AAD próprios);
+    devolve (nonce de 24, embrulho de 96)."""
+    if len(dek) != TAM_DEK_V6:
+        raise ValueError("chave interna com tamanho inválido")
+    a = AESGCM(kek)
+    n0, n1 = secrets.token_bytes(12), secrets.token_bytes(12)
+    return n0 + n1, a.encrypt(n0, bytes(dek[:32]), WRAP_AAD) + a.encrypt(n1, bytes(dek[32:]), WRAP_AAD_V6_AES)
+
+
+def _desembrulhar_dek(kek, nonce, embrulho):
+    """Abre o embrulho da chave interna (64 bytes). InvalidTag se a chave estiver errada, se o tamanho não for o do formato
+    ou se uma das metades tiver sido trocada de lugar."""
+    if len(nonce) != 24 or len(embrulho) != 96:
+        raise InvalidTag()
+    a = AESGCM(kek)
+    return (a.decrypt(bytes(nonce[:12]), bytes(embrulho[:48]), WRAP_AAD)
+            + a.decrypt(bytes(nonce[12:]), bytes(embrulho[48:]), WRAP_AAD_V6_AES))
+
+
+def _ruido_embrulho(dek=None):
+    """Campos de embrulho que não guardam nada (modo só senha, modo E): bytes aleatórios do tamanho do formato."""
+    return secrets.token_bytes(24), secrets.token_bytes(96)
+
+
 def _subchaves(dek):
-    """Duas chaves independentes para as duas camadas da cascata."""
-    k_cha = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"cofre-camada-chacha20").derive(dek)
-    k_aes = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"cofre-camada-aes256").derive(dek)
+    """Duas chaves para as duas camadas da cascata: cada camada deriva da SUA metade da chave interna, que é aleatória e
+    independente da outra."""
+    if len(dek) != TAM_DEK_V6:
+        raise InvalidTag()
+    k_cha = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"cofre-v6-camada-chacha20").derive(bytes(dek[:32]))
+    k_aes = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"cofre-v6-camada-aes256").derive(bytes(dek[32:]))
     return k_cha, k_aes
 
 
 def _chave_dados(dek, fator_fido):
-    """Sem FIDO: a chave interna. Com FIDO: chave interna + segredo do fator FIDO."""
+    """Sem fator: a chave interna. Com fator (FIDO/computador): cada metade da chave interna se mistura ao fator em
+    separado e o resultado continua com 64 bytes."""
     if fator_fido is None:
         return dek
-    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
-                info=b"cofre-dados-com-fido").derive(dek + fator_fido)
+    return (HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
+                 info=b"cofre-v6-dados-com-fido-cha").derive(bytes(dek[:32]) + fator_fido)
+            + HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
+                   info=b"cofre-v6-dados-com-fido-aes").derive(bytes(dek[32:]) + fator_fido))
 
 
 def _fator_total(fator_fido, fator_pc):
-    """Fator que entra na chave dos dados: sem computador autorizado é o do FIDO (formato antigo, igual byte a byte);
+    """Fator que entra na chave dos dados: sem computador autorizado é o do FIDO;
     com ele, mistura os dois (o computador é um fator A MAIS, nunca uma alternativa à chave FIDO)."""
     if fator_pc is None:
         return fator_fido
@@ -1314,7 +1344,7 @@ MAX_PC = 8                      # computadores autorizados por cofre
 
 def _serializar_secao(fido, pc):
     """Seção de fatores extras do arquivo: o byte de marca diz o que vem depois (1 = FIDO, 2 = computadores,
-    3 = os dois). Sem computadores é IDÊNTICA à seção FIDO antiga: cofres antigos continuam abrindo."""
+    3 = os dois). Sem computadores a seção é só a do FIDO."""
     if not pc:
         return _serializar_fido(fido)
     out = bytearray([(1 if fido else 0) | 2])
@@ -1634,7 +1664,7 @@ MAGIC_CHAVE = b"CKEY\x00\x00\x00\x01"            # 8 bytes: identifica o formato
 def _selo_do_cofre(sal_k, nonce_k, wrap_k):
     """(identificador público, chave de selagem) deste cofre, tirados dos campos da chave de acesso gravados no
     cabeçalho dele. Outro cofre (ou a mesma chave depois de trocada) gera outro par: o arquivo não abre."""
-    base = bytes(sal_k) + bytes(nonce_k) + bytes(wrap_k)
+    base = bytes(sal_k) + bytes(nonce_k)[:12] + bytes(wrap_k)[:48]    # só o 1º embrulho (nonce 12 + 48)
     ident = hashlib.sha256(b"cofre-id-arquivo-chave" + base).digest()[:8]
     kek = HKDF(algorithm=hashes.SHA256(), length=32, salt=bytes(sal_k),
                info=b"cofre-arquivo-chave-v1").derive(base)
@@ -2526,7 +2556,7 @@ def _datas_das_copias(caminho):
 
 def _todas_as_copias(caminho):
     """Tudo que guarda uma versão antiga do cofre ao lado dele (inclusive o arquivo danificado)."""
-    return (_copias(caminho) + [caminho + ".danificado", caminho + ".pre-v5", caminho + ".tmp"]
+    return (_copias(caminho) + [caminho + ".danificado", caminho + ".tmp"]
             + glob.glob(glob.escape(caminho) + ".*.danificado")
             + glob.glob(glob.escape(caminho) + ".*.tmp"))        # sobras de gravações interrompidas (um .tmp por processo)
 
@@ -2796,7 +2826,7 @@ def _variantes(senha):
 
 
 def _checar_checksum(bruto, hl):
-    """v5: confere o checksum de cabeçalho + seção FIDO. Se não bater, o arquivo está danificado
+    """Confere o checksum de cabeçalho + seção FIDO. Se não bater, o arquivo está danificado
     (bit-rot, cópia cortada): NÃO é senha errada, então não gasta tentativa nem destrói nada."""
     erro = ArquivoCorrompido("O cabeçalho do cofre está danificado (o pendrive pode ter um setor ruim).")
     try:
@@ -2808,71 +2838,46 @@ def _checar_checksum(bruto, hl):
         raise erro
 
 
-def _e_v5_com_nome_danificado(bruto):
-    """True se o arquivo é um cofre ATUAL (v5) cujo 'nome do formato' (primeiros 8 bytes) levou um bit trocado e passou
-    a parecer o formato antigo v1. Com o nome corrigido o checksum do cabeçalho bate: então é dano no arquivo, não um
-    cofre antigo. Sem isto o cofre danificado era lido como v1, GASTAVA uma tentativa (escrevendo no lugar errado do
-    arquivo) e respondia 'senha incorreta' com a senha certa (achado do 1_teste_severo no Windows, 2026-12-01)."""
-    if len(bruto) <= HEADER_LEN5 + 1:
+def _e_cofre_com_nome_danificado(bruto):
+    """True se o arquivo é um cofre cujo 'nome do formato' (primeiros 8 bytes) levou um bit trocado. Com o nome corrigido o
+    checksum do cabeçalho bate: então é dano no arquivo, não outro tipo de arquivo, e a resposta certa é 'arquivo
+    danificado' (sem gastar tentativa), nunca 'senha incorreta' (achado do 1_teste_severo no Windows, 2026-12-01)."""
+    if len(bruto) <= HEADER_LEN6 + 1:
         return False
-    corrigido = MAGIC + bruto[8:]
     try:
-        _checar_checksum(corrigido, HEADER_LEN5)
+        _checar_checksum(MAGIC + bruto[8:], HEADER_LEN6)
         return True
     except (ArquivoCorrompido, ArquivoInvalido, struct.error, ValueError, IndexError):
         return False
 
 
-def _hl_do_magic(magic):
-    """Tamanho do cabeçalho de cada versão do formato (COFRE03 a COFRE05)."""
-    return {MAGIC: HEADER_LEN5, MAGIC_V4: HEADER_LEN, MAGIC_V3: HEADER_LEN,
-            MAGIC_V2: struct.calcsize(HEADER_V2_FMT), MAGIC_V1: HEADER_V1_LEN}.get(magic)
-
-
 def _assinatura(bruto):
     """Hash do arquivo SEM o byte do contador (que muda a cada tentativa)."""
-    hl = _hl_do_magic(bruto[:8])
-    if hl is None or len(bruto) <= hl:
+    hl = HEADER_LEN6
+    if bruto[:8] != MAGIC or len(bruto) <= hl:
         return hashlib.sha256(bruto).digest()
     return hashlib.sha256(bruto[:hl] + bruto[hl + 1:]).digest()
 
 
 def _ler_cabecalho(bruto):
-    """Lê e valida o cabeçalho do arquivo (COFRE04/05) e devolve seus campos; ArquivoCorrompido se não bater."""
-    magic = bruto[:8]
-    if magic == MAGIC:
-        fmt, versao = HEADER_FMT5, 5
-    elif magic == MAGIC_V4:
-        fmt, versao = HEADER_FMT, 4
-    elif magic == MAGIC_V3:
-        fmt, versao = HEADER_FMT, 3
-    elif magic == MAGIC_V2:
-        fmt, versao = HEADER_V2_FMT, 2
-    else:
+    """Lê e valida o cabeçalho do arquivo (COFRE06) e devolve seus campos; ArquivoCorrompido se o checksum não bater."""
+    if bruto[:8] != MAGIC:
         raise ArquivoInvalido("Este arquivo não é um cofre válido.")
-    hl = struct.calcsize(fmt)
+    hl = HEADER_LEN6
     if len(bruto) < hl + 1 + 16:
         raise ArquivoInvalido("Arquivo de cofre inválido ou corrompido.")
-    campos = struct.unpack(fmt, bruto[:hl])
-    if versao == 5:
-        _checar_checksum(bruto, hl)               # ANTES de qualquer outra coisa: bit-rot não gasta tentativa
-        campos = campos[:-1]
-    if versao >= 3:
-        (_, t, m, p, max_t, modo, sal_pw, nonce_pw, wrap_pw,
-         sal_k, nonce_k, wrap_k, nonce_c, nonce_a) = campos
-        if modo not in (MODO_OU, MODO_E, MODO_S):
-            raise ArquivoInvalido("Modo do cofre inválido (arquivo adulterado?).")
-    else:
-        (_, t, m, p, max_t, sal_pw, nonce_pw, wrap_pw, sal_k, nonce_k, wrap_k, nonce_a) = campos
-        modo, nonce_c = MODO_OU, None
+    campos = struct.unpack(HEADER_FMT6, bruto[:hl])
+    _checar_checksum(bruto, hl)               # ANTES de qualquer outra coisa: bit-rot não gasta tentativa
+    (_, t, m, p, max_t, modo, sal_pw, nonce_pw, wrap_pw,
+     sal_k, nonce_k, wrap_k, nonce_c, nonce_a, _) = campos
+    if modo not in (MODO_OU, MODO_E, MODO_S):
+        raise ArquivoInvalido("Modo do cofre inválido (arquivo adulterado?).")
     _validar_params(t, m, p, max_t)
-    fido, pc, ini = None, None, hl + 1
-    if versao >= 4:
-        fido, pc, ini = _ler_secao(bruto, hl + 1)
+    fido, pc, ini = _ler_secao(bruto, hl + 1)
     if len(bruto) < ini + 16:
         raise ArquivoInvalido("Arquivo de cofre inválido ou corrompido.")
     aad = bruto[:hl] + bruto[hl + 1:ini]      # cabeçalho + seção FIDO (o contador fica de fora)
-    return {"versao": versao, "hl": hl, "t": t, "m": m, "p": p, "max_t": max_t, "modo": modo,
+    return {"hl": hl, "t": t, "m": m, "p": p, "max_t": max_t, "modo": modo,
             "sal_pw": sal_pw, "nonce_pw": nonce_pw, "wrap_pw": wrap_pw,
             "sal_k": sal_k, "nonce_k": nonce_k, "wrap_k": wrap_k,
             "nonce_c": nonce_c, "nonce_a": nonce_a, "contador": bruto[hl],
@@ -2883,8 +2888,6 @@ def info_cofre(caminho):
     """(tentativas restantes, modo, exige_fido) sem precisar de senha."""
     with open(caminho, "rb") as f:
         bruto = f.read(LIMITE_COFRE)
-    if bruto[:8] == MAGIC_V1 and len(bruto) > HEADER_V1_LEN:
-        return bruto[HEADER_V1_LEN], MODO_OU, False
     h = _ler_cabecalho(bruto)
     return h["contador"], h["modo"], bool(h["fido"])
 
@@ -3057,12 +3060,9 @@ def _decifrar_dados(chave, h, bruto):
     interno = None
     k_cha = k_aes = None
     try:
-        if h["versao"] >= 3:
-            k_cha, k_aes = _subchaves(chave)
-            interno = AESGCM(k_aes).decrypt(h["nonce_a"], corpo, h["aad"])
-            texto = ChaCha20Poly1305(k_cha).decrypt(h["nonce_c"], interno, h["aad"])
-        else:
-            texto = AESGCM(chave).decrypt(h["nonce_a"], corpo, h["aad"])
+        k_cha, k_aes = _subchaves(chave)       # InvalidTag se a chave não tem o tamanho do formato
+        interno = AESGCM(k_aes).decrypt(h["nonce_a"], corpo, h["aad"])
+        texto = ChaCha20Poly1305(k_cha).decrypt(h["nonce_c"], interno, h["aad"])
         limpo = texto.rstrip(b"\0")
         decodificado = limpo.decode("utf-8")
         try:
@@ -3077,10 +3077,6 @@ def _decifrar_dados(chave, h, bruto):
         # além do necessário — mesmo tratamento que o resto dos segredos desta função.
         zerar_objeto(k_cha)
         zerar_objeto(k_aes)
-    if isinstance(conteudo, list):                       # versões anteriores: só a lista de itens
-        if all(isinstance(r, dict) for r in conteudo):
-            _sanear_itens(conteudo)
-        return conteudo, {}
     if not isinstance(conteudo, dict) or not isinstance(conteudo.get("itens"), list):
         raise ErroEstruturaInterna("A lista de itens do cofre está fora do formato esperado.")
     meta = conteudo.get("meta") if isinstance(conteudo.get("meta"), dict) else {}
@@ -3109,15 +3105,15 @@ def _seq_de(meta):
 
 def _maior_seq_nas_copias(caminho, chave):
     """Maior contador de salvamentos entre as cópias .bak1-.bak5 que abrem com esta chave de dados (0 se nenhuma).
-    Não deriva senha nenhuma (usa a chave já aberta), então é rápido. Cópia ilegível, de outra chave ou de formato
-    antigo é ignorada. Cada cópia só pode ser MAIS ANTIGA que o arquivo principal; se alguma for mais nova, o
+    Não deriva senha nenhuma (usa a chave já aberta), então é rápido. Cópia ilegível ou de outra chave é ignorada.
+    Cada cópia só pode ser MAIS ANTIGA que o arquivo principal; se alguma for mais nova, o
     principal foi trocado por uma versão velha (ou o usuário restaurou uma cópia de propósito)."""
     maior = 0
     for b in _copias(caminho):
         try:
             with open(b, "rb") as f:
                 bruto = f.read(LIMITE_COFRE + 1)
-            if len(bruto) > LIMITE_COFRE or bruto[:8] == MAGIC_V1:
+            if len(bruto) > LIMITE_COFRE:
                 continue
             itens, meta = _decifrar_dados(chave, _ler_cabecalho(bruto), bruto)
             for r in itens:                      # só queremos o contador: apaga do que for texto (objetos desta leitura)
@@ -3914,6 +3910,61 @@ def hibernacao_ligada():
 AVISO_HIBERNACAO = ("A hibernação está LIGADA neste computador: se ele hibernar com o cofre aberto, o Windows grava a memória "
                     "(com senhas e chaves) no disco dele. O programa bloqueia antes de hibernar, mas o ideal é desligar a "
                     "hibernação (powercfg /h off, como administrador) e usar BitLocker no disco C:.")
+
+
+def _valor_dword_do_registro(chave, nome):
+    """Lê um valor DWORD de HKEY_LOCAL_MACHINE. Devolve o número; None se a chave não abre ou não dá para saber (não é
+    Windows, sem acesso, valor de outro tipo); 0 se a chave abre mas o valor não existe. Só lê; não precisa de administrador."""
+    if not EH_WINDOWS:
+        return None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, chave) as k:
+            try:
+                valor = winreg.QueryValueEx(k, nome)[0]
+            except FileNotFoundError:
+                return 0
+        return int(valor)
+    except Exception:
+        return None
+
+
+def bitlocker_ligado():
+    """True se o BitLocker protege o disco do Windows; False se não protege; None se não der para saber. Lê o valor
+    BootStatus do registro (1 = ligado), que qualquer usuário pode ler; não precisa de administrador nem de PowerShell."""
+    v = _valor_dword_do_registro(r"SYSTEM\CurrentControlSet\Control\BitLockerStatus", "BootStatus")
+    return None if v is None else v == 1
+
+
+def limpeza_paginacao_ligada():
+    """True se o Windows apaga o arquivo de paginação (pagefile.sys) ao desligar; False se não apaga; None se não der para
+    saber. Só lê ClearPageFileAtShutdown do registro; não muda nada no sistema."""
+    v = _valor_dword_do_registro(r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management",
+                                 "ClearPageFileAtShutdown")
+    return None if v is None else v == 1
+
+
+AVISO_BITLOCKER = ("O BitLocker NÃO está ligado no disco do Windows: quem levar este computador (ou só o disco) consegue "
+                   "ler restos de memória que o Windows guardou nele (arquivo de paginação e de hibernação). Ligue o "
+                   "BitLocker (ou a Criptografia do dispositivo) e guarde a chave de recuperação FORA do computador.")
+AVISO_PAGINACAO = ("O Windows NÃO apaga o arquivo de paginação (pagefile.sys) ao desligar: pedaços da memória, inclusive "
+                   "de senhas, podem ficar no disco depois de fechar o cofre. Para ativar: Política de Segurança Local > "
+                   "Opções de Segurança > 'Desligamento: limpar arquivo de paginação da memória virtual' (Windows Pro), "
+                   "como administrador. O desligamento fica um pouco mais lento. Com o BitLocker ligado isto importa menos.")
+
+
+def avisos_do_disco_windows():
+    """Lista de avisos (chave, título curto, texto, título da ajuda) sobre o disco do Windows: BitLocker desligado e
+    arquivo de paginação não apagado ao desligar. O da paginação só aparece sem BitLocker (com ele o arquivo já está
+    cifrado em repouso). Vazia quando está tudo certo ou quando não dá para saber (nunca alarma por dúvida)."""
+    avisos = []
+    bl = bitlocker_ligado()
+    if bl is False:
+        avisos.append(("bitlocker", "BitLocker desligado neste PC.", AVISO_BITLOCKER, "BitLocker desligado"))
+    if limpeza_paginacao_ligada() is False and bl is not True:
+        avisos.append(("paginacao", "Arquivo de paginação não é apagado ao desligar.", AVISO_PAGINACAO,
+                       "Arquivo de paginação"))
+    return avisos
 
 
 def aviso_sistema_de_arquivos(fs):
@@ -4955,7 +5006,7 @@ def tem_valor(r, campo):
 
 
 class Cofre:
-    """O cofre em memória: cria/abre/salva o arquivo (COFRE05),
+    """O cofre em memória: cria/abre/salva o arquivo (COFRE06),
     guarda a chave dos dados (DEK), as formas de desbloqueio (senha, chave, FIDO, recuperação), a contagem de tentativas com autodestruição e as cópias de segurança."""
     somente_leitura = False       # True no MODO CONSULTA: aberto sem gravar nada (pendrive protegido ou cofre em uso)
     motivo_consulta = "protegido"  # no modo consulta: "protegido" (pendrive sem gravação) ou "em_uso" (outra janela o tem aberto)
@@ -5036,10 +5087,10 @@ class Cofre:
     def _reembrulhar_e(self):
         """No modo E (senha e chave), refaz o embrulho da DEK com a chave combinada."""
         kek = kek_combinada(self._ks, self._kb, self.sal_pw)
-        self.nonce_pw, self.wrap_pw = _embrulhar(kek, self.dek)
+        self.nonce_pw, self.wrap_pw = _embrulhar_dek(kek, self.dek)
         # campos da chave avulsa preenchidos com ruído (no modo E a chave sozinha não abre nada)
-        self.sal_k, self.nonce_k, self.wrap_k = (secrets.token_bytes(16), secrets.token_bytes(12),
-                                                 secrets.token_bytes(48))
+        self.sal_k = secrets.token_bytes(16)
+        self.nonce_k, self.wrap_k = _ruido_embrulho(self.dek)
 
     def _definir_senha(self, senha, normalizar=True):
         """Define a senha mestra: deriva a chave, troca sal e embrulho só depois de tudo dar certo."""
@@ -5063,7 +5114,7 @@ class Cofre:
                 if self._kb is not None:
                     self._reembrulhar_e()
             else:
-                self.nonce_pw, self.wrap_pw = _embrulhar(ks, self.dek)
+                self.nonce_pw, self.wrap_pw = _embrulhar_dek(ks, self.dek)
         except BaseException:
             (self.sal_pw, self._ks, self.nonce_pw, self.wrap_pw,
              self.sal_k, self.nonce_k, self.wrap_k, self._vkey, self._vmacs) = antes
@@ -5078,7 +5129,7 @@ class Cofre:
                 self._reembrulhar_e()
         else:
             self.sal_k = secrets.token_bytes(16)
-            self.nonce_k, self.wrap_k = _embrulhar(kek_da_chave(kb, self.sal_k), self.dek)
+            self.nonce_k, self.wrap_k = _embrulhar_dek(kek_da_chave(kb, self.sal_k), self.dek)
         return ktxt
 
     # ----- criar / abrir -----
@@ -5099,10 +5150,11 @@ class Cofre:
         if not isinstance(senha, str) or len(senha) < MIN_SENHA:      # a tela já avisa; aqui é a última barreira
             raise ValueError(f"A senha mestra precisa ter pelo menos {MIN_SENHA} caracteres.")
         t, m = NIVEIS[nivel]
-        c = cls(caminho, secrets.token_bytes(32), max_tentativas, [], t, m, PARALELISMO, modo)
+        c = cls(caminho, _dek_nova(), max_tentativas, [], t, m, PARALELISMO, modo)
         c._registrar_abertura({}, 0)
         if modo == MODO_S:                      # só senha: não existe chave de acesso; os campos dela são só ruído
-            c.sal_k, c.nonce_k, c.wrap_k = secrets.token_bytes(16), secrets.token_bytes(12), secrets.token_bytes(48)
+            c.sal_k = secrets.token_bytes(16)
+            c.nonce_k, c.wrap_k = _ruido_embrulho(c.dek)
             c.chave_gerada = None
         else:
             c.chave_gerada = c._definir_chave_acesso()
@@ -5137,29 +5189,11 @@ class Cofre:
         if len(bruto) > LIMITE_COFRE:
             raise ArquivoInvalido("Este arquivo é grande demais para ser um cofre.")
 
-        if bruto[:8] == MAGIC_V1 and _e_v5_com_nome_danificado(bruto):
+        if bruto[:8] != MAGIC and _e_cofre_com_nome_danificado(bruto):
             raise ArquivoCorrompido("O cabeçalho do cofre está danificado (o pendrive pode ter um setor ruim). Nada foi "
                                     "alterado e nenhuma tentativa foi gasta. Restaure uma cópia de segurança (.bak1).")
-        if bruto[:8] == MAGIC_V1:
-            if senha is None:
-                raise ArquivoInvalido("Cofre da versão antiga: abra uma vez com a senha mestra "
-                                      "para atualizá-lo.")
-            if len(senha) > MAX_SENHA:
-                raise ChaveMalFormada(f"A senha digitada tem mais de {MAX_SENHA} caracteres: confira o que foi digitado.")
-            if consulta:
-                raise ArquivoInvalido("Este cofre é de uma versão antiga e precisa ser atualizado (gravado) uma vez: "
-                                      "destrave o pendrive para gravação e abra de novo.")
-            return cls._abrir_v1(caminho, bruto, senha)
-
         h = _ler_cabecalho(bruto)
         assin = _assinatura(bruto)
-        if h["versao"] < 5 and not consulta and not os.path.exists(caminho + ".pre-v5"):
-            try:                                 # cópia do cofre ORIGINAL, fora da rotação, antes de migrar
-                orig = bytearray(bruto)
-                orig[h["hl"]] = h["max_t"]
-                _gravar_atomico(caminho + ".pre-v5", bytes(orig))
-            except OSError:
-                pass
         # Validações que NÃO gastam tentativa (erros de digitação / fator esquecido)
         if senha and len(senha) > MAX_SENHA:
             raise ChaveMalFormada(f"A senha digitada tem mais de {MAX_SENHA} caracteres: confira o que foi digitado "
@@ -5211,7 +5245,7 @@ class Cofre:
                 for cand in _variantes(senha):
                     ks = derivar_chave(cand, h["sal_pw"], h["t"], h["m"], h["p"])
                     try:
-                        dek = _desembrulhar(kek_combinada(ks, kb, h["sal_pw"]), h["nonce_pw"], h["wrap_pw"])
+                        dek = _desembrulhar_dek(kek_combinada(ks, kb, h["sal_pw"]), h["nonce_pw"], h["wrap_pw"])
                         cand_ok = cand
                         break
                     except InvalidTag:
@@ -5220,13 +5254,13 @@ class Cofre:
                 for cand in _variantes(senha):
                     ks = derivar_chave(cand, h["sal_pw"], h["t"], h["m"], h["p"])
                     try:
-                        dek = _desembrulhar(ks, h["nonce_pw"], h["wrap_pw"])
+                        dek = _desembrulhar_dek(ks, h["nonce_pw"], h["wrap_pw"])
                         cand_ok = cand
                         break
                     except InvalidTag:
                         continue
             else:
-                dek = _desembrulhar(kek_da_chave(kb, h["sal_k"]), h["nonce_k"], h["wrap_k"])
+                dek = _desembrulhar_dek(kek_da_chave(kb, h["sal_k"]), h["nonce_k"], h["wrap_k"])
             if dek is None:
                 raise InvalidTag()
             fator = None
@@ -5323,37 +5357,6 @@ class Cofre:
         varrer_memoria_livre(2000)
         return c
 
-    @classmethod
-    def _abrir_v1(cls, caminho, bruto, senha):
-        """Abre um cofre no formato antigo (v1), gastando uma tentativa, para migrá-lo ao formato atual."""
-        if len(bruto) < HEADER_V1_LEN + 17:
-            raise ArquivoInvalido("Arquivo de cofre inválido ou corrompido.")
-        magic, t, m, p, max_t, sal, nonce = struct.unpack(HEADER_V1_FMT, bruto[:HEADER_V1_LEN])
-        _validar_params(t, m, p, max_t)
-        contador = bruto[HEADER_V1_LEN]
-        if contador > max_t or contador == 0:
-            raise ArquivoCorrompido(MSG_CONTADOR_DANIFICADO)
-        exigir_memoria(m)
-        restantes = _gastar_tentativa(caminho, HEADER_V1_LEN, contador)
-        try:
-            chave = derivar_chave(senha, sal, t, m, p)
-            texto = AESGCM(chave).decrypt(nonce, bruto[HEADER_V1_LEN + 1:], bruto[:HEADER_V1_LEN])
-        except InvalidTag:
-            if restantes == 0:
-                # O formato v1 não tem como distinguir "senha errada" de "cofre atual com 1 bit danificado no
-                # nome do formato" (os campos t/m/p caem nos mesmos lugares). Por isso aqui NUNCA se destrói:
-                # devolve a tentativa e orienta. (Quem já migrou para o formato atual não passa por este caminho.)
-                _devolver_tentativa(caminho, {"hl": HEADER_V1_LEN, "contador": contador})
-                raise ArquivoCorrompido("Senha incorreta, ou o arquivo está danificado. Nada foi apagado. "
-                                        "Se este é um cofre atual, restaure uma cópia de segurança (.bak1).") from None
-            raise SenhaIncorreta(restantes) from None
-        # Converte para o formato atual, com chave de acesso
-        c = cls(caminho, secrets.token_bytes(32), max_t, json.loads(texto.decode("utf-8")), t, m, p)
-        c.chave_gerada = c._definir_chave_acesso()
-        c._definir_senha(senha)
-        c.salvar()
-        return c
-
     # ----- gravação e manutenção -----
     executor_salvar = None        # a tela define: roda o salvamento numa thread e mantém a janela respondendo
 
@@ -5384,13 +5387,14 @@ class Cofre:
             erro.protegido = True
             raise erro
         nonce_c, nonce_a = secrets.token_bytes(12), secrets.token_bytes(12)
-        cab = struct.pack(HEADER_FMT, MAGIC, self.t, self.m, self.p, self.max_t, self.modo,
+        cab = struct.pack(_HEADER_FMT6_BASE, MAGIC,
+                          self.t, self.m, self.p, self.max_t, self.modo,
                           self.sal_pw, self.nonce_pw, self.wrap_pw,
                           self.sal_k, self.nonce_k, self.wrap_k, nonce_c, nonce_a)
         if bool(self.fido) != (self._F is not None) or bool(self.pc) != (self._G is not None):
             raise ValueError("estado FIDO/computador inconsistente")
         secao = _serializar_secao(self.fido, self.pc)
-        cab += hashlib.sha256(cab + secao).digest()[:8]          # v5: checksum (bit-rot x senha errada)
+        cab += hashlib.sha256(cab + secao).digest()[:8]          # checksum (bit-rot x senha errada)
         aad = cab + secao
         seq = max(self._seq, self._seq_copias) + 1                  # sempre maior que o de qualquer cópia: o aviso de reversão some
         meta_gravar = dict(self.meta)
@@ -5451,7 +5455,7 @@ class Cofre:
             kb = ler_chave_acesso(texto)
             if self._kb is not None:                 # aberto com a chave (modo E sempre): compara com a da sessão
                 return secrets.compare_digest(bytes(kb), bytes(self._kb))
-            dek = _desembrulhar(kek_da_chave(kb, self.sal_k), self.nonce_k, self.wrap_k)     # modo OU aberto só com senha
+            dek = _desembrulhar_dek(kek_da_chave(kb, self.sal_k), self.nonce_k, self.wrap_k)     # modo OU aberto só com senha
             return secrets.compare_digest(dek, self.dek)
         except (ChaveMalFormada, InvalidTag, ValueError, TypeError):
             return False
@@ -5492,7 +5496,7 @@ class Cofre:
                 if self.modo == MODO_E:
                     if self._ks is not None and secrets.compare_digest(ks, self._ks):
                         return True
-                elif secrets.compare_digest(_desembrulhar(ks, self.nonce_pw, self.wrap_pw), self.dek):
+                elif secrets.compare_digest(_desembrulhar_dek(ks, self.nonce_pw, self.wrap_pw), self.dek):
                     return True
             except InvalidTag:
                 pass
@@ -5545,19 +5549,19 @@ class Cofre:
                     kb = ler_chave_acesso(chave_acesso)
                     try:
                         certo = secrets.compare_digest(
-                            _desembrulhar(kek_da_chave(kb, self.sal_k), self.nonce_k, self.wrap_k), self.dek)
+                            _desembrulhar_dek(kek_da_chave(kb, self.sal_k), self.nonce_k, self.wrap_k), self.dek)
                     except InvalidTag:
                         certo = False
                     if not certo:
                         raise ChaveMalFormada("Essa chave de acesso não confere com a deste cofre.")
                 if kb is None:
                     kb, texto = nova_chave_acesso()
-            self.dek = secrets.token_bytes(32)          # chave interna NOVA: o que a senha velha abria morre
+            self.dek = _dek_nova()          # chave interna NOVA: o que a senha velha abria morre
             self._kb = kb
             self._definir_senha(nova)
             if self.modo == MODO_OU:
                 self.sal_k = secrets.token_bytes(16)
-                self.nonce_k, self.wrap_k = _embrulhar(kek_da_chave(kb, self.sal_k), self.dek)
+                self.nonce_k, self.wrap_k = _embrulhar_dek(kek_da_chave(kb, self.sal_k), self.dek)
             if texto:
                 self.chave_gerada = None
             return texto
@@ -5579,10 +5583,10 @@ class Cofre:
                 self._ks = derivar_chave(unicodedata.normalize("NFC", senha), self.sal_pw, self.t, self.m, self.p)
                 if self.modo == MODO_OU and not self.confere_senha(senha):
                     raise ChaveMalFormada("Senha mestra incorreta.")
-            self.dek = secrets.token_bytes(32)
+            self.dek = _dek_nova()
             ktxt = self._definir_chave_acesso()
             if self.modo == MODO_OU:
-                self.nonce_pw, self.wrap_pw = _embrulhar(self._ks, self.dek)
+                self.nonce_pw, self.wrap_pw = _embrulhar_dek(self._ks, self.dek)
             return ktxt
         r = self._com_desfazer(mudar)
         self.copias_nao_apagadas = apagar_copias(self.caminho)
@@ -5606,11 +5610,11 @@ class Cofre:
                 if not self.confere_senha(senha):
                     raise ChaveMalFormada("Senha mestra incorreta.")
                 self._ks = derivar_chave(unicodedata.normalize("NFC", senha), self.sal_pw, self.t, self.m, self.p)
-            self.dek = secrets.token_bytes(32)           # chave interna nova: copias antigas (so com senha) morrem
+            self.dek = _dek_nova()           # chave interna nova: copias antigas (so com senha) morrem
             self.modo = novo_modo
             ktxt = self._definir_chave_acesso()
             if novo_modo == MODO_OU:                     # no E o embrulho ja foi refeito com senha+chave
-                self.nonce_pw, self.wrap_pw = _embrulhar(self._ks, self.dek)
+                self.nonce_pw, self.wrap_pw = _embrulhar_dek(self._ks, self.dek)
             return ktxt
         modo_antes = self.modo
         try:
@@ -5871,8 +5875,8 @@ class Cofre:
     def verificar_estado_arquivos(self):
         """Confere, SEM alterar nada, o arquivo principal e as cópias automáticas (.bak1-.bak5) com a chave já
         aberta. Devolve o resultado de cada parte para a tela "Verificar integridade do cofre".
-        Cada conferência é uma tupla (situação, itens, salvamento, detalhe); situação: "ok", "ausente", "antiga"
-        (formato antigo, não conferível), "falha" (conteúdo não confere) ou "erro" (não foi possível ler)."""
+        Cada conferência é uma tupla (situação, itens, salvamento, detalhe); situação: "ok", "ausente",
+        "falha" (conteúdo não confere) ou "erro" (não foi possível ler)."""
         chave = _chave_dados(self.dek, _fator_total(self._F, self._G))
 
         def conferir(caminho):
@@ -5886,8 +5890,6 @@ class Cofre:
                 return ("erro", 0, 0, texto_erro(ex))
             if len(bruto) > LIMITE_COFRE:
                 return ("falha", 0, 0, "arquivo maior que o limite aceito")
-            if bruto[:8] == MAGIC_V1:
-                return ("antiga", 0, 0, "formato antigo")
             try:
                 itens, meta = _decifrar_dados(chave, _ler_cabecalho(bruto), bruto)
             except (ArquivoInvalido, InvalidTag, ValueError, TypeError, UnicodeError, struct.error):
@@ -10884,6 +10886,8 @@ class App:
             com_ajuda("Pendrive sem permissões de arquivo.", aviso_fs, CORES["perigo"], "Pendrive sem permissões")
         if hibernacao_ligada():
             com_ajuda("Hibernação ligada neste PC.", AVISO_HIBERNACAO, CORES["alerta"], "Hibernação ligada")
+        for _chave, _curto, _texto, _titulo in avisos_do_disco_windows():
+            com_ajuda(_curto, _texto, CORES["alerta"], _titulo)
         txt, cor = self._texto_protecao()
         ic = "escudo" if cor == CORES["ok"] else "alerta"
         if compacto and cor == CORES["ok"]:
@@ -12067,7 +12071,7 @@ class App:
         estado_av = {"montado": False, "aberto": False}
         try:
             ha_aviso = bool(aviso_sistema_de_arquivos(sistema_de_arquivos(self.caminho))) or hibernacao_ligada() \
-                or self._no_disco_do_windows(self.caminho)
+                or bool(avisos_do_disco_windows()) or self._no_disco_do_windows(self.caminho)
         except Exception:
             ha_aviso = False
         bt_av = ttk.Button(f, style="C.Fantasma.TButton",
@@ -13227,8 +13231,6 @@ class App:
                     linhas.append(("✔", C["ok"], f"{rotulo}: íntegra  ({citens} item(ns), salvamento nº {cseq})"))
                 elif csit == "ausente":
                     linhas.append(("•", C["fraco"], f"{rotulo}: ainda não existe"))
-                elif csit == "antiga":
-                    linhas.append(("•", C["fraco"], f"{rotulo}: formato antigo (não conferida)"))
                 else:
                     linhas.append(("✖", C["perigo"], f"{rotulo}: DANIFICADA" + (f" — {cdet}" if cdet else "")))
             if r["reversao"]:

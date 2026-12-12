@@ -142,24 +142,6 @@ for modo in (c.MODO_E, c.MODO_OU):
     ok(c.info_cofre(P)[2] is False and c.Cofre.abrir(P, **base).registros[0]["pin"] == "4821",
        "desativar FIDO -> volta a abrir só com senha/chave, dados intactos")
 
-print("\n=== Compatibilidade ===")
-# cofre v3 (versão anterior) abre e vira v4
-limpar()
-v = c.Cofre.criar(P, SENHA, 5, c.MODO_E, "alto"); K = v.chave_gerada
-v.registros.append({"id": "1", "servico": "Antigo", "login": "a", "senha": "b", "pin": "", "notas": ""}); v.salvar()
-b = open(P, "rb").read(); h = c._ler_cabecalho(b)
-# monta à mão um arquivo v3 (formato da versão que está no seu pendrive)
-cab3 = c.MAGIC_V3 + b[8:h["hl"] - 8]
-k_cha, k_aes = c._subchaves(v.dek)
-dados = c.json.dumps(v.registros).encode(); dados += b"\0" * (4096 - len(dados) % 4096)
-interno = c.ChaCha20Poly1305(k_cha).encrypt(h["nonce_c"], dados, cab3)
-externo = c.AESGCM(k_aes).encrypt(h["nonce_a"], interno, cab3)
-open(P, "wb").write(cab3 + bytes([5]) + externo)
-ok(c.info_cofre(P) == (5, c.MODO_E, False), "info_cofre lê o formato antigo (v3)")
-w = c.Cofre.abrir(P, senha=SENHA, chave=K)
-ok(w.registros[0]["servico"] == "Antigo" and open(P, "rb").read()[:8] == c.MAGIC, "cofre v3 abre e é convertido para o formato atual (v5)")
-ok(c.Cofre.abrir(P, senha=SENHA, chave=K).registros[0].get("senha") == "b", "itens antigos (sem campos novos) continuam funcionando")
-
 print("\n=== API da biblioteca fido2 (estrutura das mensagens) ===")
 from fido2.webauthn import (PublicKeyCredentialCreationOptions, PublicKeyCredentialRequestOptions,
                             AuthenticationResponse, AuthenticatorAssertionResponse,

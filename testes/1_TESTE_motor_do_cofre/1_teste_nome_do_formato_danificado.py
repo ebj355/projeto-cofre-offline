@@ -1,4 +1,4 @@
-"""Um bit trocado no 'nome do formato' de um cofre ATUAL ('COFRE05' virando 'COFRE01') não pode fazer o cofre ser lido
+"""Um bit trocado no 'nome do formato' de um cofre ATUAL ('COFRE06' virando 'COFRE01') não pode fazer o cofre ser lido
 como o formato antigo v1: antes isso GASTAVA uma tentativa (escrevendo no lugar errado do arquivo) e dizia 'senha
 incorreta' com a senha certa. Agora: ArquivoCorrompido, arquivo intacto, nenhuma tentativa gasta.
 Achado pelo 1_teste_severo (fuzz de bits) no Windows em 2026-12-01."""
@@ -13,7 +13,7 @@ ruins = []
 for rodada in range(200):                           # o sal muda a cada cofre: o defeito dependia dele
     W = tempfile.mkdtemp(prefix="cofre_nome_"); P = os.path.join(W, "c.dat")
     v = c.Cofre.criar(P, S, 5, 0, "alto"); v.salvar(); v.fechar()
-    d = bytearray(open(P, "rb").read()); d[6] ^= 0x04                 # '5' -> '1'
+    d = bytearray(open(P, "rb").read()); d[6] = 0x31                        # '6' -> '1' (vira COFRE01)
     open(P, "wb").write(bytes(d))
     try:
         c.Cofre.abrir(P, senha=S); r = "abriu"

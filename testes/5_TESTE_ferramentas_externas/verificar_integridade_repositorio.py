@@ -1,6 +1,5 @@
 """Confere o .gitignore com residuos reais de cofre e valida os pins usados pelo build."""
 import hashlib
-import importlib.util
 import re
 import subprocess
 import sys
@@ -106,23 +105,6 @@ def main():
                  "restauracao de teste gera o arquivo .danificado")
         caminho_danificado = Path(str(danificado) + ".danificado")
 
-        fixture_path = RAIZ / "testes" / "1_TESTE_motor_do_cofre" / "PECA_DE_TESTE_cofre_versao_4_antiga.py"
-        spec = importlib.util.spec_from_file_location("cofre_v4_fixture", fixture_path)
-        if spec is None or spec.loader is None:
-            raise RuntimeError("Nao foi possivel carregar o fixture de migracao v4.")
-        cofre_v4 = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cofre_v4)
-        cofre_v4.NIVEIS["alto"] = (1, 8192)
-        legado_path = pasta / "cofre-legado.dat"
-        legado = cofre_v4.Cofre.criar(str(legado_path), senha, 3, 0, "alto")
-        legado.registros.append({"id": "1", "servico": "Antigo", "login": "u", "senha": "s"})
-        legado.salvar()
-        legado.fechar()
-        migrado = cofre.Cofre.abrir(str(legado_path), senha=senha)
-        migrado.fechar()
-        caminho_pre_v5 = Path(str(legado_path) + ".pre-v5")
-        conferir(caminho_pre_v5.is_file(), "migracao real gera o arquivo .pre-v5")
-
         temporario_tmp = pasta / "cofre.dat.123.tmp"
         temporario_tmp.write_bytes(b"temporario")
         subpasta_tmp = pasta / ".tmp_cofre"
@@ -132,7 +114,6 @@ def main():
 
         for caminho, nome in (
             (caminho_danificado, "*.danificado"),
-            (caminho_pre_v5, "*.pre-v5"),
             (temporario_tmp, "*.tmp"),
             (marcador_tmp, ".tmp_cofre/"),
         ):
@@ -148,7 +129,7 @@ def main():
     ).stdout.decode("utf-8", "surrogateescape").split("\0")
     sensiveis = [
         nome for nome in rastreados if nome and nome.lower().endswith(
-            (".dat", ".danificado", ".pre-v5", ".tmp", ".key", ".diag")
+            (".dat", ".danificado", ".tmp", ".key", ".diag")
         )
     ]
     conferir(not sensiveis, "git ls-files nao contem arquivos de cofre, chaves ou temporarios")
