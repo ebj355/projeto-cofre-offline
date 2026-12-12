@@ -670,3 +670,24 @@ o hash combinado INTEIRO, 64 caracteres (256 bits); o texto da tela, a mensagem 
 O custo para o usuário é nenhum: ele cola o valor em vez de digitar. **Limite que continua:** o código de referência
 precisa chegar por um canal que o invasor não controle (papel ou conversa), nunca por um arquivo da própria pasta.
 A ferramenta `5 - VERIFICAR o programa do cofre` (hash do `.exe`, `verificar_exe.ps1`) também passou a exigir o SHA-256 inteiro (64 caracteres); antes aceitava a partir de 16.
+
+### Adendo 80 (rodada de testes de 11/12/2026: correções e revisões)
+
+1. **Processo isolado de fotos/planilha caía no Windows** ("o verificador parou sem responder"): o limite de memória
+   por Job Object (`limitar_memoria`, ctypes) chamava a API sem `argtypes/restype`, e o handle de 64 bits era
+   truncado (`ArgumentError`) antes de o worker responder. **Corrigido:** assinaturas declaradas e qualquer falha do
+   limite é engolida (o worker segue e responde). O limite continua sendo uma defesa em profundidade; a validação do
+   arquivo não depende dele. A mensagem de erro agora traz o código de saída. Teste novo
+   `1_teste_processo_isolado_limite_de_memoria.py`.
+2. **SHA-256 da frase de segurança** (`ler/gravar_frase_seguranca`): revisado no pentest de extensão de comprimento.
+   É um selo de integridade sem chave (H(mensagem), sem segredo como prefixo); a confidencialidade é do DPAPI, então
+   a extensão de comprimento não se aplica. Incluído na lista REVISADAS do teste, sem mudar o formato.
+3. **tkinter 3.13:** widget destruído dentro de um callback do `after()` gerava `AttributeError` em
+   `deletecommand` (visto no Gerador de senhas). Patch seguro que só ignora esse caso.
+4. **Interface:** a tela "Criar cofre" estourava a altura em 1082x686; o aviso de backup foi para a coluna da direita
+   e os espaçamentos foram reduzidos. O resumo de proteções do rodapé passou a ter 2 linhas.
+5. **Qualidade:** ruff B023 (lambdas em laço na importação de fotos) e mypy (`ex` reutilizado) corrigidos.
+6. **Contatos oficiais** em `cofre_senhas.py` continuam provisórios (`TELEFONE_OFICIAL`/`EMAIL_OFICIAL`) até haver
+   contato real.
+
+Nenhuma mudança no formato do cofre, na criptografia nem nos mecanismos de autodestruição.
