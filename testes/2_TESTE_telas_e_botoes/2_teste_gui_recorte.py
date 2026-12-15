@@ -6,6 +6,10 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(
 import tkinter as tk
 from tkinter import messagebox
 import cofre_senhas as c
+# pior caso do rodapé: todos os avisos do disco do Windows ao mesmo tempo (PC sem BitLocker e sem limpeza da paginação)
+c.avisos_do_disco_windows = lambda: [("bitlocker", "BitLocker desligado neste PC.", c.AVISO_BITLOCKER, "BitLocker desligado"),
+                                     ("paginacao", "Arquivo de paginação não é apagado ao desligar.", c.AVISO_PAGINACAO, "Paginação")]
+c.hibernacao_ligada = lambda: True
 f = []
 def ok(cond, nome, detalhe=""):
     """Registra uma verificação."""

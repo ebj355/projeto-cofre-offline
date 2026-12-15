@@ -77,3 +77,6 @@ documentacao/backup_revisao/
 .env
 .env.*
 documentacao/REVISAO_COMPLETA.md
+
+# restos movidos pelo assistente (a ponte nao apaga arquivos)
+_to_delete/

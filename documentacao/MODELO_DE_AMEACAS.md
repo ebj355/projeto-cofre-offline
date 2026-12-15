@@ -728,3 +728,12 @@ Nenhuma mudança no formato do cofre, na criptografia nem nos mecanismos de auto
 4. **Inalterado:** FIDO, computador autorizado e código de recuperação (embrulham fatores separados, não a chave interna),
    limite de tentativas e autodestruição.
 
+
+### Adendo 83 (15/12/2026: pacote inventado ou malicioso sugerido por IA)
+Ameaça (slopsquatting): uma IA sugere um pacote que não existe; alguém registra esse nome com código malicioso, que lê chaves e senhas
+na instalação. Defesas do cofre, agora conferidas por `3_teste_pentest_pacotes_novos_ia.py`:
+1. **Conferir o nome:** só entram os 16 pacotes da lista conferida; pacote novo derruba o teste até um humano ver no PyPI a data da
+   1ª publicação, os downloads, o endereço do repositório e se ele aponta de volta ao pacote. Nunca apontar direto para repositório/URL.
+2. **Bloquear scripts de instalação:** só wheels (`--only-binary=:all:`), com hash e `--no-deps`; única exceção liberada pelo nome: `nuitka`.
+3. **Esperar alguns dias:** com internet, o teste falha se o pacote existe há menos de 30 dias e avisa se a versão pinada tem menos de 7.
+Pendente (mexe em `.github/workflows`, só com autorização): fixar as actions por commit e conferir o hash do wheel baixado no CI.

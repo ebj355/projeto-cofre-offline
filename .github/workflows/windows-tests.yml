@@ -45,7 +45,11 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path pacotes_NAO_MEXER -Force | Out-Null
-          python -m pip download --disable-pip-version-check --only-binary=:all: --no-deps --dest pacotes_NAO_MEXER cryptography==50.0.2
+          # baixa conferindo o hash gravado no instalador (pip --require-hashes): arquivo diferente do pinado = falha
+          $pino = (Select-String -LiteralPath instalar_cofre.ps1 -Pattern '^cryptography==50\.0\.2 --hash=sha256:[0-9a-f]{64}' | Select-Object -First 1).Matches.Value
+          if (-not $pino) { throw 'Pinned cryptography hash not found in instalar_cofre.ps1.' }
+          Set-Content -LiteralPath "$env:RUNNER_TEMP/cripto-pino.txt" -Value $pino -Encoding ASCII
+          python -m pip download --disable-pip-version-check --only-binary=:all: --require-hashes --no-deps --dest pacotes_NAO_MEXER -r "$env:RUNNER_TEMP/cripto-pino.txt"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $wheel = Get-ChildItem -LiteralPath pacotes_NAO_MEXER -Filter 'cryptography-50.0.2-*-win_amd64.whl' | Select-Object -First 1
           if (-not $wheel) { throw 'The pinned cryptography wheel was not downloaded.' }

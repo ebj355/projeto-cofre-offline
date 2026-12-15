@@ -67,6 +67,8 @@ def fotografia(app, root):
         try:
             if not w.winfo_ismapped():
                 continue
+            if w.winfo_class() in ("TFrame", "Frame"):
+                continue          # contêiner sem conteúdo próprio: se algo dentro dele for cortado, o filho aparece na lista
             x, y = w.winfo_rootx() - root.winfo_rootx(), w.winfo_rooty() - root.winfo_rooty()
             if x < -2 or y < -2 or x + w.winfo_width() > largura + 2 or y + w.winfo_height() > altura + 2:
                 fora.append(f"{w.winfo_class()} {x},{y} {w.winfo_width()}x{w.winfo_height()}")
@@ -133,7 +135,7 @@ rel.verifica(atual["textos"] == ref["textos"], "mesmos textos da tela inicial de
 rel.verifica(atual["controles"] == ref["controles"], "mesma quantidade de controles na tela",
              f"{atual['controles']} contra {ref['controles']}")
 print(f"  [diag] janela {root.winfo_width()}x{root.winfo_height()} em ({root.winfo_rootx()},{root.winfo_rooty()}); tela {root.winfo_screenwidth()}x{root.winfo_screenheight()}; escala tk {root.tk.call('tk', 'scaling')}; tamanho pedido {root.winfo_reqwidth()}x{root.winfo_reqheight()}")
-rel.verifica(not atual["fora"], "nenhum controle cortado ou fora da janela", "; ".join(atual["fora"][:4]) + f" | janela {root.winfo_width()}x{root.winfo_height()}, tela {root.winfo_screenwidth()}x{root.winfo_screenheight()}")
+rel.verifica(not atual["fora"], "nenhum controle cortado ou fora da janela", f"janela {root.winfo_width()}x{root.winfo_height()}, tela {root.winfo_screenwidth()}x{root.winfo_screenheight()} | " + "; ".join(atual["fora"][:4]) + f" | janela {root.winfo_width()}x{root.winfo_height()}, tela {root.winfo_screenwidth()}x{root.winfo_screenheight()}")
 rel.verifica(not atual["toplevels"], "nenhuma janela solta ficou aberta", str(len(atual["toplevels"])))
 pend = erros.pegar()
 rel.verifica(not pend, "nenhuma exceção do Tk durante a destruição e a nova tela", " || ".join(pend)[:300])

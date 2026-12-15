@@ -10877,17 +10877,27 @@ class App:
                      padx=(0, _px(8)) if compacto else (0, 0), pady=(0, 0 if compacto else 6))
             self._ajuda(lin, titulo, longo, CORES["fundo"]).pack(
                 side="left" if compacto else "right", anchor="n")
+        avisos = []
         if self._no_disco_do_windows(self.caminho):
-            com_ajuda(f"Cofre no disco do Windows ({self._unidade(self.caminho)}).",
-                      f"Este cofre está no disco do Windows ({self._unidade(self.caminho)}). O recomendado "
-                      "é deixar o programa e o cofre no pendrive.", CORES["alerta"], "Cofre no disco do Windows")
+            avisos.append((f"Cofre no disco do Windows ({self._unidade(self.caminho)}).",
+                           f"Este cofre está no disco do Windows ({self._unidade(self.caminho)}). O recomendado "
+                           "é deixar o programa e o cofre no pendrive.", CORES["alerta"], "Cofre no disco do Windows"))
         aviso_fs = aviso_sistema_de_arquivos(sistema_de_arquivos(self.caminho))
         if aviso_fs:
-            com_ajuda("Pendrive sem permissões de arquivo.", aviso_fs, CORES["perigo"], "Pendrive sem permissões")
+            avisos.append(("Pendrive sem permissões de arquivo.", aviso_fs, CORES["perigo"], "Pendrive sem permissões"))
         if hibernacao_ligada():
-            com_ajuda("Hibernação ligada neste PC.", AVISO_HIBERNACAO, CORES["alerta"], "Hibernação ligada")
+            avisos.append(("Hibernação ligada neste PC.", AVISO_HIBERNACAO, CORES["alerta"], "Hibernação ligada"))
         for _chave, _curto, _texto, _titulo in avisos_do_disco_windows():
-            com_ajuda(_curto, _texto, CORES["alerta"], _titulo)
+            avisos.append((_curto, _texto, CORES["alerta"], _titulo))
+        if compacto and len(avisos) > 2:
+            # rodapé da tela de criação: avisos lado a lado estouravam a largura da janela e espremiam o botão 'Criar cofre';
+            # com mais de 2, vira uma linha só e o '?' mostra todos
+            tudo = "\n\n".join(f"{t}\n{longo}" for _c, longo, _cor, t in avisos)
+            cor_mista = CORES["perigo"] if any(c == CORES["perigo"] for _a, _b, c, _d in avisos) else CORES["alerta"]
+            com_ajuda(f"{len(avisos)} avisos sobre este PC.", tudo, cor_mista, f"{len(avisos)} avisos sobre este PC")
+        else:
+            for curto, longo, cor_av, titulo in avisos:
+                com_ajuda(curto, longo, cor_av, titulo)
         txt, cor = self._texto_protecao()
         ic = "escudo" if cor == CORES["ok"] else "alerta"
         if compacto and cor == CORES["ok"]:
