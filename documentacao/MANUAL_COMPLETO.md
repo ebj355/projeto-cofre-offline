@@ -728,7 +728,7 @@ Mesmo assim:
 
 - **Nunca** faça commit do seu `cofre.dat`, da chave de acesso, do código de recuperação FIDO ou de planilhas com senhas. Antes de cada commit, confira com `git status` o que vai subir.
 - O repositório da Arca é **público**: nada pessoal pode subir nele. Para o seu fluxo pessoal, prefira um **repositório privado**. Publicar o código não enfraquece o cofre, porque a segurança está nas chaves e não no segredo do código.
-- O `ENVIAR PRO GITHUB.bat` não usa `git add .`: adiciona só uma lista fixa de arquivos, faz o commit, sincroniza com `pull --rebase` e envia. Arquivo novo fora da lista não sobe até ser incluído no `.bat`.
+- O `5 - ENVIAR PRO GITHUB - publica no repositorio.bat` não usa `git add .`: adiciona só uma lista fixa de arquivos, faz o commit, sincroniza com `pull --rebase` e envia. Arquivo novo fora da lista não sobe até ser incluído no `.bat`.
 - Para distribuir o programa compilado, publique também o **SHA-256** do `.exe`, para quem baixar poder conferir.
 
 ---

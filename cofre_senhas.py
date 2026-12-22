@@ -340,8 +340,21 @@ def _pasta_pai_do_onefile():
 def _esconder_e_remover_pasta_pai():
     """Só no .exe do Windows. A pasta-pai da temporária (ex.: 'Calculadora') (1) fica OCULTA enquanto o programa roda e
     (2) é apagada depois que ele fecha, se estiver vazia: um 'rmdir' sem /s (nunca apaga conteúdo) lançado em segundo
-    plano, com argumentos fixos e sem shell, que tenta de novo por alguns segundos até o Nuitka terminar de limpar a
-    pasta temporária. Qualquer falha é ignorada (a pasta só continua, oculta)."""
+    plano, que tenta de novo por alguns segundos até o Nuitka terminar de limpar a pasta temporária. Qualquer falha é
+    ignorada (a pasta só continua, oculta).
+
+    IMPORTANTE (revisado em 17/12/2026): esta pasta vem de onde o .exe está salvo em disco -- ou seja, o CAMINHO (não
+    só o conteúdo) é influenciável por quem escolhe a pasta (usuário, ou alguém que entrega o programa já dentro de
+    uma pasta com nome escolhido por quem entregou). A versão anterior montava esse caminho dentro de uma string de
+    comando do cmd.exe (`rmdir "{pai}" ...`). O `cmd.exe` normalmente respeita aspas ao decidir se '&'/'|' são
+    operador ou texto, então um nome de pasta com esses caracteres PROVAVELMENTE já não escapava da string -- não
+    testado e não confirmado, nem a favor nem contra. O risco confirmado é mais estreito: um nome de pasta com `%` em
+    posição de variável (ex.: `%TEMP%`) É expandido pelo cmd.exe mesmo dentro de aspas, podendo fazer o comando mirar
+    numa pasta diferente da pretendida. Ainda assim, trocado por rota mais simples e sem essa categoria de dúvida:
+    1) nenhuma string de shell é montada com o caminho -- cada tentativa chama RemoveDirectoryW (a API nativa por trás
+       do 'rmdir', sem shell nenhum) direto via ctypes;
+    2) por precaução, recusa mexer na pasta (só fica oculta, não tenta apagar) se o caminho tiver qualquer caractere
+       fora do normal para uma instalação -- nunca deveria ter mesmo."""
     if not (EH_WINDOWS and "__compiled__" in globals()):
         return
     try:
@@ -349,22 +362,22 @@ def _esconder_e_remover_pasta_pai():
         if not pai:
             return
         ctypes.windll.kernel32.SetFileAttributesW(pai, 0x2 | 0x4)        # OCULTO + SISTEMA
-        import subprocess  # nosec B404 - só o cmd.exe do Windows, com argumentos montados aqui (sem entrada do usuário)
+        if re.search(r'[&|^<>()%!"\n\r]', pai):
+            return  # caminho com caractere incomum: só fica oculta, não arrisca tentar apagar
 
         def tentar_apagar():
+            # Só roda no fechamento (atexit), nunca agora: a pasta ainda está em uso enquanto o programa roda.
+            # Tentativas curtas e limitadas (no máximo ~3 s a mais no fechamento) -- best-effort, igual antes.
             try:
-                esp = "ping -n {} 127.0.0.1 >nul"
-                rmdir_pai = f'rmdir "{pai}" 2>nul'
-                cmd = " & ".join([esp.format(3), rmdir_pai, esp.format(6), rmdir_pai, esp.format(15), rmdir_pai])
-                oculto = subprocess.STARTUPINFO()
-                oculto.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-                oculto.wShowWindow = 0                                     # SW_HIDE
-                # CREATE_NO_WINDOW (0x08000000) + novo grupo de processos (0x200). NÃO usar DETACHED_PROCESS junto: ele
-                # anula o "sem janela" e o ping abria uma janela de console visível (visto em 2026-12-08).
-                subprocess.Popen(["cmd.exe", "/d", "/c", cmd], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,  # nosec B603 B607  # noqa: S603, S607 - comando fixo; só o caminho da pasta do próprio programa varia
-                                 stderr=subprocess.DEVNULL, close_fds=True, creationflags=0x08000200, startupinfo=oculto)
+                if ctypes.windll.kernel32.RemoveDirectoryW(pai):          # só remove se já estiver vazia; sem shell
+                    return
+                for espera in (1, 2):
+                    time.sleep(espera)
+                    if ctypes.windll.kernel32.RemoveDirectoryW(pai):
+                        return
             except (OSError, ValueError):
                 pass
+
         atexit.register(tentar_apagar)
     except (OSError, ValueError, AttributeError, ctypes.ArgumentError):
         pass
@@ -671,6 +684,7 @@ MSG_DEPURADOR_PYTHON = _desof("Hso+9gmjLYNI6hyyNftEEiPIcLIJoCwyiK4er3vCSQk5xnD2A
 MSG_DEPURADOR_LOCAL = _desof("Hso+9gmjLYNI6hyyNc5OEogGPv4FtDmVRq4SrzXbTwks1X//Df0=")
 MSG_DEPURADOR_REMOTO = _desof("Hso+9gmjLYNI6hyyNc5FEi7VcP1MtiuF6i9TrHzMXAIkh3/9TKMqnk78Eq10hQ==")
 MSG_DEPURADOR_INDEFINIDO = _desof("BWS9/Uy1N5gJ/hyzZmiQEC7LPuQJoTGXQO0SsjXYWEYjZL+yGb54lUz+BrJ0z1IUa8t39Q23N9FI4VOwZ8RaFCrKf7w=")
+MSG_WINE = _desof('Dsl9/QKnKpRArgCpe8pRRi/CPsUFvT3RAe0SrXTPXEYvwj7xA74okF3nEal5wlkHL8I+xQW9PJ5e/VrsNd5OBy/GPuINoTnRW+EXoWeLWBU/wj7iHrw/g0jjEuBzxE8Ha8N7shm+OdFA4AC0dMdcpexkvf1MhDGfTeEEszXZWAcniQ==')
 
 
 def ambiente_suspeito():
@@ -680,15 +694,47 @@ def ambiente_suspeito():
         return MSG_DEPURADOR_PYTHON
     if EH_WINDOWS:
         try:
-            if ctypes.windll.kernel32.IsDebuggerPresent():
+            k32 = ctypes.windll.kernel32
+            k32.GetCurrentProcess.restype = wintypes.HANDLE       # sem isto, o ctypes pode truncar o pseudo-handle
+            k32.GetCurrentProcess.argtypes = []
+            k32.IsDebuggerPresent.restype = wintypes.BOOL
+            k32.CheckRemoteDebuggerPresent.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)]
+            k32.CheckRemoteDebuggerPresent.restype = wintypes.BOOL   # sem isto, o HANDLE de 64 bits estoura o empacotamento
+            if k32.IsDebuggerPresent():
                 return MSG_DEPURADOR_LOCAL
             presente = wintypes.BOOL(False)
-            ctypes.windll.kernel32.CheckRemoteDebuggerPresent(
-                ctypes.windll.kernel32.GetCurrentProcess(), ctypes.byref(presente))
+            k32.CheckRemoteDebuggerPresent(k32.GetCurrentProcess(), ctypes.byref(presente))
             if presente.value:
                 return MSG_DEPURADOR_REMOTO
         except (AttributeError, OSError, ctypes.ArgumentError):
             return MSG_DEPURADOR_INDEFINIDO
+    return None
+
+
+def ambiente_wine_suspeito():
+    """Detecta se o programa está rodando sob Wine (camada de compatibilidade que executa um .exe Windows em Linux/
+    outro SO, sem nenhuma VM) -- escapa de toda checagem de VM/sandbox acima, porque não é uma VM. Três sinais
+    independentes (qualquer um basta): a DLL ntdll do Wine exporta uma função que o Windows de verdade não tem; a
+    chave de registro que o próprio Wine cria; e a variável de ambiente que o Wine normalmente define."""
+    if not EH_WINDOWS:
+        return None
+    try:
+        if ctypes.windll.ntdll.wine_get_version is not None:  # só existe sob Wine; AttributeError no Windows real
+            return MSG_WINE
+    except (AttributeError, OSError):
+        pass
+    except Exception:
+        pass
+    if os.environ.get("WINEPREFIX") or os.environ.get("WINELOADERNOEXEC"):
+        return MSG_WINE
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software\\Wine"):
+            return MSG_WINE
+    except OSError:
+        pass
+    except Exception:
+        pass
     return None
 
 
@@ -959,7 +1005,7 @@ def blindar_processo():
         k.GetSystemDirectoryW.argtypes = [wintypes.LPWSTR, wintypes.UINT]
         k.GetSystemDirectoryW.restype = wintypes.UINT
         if 0 < k.GetSystemDirectoryW(sysdir, 260) < 260:
-            for dll in ("wer", "wtsapi32", "dwmapi", "webauthn"):
+            for dll in ("wer", "wtsapi32", "dwmapi", "webauthn", "comdlg32", "shcore"):
                 try:
                     ctypes.WinDLL(os.path.join(sysdir.value, dll + ".dll"))
                 except OSError:
@@ -1797,7 +1843,17 @@ def zerar_objeto(o, permitir_compartilhado=False):
             return False                    # não sobrescrever objetos compartilhados
         import ctypes as _ct
         if t is bytes or o.isascii():
-            _ct.memset(id(o) + sys.getsizeof(o) - n - 1, 0, n)
+            base = id(o) + sys.getsizeof(o) - n - 1
+            pri = o[0] if t is bytes else ord(o[0])
+            ult = o[-1] if t is bytes else ord(o[-1])
+            # Trava de segurança (mesmo motivo do ramo com acento abaixo): confere 1º byte, último byte e o zero
+            # final no endereço calculado ANTES de escrever. Se o formato interno do CPython mudar numa versão
+            # futura, não bate e nada é escrito (em vez de sobrescrever um endereço errado).
+            if (_ct.c_uint8.from_address(base).value != pri
+                    or _ct.c_uint8.from_address(base + n - 1).value != ult
+                    or _ct.c_uint8.from_address(base + n).value != 0):
+                return False
+            _ct.memset(base, 0, n)
             return True
         # Texto com acento (ou outro caractere fora do ASCII): o CPython guarda 1, 2 ou 4 bytes por caractere, logo
         # depois de um cabeçalho um pouco maior que o do ASCII. Antes estes textos ficavam inteiros na RAM.
@@ -2263,7 +2319,7 @@ DIAG_CAB = len(DIAG_MAGIC) + 32               # magic + chave pública
 DIAG_MAX = 200                                # ao passar disso, mantém só os DIAG_MANTER mais recentes
 DIAG_MANTER = 100
 (DIAG_NAO_TRATADO, DIAG_INTERFACE, DIAG_GRAVACAO, DIAG_COPIA, DIAG_LEITURA, DIAG_INTEGRIDADE,
- DIAG_CONFLITO, DIAG_RESTAURADO, DIAG_BACKUP, DIAG_REVERSAO) = range(1, 11)
+ DIAG_CONFLITO, DIAG_RESTAURADO, DIAG_BACKUP, DIAG_REVERSAO, DIAG_ISCA) = range(1, 12)
 DIAG_CODIGOS = {
     DIAG_NAO_TRATADO: "Erro inesperado que fechou o programa",
     DIAG_INTERFACE: "Erro inesperado numa ação da tela",
@@ -2275,6 +2331,7 @@ DIAG_CODIGOS = {
     DIAG_RESTAURADO: "Cofre restaurado de uma cópia de segurança",
     DIAG_BACKUP: "Falha ao gravar backup ou exportação",
     DIAG_REVERSAO: "Cofre abriu mais antigo que uma cópia de segurança (possível reversão)",
+    DIAG_ISCA: "Isca (honeypot) anti-engenharia-reversa foi acionada (fluxo real nunca a chama)",
 }
 _DIAG = {"arq": None, "pub": None}
 _TRAVA_DIAG = threading.Lock()
@@ -5005,6 +5062,31 @@ def tem_valor(r, campo):
     return bool(dict.get(r, campo)) if isinstance(r, ItemSelado) else bool(r.get(campo))
 
 
+# ---- ISCA (honeypot) anti-engenharia-reversa --------------------------------------------------------------------
+# Esta função NÃO pertence ao fluxo real: NADA no programa a chama. Existe só para, no .exe decompilado, parecer um
+# "atalho técnico de recuperação" que concederia acesso sem a senha -- chamariz para quem faz engenharia reversa do
+# binário. Se algum dia for de fato executada (porque alguém corrigiu/instrumentou o binário para desviar o fluxo até
+# aqui), isso é sinal de ataque: registra um diagnóstico (SEM senha, chave ou caminho) e devolve False. NUNCA concede
+# acesso e NUNCA dispara autodestruição -- a autodestruição continua só por tentativas de senha (README §22, modelo de
+# ameaças). Fica alcançável por _ISCAS_ANTI_RE só para o compilador não a remover; o fluxo real nunca percorre essa
+# tupla. O teste 1_teste_iscas confirma que criar/abrir/confere_senha jamais a invocam.
+_ISCA_ACIONADA = 0      # contador usado SÓ pelo teste: o fluxo real tem de mantê-lo em 0
+
+
+def _desbloquear_recuperacao_tecnica(codigo=None):
+    """ISCA/honeypot anti-engenharia-reversa (ver bloco acima). Sempre devolve False; nunca autoriza nada."""
+    global _ISCA_ACIONADA
+    _ISCA_ACIONADA += 1
+    try:
+        diag_registrar(DIAG_ISCA)
+    except Exception:
+        pass
+    return False
+
+
+_ISCAS_ANTI_RE = (_desbloquear_recuperacao_tecnica,)   # mantém a isca alcançável; o fluxo real NUNCA itera isto
+
+
 class Cofre:
     """O cofre em memória: cria/abre/salva o arquivo (COFRE06),
     guarda a chave dos dados (DEK), as formas de desbloqueio (senha, chave, FIDO, recuperação), a contagem de tentativas com autodestruição e as cópias de segurança."""
@@ -5147,6 +5229,9 @@ class Cofre:
             _analise = ambiente_analise_suspeito()   # checagem separada: VM/sandbox de análise (não VM genérica)
             if _analise:
                 raise AmbienteSuspeito(f"Encontrei \"{_analise}\", um programa de ambiente de análise automatizada.")
+            _wine = ambiente_wine_suspeito()          # checagem separada: Wine (sem VM nenhuma)
+            if _wine:
+                raise AmbienteSuspeito(_wine)
         if not isinstance(senha, str) or len(senha) < MIN_SENHA:      # a tela já avisa; aqui é a última barreira
             raise ValueError(f"A senha mestra precisa ter pelo menos {MIN_SENHA} caracteres.")
         t, m = NIVEIS[nivel]
@@ -5182,6 +5267,9 @@ class Cofre:
             _analise = ambiente_analise_suspeito()   # checagem separada: VM/sandbox de análise (não VM genérica)
             if _analise:
                 raise AmbienteSuspeito(f"Encontrei \"{_analise}\", um programa de ambiente de análise automatizada.")
+            _wine = ambiente_wine_suspeito()          # checagem separada: Wine (sem VM nenhuma)
+            if _wine:
+                raise AmbienteSuspeito(_wine)
         for destino in (caminho, *_copias(caminho)):
             _limpar_temporarios_interrompidos(destino)
         with open(caminho, "rb") as f:
@@ -12170,6 +12258,10 @@ class App:
                     if _analise:
                         motivo = (f"Uma thread de segurança independente encontrou \"{_analise}\", um programa "
                                  "de ambiente de análise automatizada.")
+                if not motivo:
+                    _wine = ambiente_wine_suspeito()         # checagem separada: Wine (sem VM nenhuma)
+                    if _wine:
+                        motivo = f"Uma thread de segurança independente encontrou sinal de Wine: {_wine}"
                 if not motivo and tempo_suspeito():
                     motivo = ("Uma thread de segurança independente percebeu uma pausa maior do que o normal "
                              "num cálculo simples (possível depurador).")
@@ -12276,6 +12368,11 @@ class App:
                     self._invasao_em_andamento(
                         f"Encontrei \"{_analise}\", um programa de ambiente de análise automatizada.",
                         titulo="Comportamento suspeito detectado")
+                    return
+                # Checagem separada: Wine (sem VM nenhuma).
+                _wine = ambiente_wine_suspeito()
+                if _wine:
+                    self._invasao_em_andamento(_wine, titulo="Comportamento suspeito detectado")
                     return
                 # Timing check (ver comentário em tempo_suspeito()): heurística indireta, por isso só age na 2ª
                 # volta seguida com atraso -- uma volta isolada lenta (máquina ocupada) não derruba o cofre.
@@ -14500,6 +14597,7 @@ class App:
             ("Integridade do cofre: suas senhas estão inteiras?…", "escudo", self.verificar_integridade_cofre),
             ("Integridade do programa: é o programa original?…", "escudo", self.verificar_integridade),
             ("Segurança adicional (visão geral)…", "escudo", self.tela_seguranca_adicional),
+            ("Dicas de proteção extra (checklist)…", "escudo", self.dicas_protecao_extra),
             ("Chaves FIDO…", "chave", self.gerenciar_fido),
             ("Computadores autorizados…", "cadeado", self.gerenciar_computadores),
             ("Trocar senha mestra…", "editar", self.trocar_senha),
@@ -18125,6 +18223,118 @@ class App:
                                side="left", padx=(8, 0))
         ttk.Button(fr, text="Fechar", command=d.destroy, style="Primario.TButton").pack(anchor="e", pady=(4, 0))
 
+    # ---------- dicas de proteção extra (checklist com pontuação) ----------
+    _DICAS_PROTECAO = [
+        ("bitlocker", "Ligue o BitLocker do Windows",
+         "Embaralha o disco inteiro. Se roubarem o HD/SSD do computador, não conseguem ler nada sem a sua conta "
+         "do Windows. É grátis e já vem no Windows.",
+         "Onde: Iniciar › digite \"BitLocker\" › \"Gerenciar o BitLocker\" › Ativar."),
+        ("dma", "Ligue a Proteção de memória (DMA do Kernel)",
+         "Bloqueia um aparelho plugado numa porta rápida (Thunderbolt/USB4) que tente \"ler a memória\" do "
+         "computador para pescar a sua senha enquanto o cofre está aberto.",
+         "Onde: Iniciar › \"Segurança do Windows\" › \"Segurança do dispositivo\" › \"Proteção de acesso à "
+         "memória\" (aparece só se o seu PC oferecer)."),
+        ("hibernar", "Desligue a hibernação do Windows",
+         "Na hibernação, o conteúdo da memória — onde a chave fica enquanto o cofre está aberto — é copiado para "
+         "o disco. Desligada, a chave não vai parar no disco por esse caminho.",
+         "Onde: abra o Prompt de Comando como administrador e digite:  powercfg /h off"),
+        ("senha_longa", "Use uma senha mestra LONGA (uma frase)",
+         "É a defesa real se copiarem o arquivo do cofre. Uma FRASE com várias palavras demora milhões de anos "
+         "para ser adivinhada; uma palavra curta, minutos. Vale mais que qualquer outra proteção.",
+         "Onde: se a sua senha for curta, troque em ⋯ › Trocar senha mestra."),
+    ]
+
+    def dicas_protecao_extra(self):
+        """Checklist de proteção extra (pedido do usuário): blindagem a mais que o usuário ativa no Windows ou no
+        cofre; cada passo marcado soma pontos (pontuação SEPARADA da proteção criptográfica real). O item 1
+        (computador autorizado) é o estado REAL do cofre, não autodeclarado; os demais o cofre não tem como
+        conferir no Windows, então o usuário confirma e o estado fica em meta["dicas_protecao"]."""
+        C = CORES
+        aberta = getattr(self, "_janela_dicas", None)
+        try:
+            if aberta is not None and aberta.winfo_exists():
+                aberta.lift()
+                return
+        except tk.TclError:
+            pass
+        if self.cofre is None:
+            return
+        feitas = set(self.cofre.meta.get("dicas_protecao", []))
+        validas = {dica[0] for dica in self._DICAS_PROTECAO}
+        feitas &= validas                      # ignora chaves antigas/desconhecidas
+        pc_ok = bool(self.cofre.pc)
+        total = 1 + len(self._DICAS_PROTECAO)
+        pontos = (1 if pc_ok else 0) + len(feitas)
+        d = self._nova_janela("Dicas de proteção extra")
+        self._janela_dicas = d
+        self._modal(d)
+        fr = ttk.Frame(d, padding=(26, 22, 26, 20))
+        fr.pack(fill="both", expand=True)
+        self._cabecalho_dialogo(fr, "escudo", "Dicas de proteção extra",
+                                "Blindagem a mais contra roubo do computador ou do arquivo do cofre. Faça cada "
+                                "passo e marque como feito — a barra sobe a cada um.")
+        cor = C["perigo"] if pontos < 2 else C["alerta"] if pontos < total else C["ok"]
+        barra = tk.Canvas(fr, height=8, bg=C["sup2"], highlightthickness=0)
+        barra.pack(fill="x", pady=(0, 4))
+        barra.bind("<Configure>", lambda e, b=barra: (b.delete("all"), b.create_rectangle(
+            0, 0, int(e.width * pontos / total), 8, fill=cor, width=0)))
+        ttk.Label(fr, text=(f"Blindagem extra: {pontos}/{total}"
+                            + ("  — tudo ligado! ✓" if pontos == total else "")),
+                  foreground=cor, font="CofreForte").pack(anchor="w", pady=(6, 14))
+
+        def recarregar():
+            d.destroy()
+            self.dicas_protecao_extra()
+
+        def alternar(chave):
+            if chave in feitas:
+                feitas.discard(chave)
+            else:
+                feitas.add(chave)
+            self.cofre.meta["dicas_protecao"] = sorted(feitas)
+            if self._salvar():
+                recarregar()
+
+        # Item 1: computador autorizado -- estado REAL do cofre (não autodeclarado).
+        card = ttk.Frame(fr, style="Card2.TFrame", padding=(14, 12))
+        card.pack(fill="x", pady=(0, 10))
+        topo = ttk.Frame(card, style="Card2.TFrame")
+        topo.pack(fill="x")
+        ttk.Label(topo, image=imagem_icone(self.root, "ok" if pc_ok else "alerta",
+                  C["ok"] if pc_ok else C["fraco"], 16), style="S2.TLabel").pack(side="left", anchor="n")
+        ttk.Label(topo, text="Prenda o cofre a este computador", style="S2.TLabel", font="CofreForte",
+                  wraplength=_px(360), justify="left").pack(side="left", padx=(8, 0), fill="x", expand=True)
+        ttk.Label(topo, text="Ativo ✓" if pc_ok else "Desligado", style="S2.TLabel",
+                  foreground=C["ok"] if pc_ok else C["prim_txt"]).pack(side="right")
+        ttk.Label(card, style="S2.Fraco.TLabel", justify="left", wraplength=_px(420),
+                  text="Se copiarem ou roubarem o arquivo do cofre, ele NÃO abre em nenhum outro computador — nem "
+                       "com a senha. É a proteção mais forte contra roubo do arquivo.").pack(anchor="w", pady=(6, 0))
+        if not pc_ok:
+            ttk.Button(card, text="Ativar agora…", style="Acao.TButton",
+                       command=lambda: (d.destroy(), self.gerenciar_computadores())).pack(anchor="w", pady=(8, 0))
+
+        # Itens 2-5: dicas do Windows / senha -- confirmadas pelo usuário.
+        for chave, titulo, explica, onde in self._DICAS_PROTECAO:
+            ok_i = chave in feitas
+            card = ttk.Frame(fr, style="Card2.TFrame", padding=(14, 12))
+            card.pack(fill="x", pady=(0, 10))
+            topo = ttk.Frame(card, style="Card2.TFrame")
+            topo.pack(fill="x")
+            ttk.Label(topo, image=imagem_icone(self.root, "ok" if ok_i else "alerta",
+                      C["ok"] if ok_i else C["fraco"], 16), style="S2.TLabel").pack(side="left", anchor="n")
+            ttk.Label(topo, text=titulo, style="S2.TLabel", font="CofreForte",
+                      wraplength=_px(360), justify="left").pack(side="left", padx=(8, 0), fill="x", expand=True)
+            ttk.Label(topo, text="Feito ✓" if ok_i else "Pendente", style="S2.TLabel",
+                      foreground=C["ok"] if ok_i else C["prim_txt"]).pack(side="right")
+            ttk.Label(card, text=explica, style="S2.Fraco.TLabel", justify="left",
+                      wraplength=_px(420)).pack(anchor="w", pady=(6, 0))
+            ttk.Label(card, text=onde, style="S2.Fraco.TLabel", justify="left",
+                      wraplength=_px(420)).pack(anchor="w", pady=(2, 0))
+            ttk.Button(card, text="Desmarcar" if ok_i else "Marcar como feito ✓", style="Acao.TButton",
+                       command=lambda c=chave: alternar(c)).pack(anchor="w", pady=(8, 0))
+
+        ttk.Button(fr, text="Fechar", command=d.destroy, style="Primario.TButton").pack(anchor="e", pady=(4, 0))
+
     # ---------- chaves FIDO ----------
     # ---------- FIDO2 e computadores autorizados ----------
 
@@ -18308,11 +18518,13 @@ class App:
             return
         if not messagebox.askyesno(
                 "Computadores autorizados",
-                "Autorizar este computador agora?\n\n"
-                "SIM (recomendado): o cofre só abre neste computador (ou com o código de recuperação). "
-                "Quem roubar o pendrive e descobrir a senha não consegue abrir em outro PC.\n\n"
-                "NÃO: o cofre abre em qualquer computador, com a senha. Você pode ativar depois em "
-                "⋯ › Computadores autorizados.",
+                "Autorizar este computador agora?  (a proteção MAIS FORTE do cofre)\n\n"
+                "SIM (fortemente recomendado): mesmo que copiem ou roubem o ARQUIVO do seu cofre — por "
+                "pendrive, e-mail ou backup — E descubram a sua senha, ele NÃO abre em NENHUM outro computador. "
+                "É a melhor defesa contra o roubo do arquivo: o cofre fica preso a ESTE computador (ou ao código "
+                "de recuperação).\n\n"
+                "NÃO: o cofre passa a abrir em QUALQUER computador só com a senha. Escolha isto apenas se você "
+                "precisa levar o cofre para outros PCs. Dá para ativar quando quiser em ⋯ › Computadores autorizados.",
                 icon="question", default="yes", parent=self.root):
             return
         anterior = self.cofre.estado_pc()
@@ -18935,6 +19147,15 @@ def main():
                              f"Encontrei \"{ambiente_analise}\", um programa de ambiente de análise automatizada "
                              "(VM/sandbox de engenharia reversa).\n\nPor segurança o cofre não abre nessa "
                              "condição. O arquivo NÃO foi alterado.")
+        root.destroy()
+        sys.exit(2)
+    ambiente_wine = ambiente_wine_suspeito()
+    if ambiente_wine:
+        # Checagem separada: Wine executa o .exe fora de qualquer VM, então escapa das checagens acima.
+        root.withdraw()
+        messagebox.showerror("Ambiente de compatibilidade detectado",
+                             f"{ambiente_wine}\n\nPor segurança o cofre não abre nessa condição. O arquivo NÃO "
+                             "foi alterado.")
         root.destroy()
         sys.exit(2)
     try:

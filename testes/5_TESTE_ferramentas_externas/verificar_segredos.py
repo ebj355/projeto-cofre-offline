@@ -13,6 +13,7 @@ import tempfile
 PROIBIDOS = ["cofre.dat", "*.dat", "*.key", "*.bak", "*.bak[1-5]", "*.diag", "*.lock", "cofre*.xlsx"]
 PULAR = {
     ".git", "pacotes_NAO_MEXER", "ambiente_virtual_ferramentas (NAO MEXER)", "__pycache__", "resultados", "CACHE", "CACHE_PROJETO_NAO_MEXER", "logs_de_compilacao",
+    "_to_delete",   # quarentena de restos de teste (dados falsos): esta no .gitignore e nunca e publicada
     ".mypy_cache", ".pytest_cache", ".ruff_cache", "_build",
     "graphify-out",   # mapa gerado pelo graphify: esta no .gitignore e nunca e publicado (so impressoes digitais)
     # (o cache do mapa do codigo, `.trail/cache`, tambem e gerado e fica fora do git pelo `.trail/.gitignore`: so as

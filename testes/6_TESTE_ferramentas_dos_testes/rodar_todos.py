@@ -42,6 +42,15 @@ bom = re.compile(r"TODOS( OS TESTES)? (PASSARAM|OK)|FALHAS( v\d+)?: \[\]|\[OK\]|
 
 
 
+# Testes de 5 a 20 min no Windows do CI (juntos, quase metade da bateria). Sem flag, rodam normalmente.
+TESTES_LENTOS = frozenset({
+    "nucleo/1_teste_nucleo_soak_longa_duracao.py",
+    "nucleo/1_teste_fuzz_corpo_cifrado.py",
+    "gui/2_teste_gui_temas_trocas_e_funcoes.py",
+    "gui/2_teste_gui_soak_longa_duracao.py",
+})
+
+
 def _avisar_teste_atual(nome):
     """Grava o nome do teste que está rodando em <COFRE_STATUS_ARQ>.teste: o mostrar_que_esta_vivo.ps1 lê e mostra na
     janela a cada 30 s ("agora: ..."), porque a saída deste script vai para um arquivo e a janela ficava muda."""
@@ -143,8 +152,9 @@ def roda(nome, cmd, cwd, limite):
         estado = "FALHOU (tempo esgotado)"
     elif ruins:
         estado = "FALHOU"
-    elif codigo == 9 and any(l.strip().casefold().startswith("pulado: hypothesis indisponivel") for l in linhas):
-        estado = "PULADO (Hypothesis indisponível)"
+    elif codigo == 9 and any(l.strip().casefold().startswith("pulado:") for l in linhas):
+        _mot = next((l.strip()[len("pulado:"):].strip() for l in linhas if l.strip().casefold().startswith("pulado:")), "")
+        estado = "PULADO (%s)" % (_mot or "indisponível")
     elif codigo != 0:
         estado = "FALHOU (código %s)" % codigo
     elif bons or not linhas:
@@ -160,6 +170,8 @@ def main():
     ap.add_argument("--rapido", action="store_true", help="só o núcleo, sem janelas")
     ap.add_argument("--so", choices=("nucleo", "gui"))
     ap.add_argument("--filtro", default="")
+    ap.add_argument("--sem-lentos", action="store_true", help="pula os testes muito lentos (soak, fuzz do corpo, temas); o CI de cada envio usa isto")
+    ap.add_argument("--so-lentos", action="store_true", help="roda SO os testes muito lentos (job noturno do CI)")
     ap.add_argument("--capturas", action="store_true",
                     help="nos testes de tela, grava PNGs do que aparece (a protecao contra print fica desligada so em teste)")
     ap.add_argument("--limpar", action="store_true", help="apaga os resultados da bateria anterior antes de começar")
@@ -198,6 +210,10 @@ def main():
                     continue
                 tarefas.append(("gui/" + os.path.basename(f), xv + [pg] + ([] if (a.sem_dev or os.name == "nt" or "soak" in os.path.basename(f)) else ["-X", "dev"]) + [f], os.path.dirname(f), 900 if ("soak" in os.path.basename(f) or "vazamento_ao_bloquear" in os.path.basename(f)) else (1500 if "temas_trocas" in os.path.basename(f) else 400)))   # Windows/dev e soak: sem modo dev (lento/incompatível) e com mais tempo; temas_trocas faz centenas de trocas de tema (mais de 7 min no Windows): 1500 s; vazamento_ao_bloquear repete o desbloqueio varias vezes: 900 s
     tarefas = [t for t in tarefas if a.filtro in t[0]]
+    if a.sem_lentos:
+        tarefas = [t for t in tarefas if t[0] not in TESTES_LENTOS]
+    if a.so_lentos:
+        tarefas = [t for t in tarefas if t[0] in TESTES_LENTOS]
     falhas = pulados = 0
     for nome, cmd, cwd, lim in tarefas:
         # mostra qual teste está rodando ANTES de começar (alguns, como o de desempenho/força bruta, usam Argon2id

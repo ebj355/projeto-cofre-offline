@@ -379,7 +379,7 @@ Revisão pedida pelo usuário a partir de listas externas de testes (núcleo, in
 2. **Registro de diagnóstico.** Cada registro tem 157 bytes e inclui, além de números, o tipo do erro e o nome das duas funções onde parou (nomes de código, nunca dados do usuário). Continua selado com a chave pública do cofre: quem tem só o arquivo não lê. Ao passar de 200 registros, ficam os 100 mais recentes.
 3. **Verificação de integridade ao entrar.** A tela *Verificar integridade do cofre* abre sozinha depois do desbloqueio e só lê o arquivo principal e as cópias `.bak`. Não grava nem altera nada; uma falha na conferência nunca impede o uso. Ela detecta dano acidental e cópias ilegíveis, **não** troca do programa (isso continua sendo o SHA-256 em papel e o BitLocker).
 4. **WER.** Confirmado no código: o programa não cria exclusão no relatório de erros do Windows e, ao iniciar, remove a que versões antigas deixaram para `CofreSenhas.exe`.
-5. **Repositório público.** O repositório da Arca é público; a segurança não depende do código ser secreto (princípio do projeto) e a `LICENSE` limita o uso comercial e a redistribuição. O `ENVIAR PRO GITHUB.bat` envia só uma lista fixa de arquivos (não usa `git add .`), o que reduz o risco de subir `cofre.dat`, chaves ou planilhas por engano; o `.gitignore` é a segunda barreira.
+5. **Repositório público.** O repositório da Arca é público; a segurança não depende do código ser secreto (princípio do projeto) e a `LICENSE` limita o uso comercial e a redistribuição. O `5 - ENVIAR PRO GITHUB - publica no repositorio.bat` envia só uma lista fixa de arquivos (não usa `git add .`), o que reduz o risco de subir `cofre.dat`, chaves ou planilhas por engano; o `.gitignore` é a segunda barreira.
 6. **Teste visual bruto.** Só no processo de teste, a proteção contra captura de tela é desligada para a janela poder ser fotografada; o cofre real e o `.exe` não mudam.
 7. **Estado dos testes:** bateria completa de 2026-11-21 (2.541 `[OK]`, 6 `[PULADO]`, 2 falhas/interrupções) segue No-Go; o código atual (`2026.11.22.2`) é posterior a ela. Detalhes em `testes/COMO_RODAR_OS_TESTES.md` e `testes/PLANO_DE_TESTES.md`.
 
@@ -514,7 +514,7 @@ varredura de memória livre depois de abrir/salvar (F17). O que AINDA falta:
 57. **Testes diretos das funções centrais de cripto/memória (2026-12-08, FEITO).** Novo `1_teste_nucleo_funcoes_centrais_cripto.py`: `_fator_total`, `_kek_pc`, separação de domínio das derivações HKDF, `_chave_dados`, `exigir_memoria`/`derivar_chave` sem memória (o Argon2 nem roda), `_decifrar_dados` (ida e volta, chave/AAD errados, bit adulterado, contagem/ID do manifesto), `_zerar` e `abrir_chave_selada` com dado inválido. Visto falhar com duas quebras de propósito. Derivação, cifra de embrulho, chave selada e força já tinham teste.
 58. **"Novo item" lento (2026-12-08, FEITO no código; medir no Windows).** Causa (cProfile): o formulário criava, escondidos, os 5 campos extras (Senha extra, PIN, Chave, Nº da conta, Agência), cerca de 60 widgets por abertura. Agora cada um só é criado quando aparece (clique em "＋ ..." ou item que já o tem; `garantir_bloco`). Argon2 e criptografia não foram tocados. No Linux: 163 ms para 146 ms por abertura (a diferença no Windows deve ser maior). `2_teste_gui_novo_item_gravacao.py` ajustado para abrir o campo pelo chip, como o usuário. Falta confirmar o tempo no Windows (limite 850 ms).
 59. **Validação no Windows pendente (Eduardo).** Os achados F13 a F17 (e os 6 testes de tela reescritos nesta revisão) só foram conferidos por `py_compile` no Linux (sem Tkinter/bibliotecas do Windows aqui). Precisam rodar de verdade com `2 - TESTAR TUDO - roda todos os testes.bat` no Windows antes de considerar prontos.
-60. **Passos do Eduardo, não do assistente:** depois da bateria passar, recompilar o `.exe`, atualizar `pacotes_NAO_MEXER/SHA256.txt` com o hash novo do `.exe`/`LEIA-ME.txt`, preencher o contato de segurança (hoje placeholder) em `documentacao/SECURITY.md`, e só então rodar `ENVIAR PRO GITHUB.bat`.
+60. **Passos do Eduardo, não do assistente:** depois da bateria passar, recompilar o `.exe`, atualizar `pacotes_NAO_MEXER/SHA256.txt` com o hash novo do `.exe`/`LEIA-ME.txt`, preencher o contato de segurança (hoje placeholder) em `documentacao/SECURITY.md`, e só então rodar `5 - ENVIAR PRO GITHUB - publica no repositorio.bat`.
 
 61. **Trava a 1 PC em disco fixo; pendrive continua perguntando (2026-12-08, FEITO).** Ao criar o cofre, se `unidade_disco_fixo()` detecta disco fixo do Windows (`GetDriveTypeW` == `DRIVE_FIXED`), pula a pergunta "mais computadores?" e já chama `Cofre.definir_pcs_multiplos(False)` — trava em 1 PC sem perguntar. Em pendrive (removível) ou quando o tipo de unidade não pode ser determinado, mantém o comportamento anterior (pergunta). Não muda formato de dados nem criptografia; só decide sozinho a resposta a uma pergunta que já existia. Lacuna de teste dedicado continua aberta (TC27, ver `PLANO_DE_TESTES.md`).
 
@@ -737,3 +737,137 @@ na instalação. Defesas do cofre, agora conferidas por `3_teste_pentest_pacotes
 2. **Bloquear scripts de instalação:** só wheels (`--only-binary=:all:`), com hash e `--no-deps`; única exceção liberada pelo nome: `nuitka`.
 3. **Esperar alguns dias:** com internet, o teste falha se o pacote existe há menos de 30 dias e avisa se a versão pinada tem menos de 7.
 Pendente (mexe em `.github/workflows`, só com autorização): fixar as actions por commit e conferir o hash do wheel baixado no CI.
+
+### Adendo 84 (17/12/2026: revisão dos 3 pontos de "lógica legível no Ghidra")
+1. **CFG (Control Flow Guard) na compilação:** LIGADO por padrão, a pedido do dono (17/12/2026), via remendo em
+   `instalar_cofre.ps1` (mesmo padrão do remendo anti-bloqueio do antivírus): remenda
+   `nuitka.build.SconsUtils.createEnvironment` pra injetar `-Xclang -cfguard` (compilação) e `-Xlinker /guard:cf`
+   (linker, via lld do Zig) em toda compilação. Testei a lógica do remendo isoladamente (aplica certo, é idempotente,
+   se a função do Nuitka mudar de versão só vira "nao" e segue sem aplicar — não quebra o instalador nesse caso).
+   **O que NÃO foi testado:** se o clang/lld empacotados no Zig aceitam essas flags de verdade e geram um `.exe`
+   funcional — isso só a PRÓXIMA COMPILAÇÃO REAL no Windows confirma. **Resultado da compilação real (17/12/2026):** falhou com `unsupported linker arg: /guard:cf`
+   (o Zig 0.16 não aceita a flag). O CFG agora fica DESLIGADO por padrão; `$env:COFRE_CFG = "1"` religa o remendo
+   (só vale testar quando uma versão do Zig aceitar `/guard:cf`). Depois de uma compilação bem-sucedida, conferir a bateria 9
+   (REA): deve marcar `guard_cf = enabled` em vez do aviso de "desligado: ja conhecido e aceito".
+2. **As 81 strings da bateria 10 (14/11, revisão pendente):** rodei os mesmos 3 padrões do `10_teste_blindagem_dinamica.py`
+   (`PADROES_SUSPEITOS`) direto nos literais de `cofre_senhas.py`, `fotos_cofre.py`, `fotos_validador.py`,
+   `processo_isolado.py`, `planilha_segura.py` e `icones_marcas.py`: 0 ocorrências. Confirma o que já estava registrado
+   (as 3 strings visíveis não aparecem em `cofre_senhas.py`); as 81 quase certamente vêm de constantes/vetores de teste
+   de bibliotecas de terceiro (hashes/blobs do `argon2-cffi`, `cryptography`, Tcl/Tk), não do código do cofre. Revisão
+   completa das 81 ainda precisa do Ghidra rodando no `.exe` real (bateria 10) para confirmar cada uma.
+3. **Textos reveladores no binário:** adicionado `--python-flag=no_asserts` na compilação (`instalar_cofre.ps1`), junto
+   do `no_docstrings` já existente — remove qualquer `assert` do bytecode (nenhum usado no código do cofre hoje, então
+   efeito zero no comportamento; protege se algum for adicionado depois). Não adicionei `no_annotations`: o `fido2`
+   (FIDO2/WebAuthn) usa `dataclasses`, que lê `__annotations__` em tempo de execução para montar os campos — desligar
+   anotações quebraria o FIDO2. Nomes de função/classe e mensagens de erro continuam no binário (necessários para
+   diagnóstico); já avaliado e aceito nos adendos 16/27/28: ofuscar isso mais não aumenta a segurança real.
+
+### Adendo 85 (17/12/2026: reforço do reconhecimento contra pacote envenenado)
+`3_teste_pentest_pacotes_novos_ia.py` ganhou 2 checagens novas, testadas com dados simulados de PyPI (sem precisar de
+rede real pra validar a lógica):
+1. **Versão retirada (yanked):** falha se a versão exata fixada em `requirements.txt` foi retirada do PyPI depois de
+   publicada (campo `yanked`/`yanked_reason` da API, PEP 592) — sinal forte de que ela foi encontrada maliciosa depois
+   do fato. Antes, nada conferia isso.
+2. **Versão nova de pacote antigo vira falha, não só aviso:** o aviso de "versão publicada há menos de 7 dias" virou
+   falha (igual pacote novo). Motivo: o ataque mais comum em pacote já aprovado não é criar um nome novo, é comprometer
+   a conta do mantenedor de um pacote antigo e publicar uma versão maliciosa nova — isso passava batido como só
+   `[AVISO]`, sem travar o build até revisão manual.
+
+**Confirmado depois contra o PyPI de verdade** (não só mock): rodei o teste de novo com rede real em 17/12/2026 —
+os 16 pacotes fixados passaram nas 3 checagens (idade, yanked, frescor da versão), `FALHAS: 0`.
+
+### Adendo 86 (17/12/2026: busca ampla autorizada — achado em `_esconder_e_remover_pasta_pai`)
+Busca focada (não é o `finecomb` inteiro nos 19 mil linhas — ver conversa): varri todo `os.environ.get` do arquivo
+(nenhum downgrade de proteção explorável achado) e todo `eval/exec/pickle/subprocess/shell=True` do projeto.
+
+**Achado real:** `_esconder_e_remover_pasta_pai()` montava o caminho da pasta temporária (que vem de onde o `.exe`
+está salvo em disco — portanto influenciável por quem escolhe essa pasta) dentro de uma string de comando do
+`cmd.exe` (`rmdir "{pai}" ...`), com um comentário `# nosec` que dizia "sem entrada do usuário" — o que não é exato,
+já que o caminho é, sim, derivado de uma escolha externa. Na prática o `cmd.exe` costuma respeitar aspas para separar
+`&`/`|` como texto, então não confirmei (nem descartei) que dava pra escapar com esses caracteres; o que É confirmado
+é que `%` em posição de variável (ex.: `%TEMP%`) é expandido pelo `cmd.exe` mesmo dentro de aspas, podendo mirar numa
+pasta diferente da pretendida.
+
+**Corrigido:** trocado o `cmd.exe`/`subprocess` inteiro por `RemoveDirectoryW` via `ctypes` direto (a mesma API que o
+`rmdir` usa por baixo) — zero shell, zero string montada com o caminho. Mais uma trava: se o caminho tiver qualquer
+caractere incomum, a pasta só fica oculta e a tentativa de apagar é pulada. Efeito colateral aceito: o fechamento do
+programa agora pode demorar até ~3 s a mais nessa etapa (antes era instantâneo, via processo separado); a confiabilidade
+de apagar a pasta depois de fechar pode cair um pouco em troca disso — sem nenhum risco de segurança, já que isso
+sempre foi "melhor esforço, falha ignorada".
+
+**Não testado em Windows real** (só sintaxe conferida aqui). Primeira compilação depois disso é o teste de verdade —
+nada aqui depende do Nuitka/Zig, então o risco de quebrar a compilação é baixo, mas confira a bateria 8 (fechamento
+normal do programa) depois de compilar.
+
+### Adendo 87 (17/12/2026: avaliação de cobertura pensando em ferramenta ofensiva automatizada/IA)
+Pedido do usuário: pensar como uma ferramenta de ataque automatizada (tipo Red Team apoiado em IA) atacaria o cofre
+já aberto, e achar o que ainda falta testar. Revisão da bateria 3 (pentest) inteira + `blindar_processo()`.
+
+**Conclusão: cobertura já é muito ampla.** Praticamente toda técnica que uma ferramenta assim tentaria já tem
+defesa E teste dedicado: vazamento de memória, DLL plantada, symlink/TOCTOU, side-channel de tempo, envenenamento
+de pacotes (reforçado nesta sessão), SAST (bandit/flake8), engenharia reversa estática (bateria 9/10, Ghidra),
+força bruta/spray, fuzzing de planilha/fotos importadas, exfiltração de rede, ocultação contínua, variáveis de
+ambiente. Categorias web (SQLi/SSRF/prompt injection) corretamente marcadas N/A (o cofre não tem banco nem IA).
+
+**Único buraco real encontrado — injeção de processo em tempo de execução:** `blindar_processo()` já liga
+`codigo_dinamico` (ProcessDynamicCodePolicy/ProhibitDynamicCode) e outras 4 políticas de mitigação do Windows, mas
+o único teste existente (`4_TESTE_so_no_windows/teste_nativo_windows.py`) só confere que a chamada foi ACEITA
+(`len(blindagem) >= 5`) -- nunca houve um teste que tentasse de verdade a técnica clássica (VirtualAllocEx RWX +
+WriteProcessMemory + CreateRemoteThread, usada por quase todo malware/ferramenta de injeção) de FORA do processo e
+confirmasse que falha. Criado `3_TESTE_ataques_simulados/3_teste_pentest_injecao_processo_runtime.py`: ataca o
+`CofreSenhas.exe` de verdade com essa técnica e, como controle (prova de que o teste vale algo), ataca também um
+`notepad.exe` comum (sem blindagem) -- que TEM que continuar injetável, senão o teste não prova nada.
+
+**Não testado ainda** (só escrito e com sintaxe conferida aqui; precisa do `.exe` compilado e Windows real para
+rodar de verdade -- fica pra próxima bateria completa do usuário).
+
+**Riscos residuais que o próprio projeto já documenta e são aceitos (não geram teste novo, são limites estruturais
+sem solução real):** dump de falha do Windows não 100% eliminado (`SetErrorMode`/`WerSetFlags` reduzem, não
+garantem); cópias internas do Tcl/Tk do texto digitado (fora do alcance do Python); segredo no `pagefile.sys` se a
+RAM física acabar no meio da sessão (mitigado por BitLocker + hibernação desligada, recomendação já existente).
+
+### Adendo 88 (21/12/2026: isca anti-RE, trava simétrica do zerar_objeto, correção ctypes do anti-debug, Wine, UI Automation)
+Sessão de endurecimento (Opus). Quatro mudanças em `cofre_senhas.py` e uma pendência marcada needs_validation.
+
+**1) Isca (honeypot) anti-engenharia-reversa — `_desbloquear_recuperacao_tecnica`.** Adicionada logo antes de
+`class Cofre`. NADA no fluxo real a chama (confirmado pelo teste `1_TESTE_motor_do_cofre/1_teste_iscas.py`). No
+`.exe` decompilado parece um "atalho técnico de recuperação" que concederia acesso sem senha — chamariz para quem
+faz engenharia reversa. Se for de fato executada (binário corrigido/instrumentado para desviar o fluxo até ela),
+é sinal de ataque: registra `DIAG_ISCA` (sem senha/chave/caminho) e devolve `False`. **Decisão deliberada:** NUNCA
+concede acesso e NUNCA dispara autodestruição — a autodestruição continua só por tentativas de senha (README §22).
+Sem literal fixo suspeito e sem chave constante, então não quebra o pentest estático (bateria 3). Fica alcançável
+por `_ISCAS_ANTI_RE` só para o compilador não a remover. **Caveat:** confirmar na bateria 9 (REA/Ghidra) que ela
+de fato aparece no `.exe` compilado (se o Nuitka a remover por ser inalcançável pelo fluxo, o valor anti-RE é nulo
+e aí é só remover; ela nunca causa dano).
+
+**2) Trava simétrica no `zerar_objeto()`.** O ramo `bytes`/ASCII sobrescrevia o endereço calculado sem conferir
+nada; o ramo com acento já conferia 1º/último caractere e terminador antes de escrever. Agora os dois ramos
+conferem. Mudança estritamente mais segura: se o layout interno do CPython mudar numa versão futura, não bate e
+nada é escrito (antes, escreveria num endereço possivelmente errado).
+
+**3) Correção ctypes do anti-debug (`ambiente_suspeito`).** Ao declarar `GetCurrentProcess.restype = HANDLE`
+(correto), o pseudo-handle passou a vir como inteiro de 64 bits (0xFFFFFFFFFFFFFFFF) e `CheckRemoteDebuggerPresent`
+— sem `argtypes` declarado — estourava com OverflowError, caindo em `MSG_DEPURADOR_INDEFINIDO` e travando
+`Cofre.criar()`/`Cofre.abrir()` com `AmbienteSuspeito`. Declarados `argtypes`/`restype` de
+`CheckRemoteDebuggerPresent` e `IsDebuggerPresent`. Reproduzido isolado no Windows real (erro antes, ok depois).
+
+**4) Wine + comdlg32/shcore.** Detecção de Wine (camada que roda o .exe fora de VM, escapando das checagens de
+VM/sandbox) integrada nos 5 pontos que já usavam `ambiente_analise_suspeito()`. E `comdlg32`/`shcore` entraram na
+lista de DLLs pré-carregadas pelo caminho completo da System32 (mesmo tratamento de wer/wtsapi32/dwmapi/webauthn),
+fechando um needs_validation da revisão.
+
+**RESOLVIDO (antes needs_validation) — leitura da senha mascarada via UI Automation / MSAA (acessibilidade do Windows).** Confirmado no Windows real (21/12/2026) pelo teste automatizado `2_TESTE_telas_e_botoes/2_teste_gui_uia_senha_mascarada.py` (lib só-teste `uiautomation`, PULADO se ausente, fora do requirements do produto): varrendo os 24 elementos da árvore de acessibilidade da tela de desbloqueio, a senha-sentinela NÃO aparece em nenhum Name/Value — o Tk não expõe o valor do Entry mascarado via acessibilidade, como a análise previa.
+
+**[registro da análise original]**
+Pergunta: uma ferramenta de automação/IA (ou leitor de tela) consegue ler o texto REAL do campo de senha
+(`ttk.Entry` com `show="•"`) pela API de acessibilidade do Windows, contornando o mascaramento? **Análise
+arquitetural:** o Tk não é um controle nativo do Windows — ele desenha os próprios widgets e NÃO implementa
+provedores UIA/MSAA para Entry/Button; cada janela é praticamente um único HWND sem árvore de acessibilidade
+estruturada. Logo, um cliente UIA (inspect.exe, Narrator) não obtém um ValuePattern do Entry mascarado; a senha
+vive só na memória do processo (já tratado pela higiene de memória). **Mas isto NÃO foi confirmado no Windows real
+do usuário** (versão do Tk, ponte UIA→MSAA, leitores de tela com add-ons podem variar) — fica needs_validation.
+**Validação concreta (2 min):** abrir a tela de desbloqueio do cofre e, com o Accessibility Insights for Windows
+(ou inspect.exe do Windows SDK), navegar até o campo de senha e ver se a propriedade Value / LegacyIAccessible.Value
+devolve os caracteres digitados, os bullets, ou nada. Testar também o Narrator lendo o campo. Se vier o texto real,
+aí sim vale implementar defesa; enquanto não confirmado, não adicionar código (defesa contra vetor inexistente só
+aumenta superfície).

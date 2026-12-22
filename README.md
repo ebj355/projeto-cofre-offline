@@ -919,7 +919,7 @@ projeto-cofre-offline/
 ├── 2 - TESTAR TUDO - roda todos os testes.bat    # roda as etapas 1 a 10
 ├── 3 - BAIXAR PACOTES - so para instalar sem internet.bat # wheelhouse do cofre e das ferramentas de teste
 ├── baixar_pacotes_offline.ps1 # prepara Python, dependencias de teste, Pester, Nmap, Java, Ghidra, Node e REA
-├── ENVIAR PRO GITHUB.bat  # atalho de conveniência: envia só uma lista fixa de arquivos (commit + pull --rebase + push)
+├── 5 - ENVIAR PRO GITHUB - publica no repositorio.bat  # atalho de conveniência: envia só uma lista fixa de arquivos (commit + pull --rebase + push)
 ├── 4 - ATUALIZAR MAPA DO CODIGO - trail.bat  # atualiza o mapa do código (trail); só mexe em .trail\cache e mostra se o mapa mudou
 ├── .trail/                # ferramenta de mapa do código (`trail`): aprendizados das sessões (learnings/), ganchos do Claude Code e o cache do mapa (cache/, local, não vai ao Git)
 │
@@ -1030,7 +1030,7 @@ O `.gitignore` já impede o envio de `cofre.dat` e qualquer `*.dat`, `*.danifica
 Mesmo assim:
 
 - **Nunca** faça commit do seu `cofre.dat`, da chave de acesso, do código de recuperação ou de planilhas com senhas. Antes de cada commit, confira com `git status` o que vai subir.
-- O atalho `ENVIAR PRO GITHUB.bat` **não** usa `git add .`: ele adiciona só uma lista fixa de arquivos (código, instalador, manifestos, `documentacao`, `testes`, `.github` e o manifesto de `pacotes`), faz o commit, sincroniza com `pull --rebase` e envia. Arquivo novo fora dessa lista não sobe até você incluí-lo no `.bat`; em caso de conflito, o atalho cancela o rebase sem sobrescrever nada. O `.gitignore` continua como segunda barreira.
+- O atalho `5 - ENVIAR PRO GITHUB - publica no repositorio.bat` **não** usa `git add .`: ele adiciona só uma lista fixa de arquivos (código, instalador, manifestos, `documentacao`, `testes`, `.github` e o manifesto de `pacotes`), faz o commit, sincroniza com `pull --rebase` e envia. Arquivo novo fora dessa lista não sobe até você incluí-lo no `.bat`; em caso de conflito, o atalho cancela o rebase sem sobrescrever nada. O `.gitignore` continua como segunda barreira.
 - O repositório da Arca é **público**: nada pessoal pode subir nele. Para o seu fluxo pessoal (fork, anotações, testes com dados reais), prefira um **repositório privado**. Publicar o código não enfraquece o cofre, porque a segurança está nas chaves e não no segredo do código.
 - Para distribuir um programa compilado, publique também o **SHA-256** do `.exe`, para quem baixar poder conferir.
 - O GitHub bloqueia o push se o e-mail do commit for privado (erro `GH007`). Use o e-mail `ID+usuario@users.noreply.github.com` mostrado em *Settings → Emails*.
@@ -1150,6 +1150,8 @@ Não: você compila o seu, a partir dos fontes `cofre_senhas.py` e `icones_marca
 - O programa não executa mais os arquivos de perfil do Tkinter (`.Tk.py`, `.CofreSenhas.py`, `.tcl`) soltos na pasta atual ou HOME, e não procura módulos Python na pasta do `.exe` nem na pasta atual.
 - As variáveis de ambiente usadas pelos testes são ignoradas no `.exe`; nele, `PYTHONMALLOC`/modo de desenvolvedor não desligam o apagamento de segredos.
 - Consertada a limpeza do cofre decifrado na memória (não apagava) e um vazamento de memória na lista de processos.
+
+**Adicionado em 21/12** (detalhes no adendo 88 do `documentacao/MODELO_DE_AMEACAS.md`): isca/honeypot anti-engenharia-reversa (`_desbloquear_recuperacao_tecnica` — chamariz inerte, nunca concede acesso nem autodestrói); detecção de Wine; correção de um bug de ctypes no anti-debug que travava a abertura do cofre; trava simétrica no apagamento de memória (`zerar_objeto`); pré-carga de `comdlg32`/`shcore` da System32; e confirmação, por teste automatizado de UI Automation, de que a senha mascarada não vaza pela acessibilidade do Windows.
 
 **Avaliado e não adotado** (detalhes em `documentacao/MODELO_DE_AMEACAS.md`):
 

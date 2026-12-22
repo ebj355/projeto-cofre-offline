@@ -5,6 +5,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * *"   # noturno: roda tambem os testes lentos (soak, fuzz do corpo, temas)
 
 permissions:
   contents: read
@@ -26,7 +28,7 @@ jobs:
 
   test:
     runs-on: windows-latest
-    timeout-minutes: 180   # a rodada completa passou de 100 min em 10/12/2026 (soak do nucleo ~21 min, temas ~14 min); o limite do GitHub e 360
+    timeout-minutes: 180   # a rodada completa passou de 100 min em 10/12/2026; sem os lentos (--sem-lentos) leva ~55 min; o limite do GitHub e 360
     env:
       PYTHONUTF8: "1"
       PYTHONIOENCODING: "utf-8"
@@ -56,7 +58,10 @@ jobs:
           $hash = (Get-FileHash -LiteralPath $wheel.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $($wheel.Name)" | Set-Content -LiteralPath pacotes_NAO_MEXER/SHA256.txt -Encoding ASCII
       - name: Run core and UI tests
-        run: python .\testes\6_TESTE_ferramentas_dos_testes\rodar_todos.py
+        # envio normal: sem os 4 testes lentos; execucao noturna (schedule) e manual: tudo
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'schedule' -or $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { python .\testes\6_TESTE_ferramentas_dos_testes\rodar_todos.py } else { python .\testes\6_TESTE_ferramentas_dos_testes\rodar_todos.py --sem-lentos }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run Windows-native tests
         if: ${{ !cancelled() }}   # roda mesmo se a etapa anterior falhou, para ver TODOS os resultados numa so rodada
         run: python .\testes\4_TESTE_so_no_windows\teste_nativo_windows.py

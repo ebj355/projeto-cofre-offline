@@ -1311,13 +1311,34 @@ try:
 except Exception:
     a = "nao"
 print(a)
+try:
+    import os as _os
+    import nuitka.build.SconsUtils as SU
+    if _os.environ.get("COFRE_CFG") != "1":
+        b = "desligado"
+    else:
+        b = ajustar(SU.__file__,
+                    r'scons_details_logger\.info\("Overridden with Zig compiler: %r" % zig_exe_path\)\n',
+                    lambda m: m.group(0)
+                    + '        if __import__("os").environ.get("COFRE_CFG") == "1":\n'
+                    + '            env.Append(CCFLAGS=["-Xclang", "-cfguard"])  # Control Flow Guard\n'
+                    + '            env.Append(LINKFLAGS=["-Xlinker", "/guard:cf"])  # Control Flow Guard\n',
+                    "# Control Flow Guard")
+except Exception:
+    b = "nao"
+print(b)
 '@ | Set-Content -Path $patch -Encoding ASCII
-    $r = "$(& $python -I $patch)".Trim()
+    $saidaPatch = "$(& $python -I $patch)" -split "`n"
+    $r = $saidaPatch[0].Trim()
+    $cfg = if ($saidaPatch.Count -gt 1) { $saidaPatch[1].Trim() } else { 'nao' }
     Remove-Item $patch -Force -ErrorAction SilentlyContinue
     $nuitkaVer = (& $python -I -m nuitka --version 2>&1 | Select-Object -First 1 | Out-String).Trim()
-    Info "Compilador: Nuitka $nuitkaVer (remendo anti-bloqueio=$r)"
+    Info "Compilador: Nuitka $nuitkaVer (remendo anti-bloqueio=$r, CFG experimental=$cfg)"
     if ($r -in 'ok', 'ja') { Ok "ajuste anti-bloqueio do antivírus aplicado no compilador" }
     else { Info "aviso: não consegui aplicar o ajuste anti-bloqueio do compilador; seguindo assim mesmo." }
+    if ($cfg -in 'ok', 'ja') { Info 'Control Flow Guard (CFG) ligado nesta compilacao ($env:COFRE_CFG=1). O Zig 0.16 NAO aceita /guard:cf: se a compilacao falhar por causa disso, rode de novo sem essa variavel.' }
+    elseif ($cfg -eq 'desligado') { Info 'CFG desligado nesta compilacao (padrao: o Zig 0.16 nao aceita /guard:cf; so liga com $env:COFRE_CFG=1).' }
+    else { Info "aviso: não consegui aplicar o remendo de CFG; compilando sem ele (sem risco à compilação)." }
     Info "Se o compilador tentar baixar alguma coisa, a compilação falha de propósito (nada é baixado sem verificação)."
     Info "O aviso do Nuitka sobre '{PROGRAM_BASE}' é esperado (é o que mantém tudo no pendrive)."
     # Ícone do programa (gerado aqui, sem baixar nada) + dados do arquivo (nome, versão): o .exe não sai com o ícone do Python
@@ -1348,7 +1369,7 @@ print(a)
         '--include-module=fido2.client.windows', '--include-module=fido2.client.win_api', '--include-package-data=fido2',
         '--include-module=fotos_cofre', '--include-module=fotos_validador', '--include-module=processo_isolado',
         '--include-module=planilha_segura',
-        '--lto=no', '--python-flag=no_docstrings', "--jobs=$jobs",
+        '--lto=no', '--python-flag=no_docstrings', '--python-flag=no_asserts', "--jobs=$jobs",
         '--onefile-tempdir-spec={PROGRAM_BASE}\CofreSenhas_em_uso_{PID}_{TIME}',
         '--noinclude-data-files=tcl/tzdata', '--noinclude-data-files=tcl/msgs', '--noinclude-data-files=tk/msgs',
         ('--output-dir=' + (Q $obra)), '--output-filename=CofreSenhas.exe',
