@@ -5,6 +5,9 @@ set "LOG=%TEMP%\envio_git.log"
 
 echo ===== Enviar projeto para o GitHub =====
 echo.
+echo Pressione ENTER para comecar o envio (ou feche esta janela para cancelar).
+pause >nul
+echo.
 
 where git >nul 2>nul
 if errorlevel 1 goto SEMGIT
