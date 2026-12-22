@@ -5,6 +5,7 @@ e que a camada extra de proteção (pedir a senha mestra de novo) vale para iten
 import os, sys, tempfile
 _RAIZ = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, _RAIZ)
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela em segundo plano (nao rouba foco)
 import tkinter as tk, cofre_senhas as c
 from tkinter import messagebox
 f = []

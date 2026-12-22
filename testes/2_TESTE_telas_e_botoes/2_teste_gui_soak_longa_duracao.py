@@ -9,6 +9,7 @@ import gc, os, sys, threading, time, tracemalloc
 _RAIZ = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, _RAIZ); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "6_TESTE_ferramentas_dos_testes"))
 import _resultado; _resultado.registrar(__file__)          # grava resultados/resultado_gui_soak_longa_duracao.txt
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela em segundo plano (nao rouba foco)
 import tkinter as tk, cofre_senhas as c
 # Este teste liga o tracemalloc (mede memória), que deixa o Python ~20x mais lento. As checagens anti-depurador por
 # TEMPO do vigia (tempo_suspeito e relógio x CPU) leem isso como "pausa de depurador" e FECHAM o programa

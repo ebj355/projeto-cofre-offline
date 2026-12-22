@@ -13,6 +13,7 @@ sys.path.insert(0, _TESTES)
 from _util_mem import pico_kb   # pico de memória: resource (Linux/macOS) não existe no Windows, _util_mem cobre os dois
 import tkinter as tk
 from tkinter import messagebox, filedialog, ttk
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela roda em segundo plano (nao rouba foco, vai pro fundo)
 import cofre_senhas as c
 W = _tf.mkdtemp(prefix="cofre_gui_"); P = os.path.join(W, "m.dat")
 for f in os.listdir(W):

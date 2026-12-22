@@ -6,6 +6,7 @@ def _foto(arq):
     try: _sp.run(["import", "-window", "root", arq], check=False)
     except Exception: pass
 import sys, os, tkinter as tk, tempfile
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela em segundo plano (nao rouba foco)
 sys.path.insert(0, _RAIZ); import cofre_senhas as c
 from tkinter import messagebox
 messagebox.showinfo=messagebox.showwarning=messagebox.showerror=lambda *a,**k:None; messagebox.askyesno=lambda *a,**k:True

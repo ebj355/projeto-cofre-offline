@@ -8,6 +8,7 @@ sys.path.insert(0, _RAIZ); sys.path.insert(0, os.path.join(os.path.dirname(os.pa
 import _resultado; _resultado.registrar(__file__)
 import tkinter as tk
 from tkinter import messagebox, filedialog
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela roda em segundo plano (nao rouba foco, vai pro fundo)
 import cofre_senhas as c
 
 f = []

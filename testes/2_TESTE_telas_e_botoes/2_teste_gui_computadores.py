@@ -4,6 +4,7 @@ import os, sys, tempfile, hashlib
 os.environ.setdefault("COFRE_SEM_VERIFICACAO_INICIAL", "1")   # sem a tela de integridade (modal) ao desbloquear
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")))
 import tkinter as tk
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela roda em segundo plano (nao rouba foco, vai pro fundo)
 import cofre_senhas as c
 from tkinter import messagebox
 f = []

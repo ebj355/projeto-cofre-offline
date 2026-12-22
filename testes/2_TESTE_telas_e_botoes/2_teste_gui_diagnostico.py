@@ -4,6 +4,7 @@ import os as _os, sys as _sys, tempfile as _tf
 _RAIZ = _os.path.abspath(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import os, sys, errno, base64
 sys.path.insert(0, _RAIZ)
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela em segundo plano (nao rouba foco)
 import tkinter as tk, cofre_senhas as c
 from tkinter import messagebox
 W = _tf.mkdtemp(prefix="cofre_gui_"); P = os.path.join(W, "g.dat")

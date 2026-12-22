@@ -7,6 +7,7 @@ _RAIZ = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 sys.path.insert(0, _RAIZ)
 import tkinter as tk
 from tkinter import messagebox, filedialog
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela roda em segundo plano (nao rouba foco, vai pro fundo)
 import cofre_senhas as c
 # Este teste liga o tracemalloc (mede memória), que deixa o Python ~20x mais lento. As checagens anti-depurador por
 # TEMPO do vigia (tempo_suspeito e relógio x CPU) leem isso como "pausa de depurador" e FECHAM o programa

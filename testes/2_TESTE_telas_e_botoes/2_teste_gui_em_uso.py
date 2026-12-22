@@ -3,6 +3,7 @@ com faixa de aviso própria, ações que alteram dados só explicam e nada é gr
 import os, sys, tempfile, shutil
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, RAIZ)
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela em segundo plano (nao rouba foco)
 import tkinter as tk, cofre_senhas as c
 from tkinter import messagebox
 f = []

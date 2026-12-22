@@ -319,6 +319,9 @@ def teste_abertura():
         root.withdraw()
         erros = A.RecolhedorDeErros(root)
         app = cs.App(root, caminho)
+        app._app_sem_foco = lambda: False
+        cs.tempo_suspeito = lambda: False
+        cs._tempo_suspeito_relogio_vs_cpu = lambda: False
         msgs = A.Mensagens(cs)
         root.report_callback_exception = erros._registrar
         try:
@@ -453,6 +456,9 @@ def teste_preferencia_ruim():
     erros = A.RecolhedorDeErros(root)
     try:
         app = cs.App(root, caminho)
+        app._app_sem_foco = lambda: False
+        cs.tempo_suspeito = lambda: False
+        cs._tempo_suspeito_relogio_vs_cpu = lambda: False
         A.bombear(root, 0.4)
         rel.verifica(app.tema == cs.TEMA_PADRAO, "abrir o programa com preferencia corrompida usa o tema padrao")
         rel.verifica(not erros.pegar(), "abrir com preferencia corrompida: nenhuma excecao")

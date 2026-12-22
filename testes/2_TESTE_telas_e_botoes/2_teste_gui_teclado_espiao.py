@@ -8,6 +8,7 @@ def _foto(arq):
 import faulthandler; faulthandler.dump_traceback_later(45, exit=True)
 import os, sys
 sys.path.insert(0, _RAIZ)
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela em segundo plano (nao rouba foco)
 import tkinter as tk, cofre_senhas as c
 from tkinter import messagebox
 f = []

@@ -5,6 +5,7 @@ import time, os, sys, tempfile
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")))
 import tkinter as tk
 from tkinter import messagebox
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela roda em segundo plano (nao rouba foco, vai pro fundo)
 import cofre_senhas as c
 # pior caso do rodapé: todos os avisos do disco do Windows ao mesmo tempo (PC sem BitLocker e sem limpeza da paginação)
 c.avisos_do_disco_windows = lambda: [("bitlocker", "BitLocker desligado neste PC.", c.AVISO_BITLOCKER, "BitLocker desligado"),
@@ -73,7 +74,11 @@ for geo in ("1366x768", "1024x640", "900x600"):
         root.destroy()
         continue
     root.geometry(geo + "+0+0")
-    app = c.App(root, P); root.update()
+    app = c.App(root, P)
+    app._app_sem_foco = lambda: False
+    c.tempo_suspeito = lambda: False
+    c._tempo_suspeito_relogio_vs_cpu = lambda: False
+    root.update()
     for p in (P, P + ".bak1"):
         if os.path.exists(p): os.remove(p)
     def fotos(titulo):

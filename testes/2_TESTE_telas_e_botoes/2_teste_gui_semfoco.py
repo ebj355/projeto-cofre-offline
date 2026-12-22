@@ -1,6 +1,7 @@
 """Teste de interface: fora do programa por 20 s bloqueia e apaga as chaves; voltar antes disso não bloqueia."""
 import os as _os, sys, tkinter as tk, tempfile, time
 _RAIZ = _os.path.abspath(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela em segundo plano (nao rouba foco)
 sys.path.insert(0, _RAIZ); import cofre_senhas as c
 from tkinter import messagebox
 messagebox.showinfo=messagebox.showwarning=messagebox.showerror=lambda *a,**k:None; messagebox.askyesno=lambda *a,**k:True

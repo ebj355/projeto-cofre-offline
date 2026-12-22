@@ -11,6 +11,7 @@ import os, re, sys, tempfile, time, shutil
 _RAIZ = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, _RAIZ); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "6_TESTE_ferramentas_dos_testes"))
 import _resultado; _resultado.registrar(__file__)          # grava resultados/resultado_gui_resiliencia_uso.txt
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela em segundo plano (nao rouba foco)
 import tkinter as tk, cofre_senhas as c
 from tkinter import messagebox
 f = []
@@ -31,6 +32,8 @@ app.cofre = c.Cofre.abrir(P, senha=S); app.tela_principal(); root.update()
 # O teste NÃO pode depender de quem tem o foco no PC de quem roda (o bloqueio por falta de foco, a capa de "conteúdo
 # oculto" e o vigia de "o PC dormiu" são testados à parte): foco fixo e relógio do vigia renovado a cada passo.
 sem_foco = [False]; app._app_sem_foco = lambda: sem_foco[0]
+c.tempo_suspeito = lambda: False             # anti-debug por tempo derrubava a interface no meio do teste pesado
+c._tempo_suspeito_relogio_vs_cpu = lambda: False
 def renova():
     app._ultimo_tique = time.time(); app._sem_foco_desde = None
     app._atividade()

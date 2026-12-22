@@ -201,6 +201,9 @@ def abrir_app(cs, tmp, itens=(), mostrar=True, senha=SENHA):
     root.withdraw()
     erros = RecolhedorDeErros(root)
     app = cs.App(root, caminho)
+    app._app_sem_foco = lambda: False            # nos testes a janela perde foco toda hora; sem isto o cofre se autobloqueia no meio
+    cs.tempo_suspeito = lambda: False             # trabalho pesado do teste: sem isto o anti-debug por tempo derruba o app
+    cs._tempo_suspeito_relogio_vs_cpu = lambda: False
     msgs = Mensagens(cs)
     erros.root = root
     root.report_callback_exception = erros._registrar

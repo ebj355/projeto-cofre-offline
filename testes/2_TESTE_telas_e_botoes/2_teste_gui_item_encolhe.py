@@ -8,6 +8,7 @@ sys.path.insert(0, _RAIZ)
 os.environ["COFRE_SEM_VERIFICACAO_INICIAL"] = "1"
 import tkinter as tk
 from tkinter import ttk, messagebox
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela roda em segundo plano (nao rouba foco, vai pro fundo)
 import cofre_senhas as c
 f = []
 def ok(cond, nome): print(("  [OK]   " if cond else "  [FALHOU] ") + nome); f.append(bool(cond))

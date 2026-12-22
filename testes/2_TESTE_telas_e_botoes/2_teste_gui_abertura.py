@@ -8,6 +8,7 @@ def ok(cond, nome):
     print(("  [OK]   " if cond else "  [FALHOU] ") + nome); f.append(bool(cond))
 t0 = time.perf_counter()
 import tkinter as tk
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela roda em segundo plano (nao rouba foco, vai pro fundo)
 import cofre_senhas as c
 t_imp = time.perf_counter() - t0
 P = os.path.join(tempfile.mkdtemp(prefix="ab_"), "t.dat")

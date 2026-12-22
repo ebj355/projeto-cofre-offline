@@ -7,6 +7,7 @@ def _foto(arq):
     except Exception: pass
 import os, sys, subprocess, time
 sys.path.insert(0, _RAIZ)
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela em segundo plano (nao rouba foco)
 import tkinter as tk, cofre_senhas as c
 f = []
 def ok(cond, nome): print(("  [OK]   " if cond else "  [FALHOU] ") + nome); f.append(bool(cond))

@@ -7,6 +7,7 @@ def _foto(arq):
     except Exception: pass
 import os, sys, subprocess
 sys.path.insert(0, _RAIZ)
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela em segundo plano (nao rouba foco)
 import tkinter as tk, openpyxl, cofre_senhas as c
 from tkinter import messagebox
 W = _tf.mkdtemp(prefix="cofre_gui_"); P = os.path.join(W, "g.dat")

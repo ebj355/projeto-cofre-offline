@@ -8,6 +8,7 @@ def _foto(arq):
 import os, sys
 sys.path.insert(0, _RAIZ)
 import tkinter as tk
+import os as _bg; _bg.environ.setdefault("COFRE_GUI_TESTS_BACKGROUND", "1")  # teste de tela roda em segundo plano (nao rouba foco, vai pro fundo)
 import cofre_senhas as c
 W = _tf.mkdtemp(prefix="cofre_gui_"); P = os.path.join(W, "gui.dat")
 if os.path.exists(P): os.remove(P)

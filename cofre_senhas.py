@@ -14612,6 +14612,7 @@ class App:
         bt("Chave FIDO", "chave", self.gerenciar_fido, dica="Cadastrar ou gerenciar chaves de segurança FIDO2")
         self._btn_novo = bt("Novo item", "novo", self.novo, "Primario.TButton", C["prim_fg"],
                             "Adicionar conta (Ctrl+N)")
+        bt("Galeria", "documento", self.fotos, dica="Fotos protegidas (documentos, cartões)")
         self._btn_mais = bmais
         busca_fr.pack(side="left", padx=(_px(20), 0))
         tk.Frame(f, bg=C["borda"], height=1).pack(fill="x")
@@ -18158,8 +18159,10 @@ class App:
         d = self._nova_janela("Segurança adicional")
         self._janela_seguranca = d
         self._modal(d)
-        fr = ttk.Frame(d, padding=(26, 22, 26, 20))
-        fr.pack(fill="both", expand=True)
+        rodape = ttk.Frame(d, padding=(_px(26), _px(8), _px(26), _px(16)))
+        rodape.pack(side="bottom", fill="x")          # botão de baixo sempre visível (fora da rolagem)
+        fr = self._corpo_dialogo(d, (26, 22, 26, 20), rodape=rodape)
+        d._limitar_a_janela_principal = True          # a janela nunca passa do tamanho da tela de fundo do cofre
         self._cabecalho_dialogo(fr, "escudo", "Segurança adicional",
                                 "A barra mede quantas camadas de proteção estão ligadas. Cada camada que você "
                                 "liga soma pontos; com todas ligadas, a barra chega ao máximo.", "alerta")
@@ -18221,7 +18224,7 @@ class App:
                 ttk.Button(bt_chave, text="Senha OU chave…", style="Acao.TButton",
                            command=lambda: (d.destroy(), self.adicionar_chave_acesso(MODO_OU))).pack(
                                side="left", padx=(8, 0))
-        ttk.Button(fr, text="Fechar", command=d.destroy, style="Primario.TButton").pack(anchor="e", pady=(4, 0))
+        ttk.Button(rodape, text="Fechar", command=d.destroy, style="Primario.TButton").pack(anchor="e")
 
     # ---------- dicas de proteção extra (checklist com pontuação) ----------
     _DICAS_PROTECAO = [
@@ -18268,8 +18271,10 @@ class App:
         d = self._nova_janela("Dicas de proteção extra")
         self._janela_dicas = d
         self._modal(d)
-        fr = ttk.Frame(d, padding=(26, 22, 26, 20))
-        fr.pack(fill="both", expand=True)
+        rodape = ttk.Frame(d, padding=(_px(26), _px(8), _px(26), _px(16)))
+        rodape.pack(side="bottom", fill="x")          # botão de baixo sempre visível (fora da rolagem)
+        fr = self._corpo_dialogo(d, (26, 22, 26, 20), rodape=rodape)
+        d._limitar_a_janela_principal = True          # a janela nunca passa do tamanho da tela de fundo do cofre
         self._cabecalho_dialogo(fr, "escudo", "Dicas de proteção extra",
                                 "Blindagem a mais contra roubo do computador ou do arquivo do cofre. Faça cada "
                                 "passo e marque como feito — a barra sobe a cada um.")
@@ -18333,7 +18338,7 @@ class App:
             ttk.Button(card, text="Desmarcar" if ok_i else "Marcar como feito ✓", style="Acao.TButton",
                        command=lambda c=chave: alternar(c)).pack(anchor="w", pady=(8, 0))
 
-        ttk.Button(fr, text="Fechar", command=d.destroy, style="Primario.TButton").pack(anchor="e", pady=(4, 0))
+        ttk.Button(rodape, text="Fechar", command=d.destroy, style="Primario.TButton").pack(anchor="e")
 
     # ---------- chaves FIDO ----------
     # ---------- FIDO2 e computadores autorizados ----------
