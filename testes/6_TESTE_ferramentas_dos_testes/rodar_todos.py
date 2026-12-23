@@ -241,7 +241,22 @@ def main():
             if a.v:
                 print("\n".join("          | " + l for l in saida.splitlines()[-25:]))
     print("\n%d teste(s), %d falha(s), %d pulado(s)." % (len(tarefas), falhas, pulados))
+    _limpar_pycache()
     return 1 if falhas else 0
+
+
+def _limpar_pycache():
+    """Remove as pastas __pycache__ do projeto (menos as de ambientes/pacotes NAO MEXER), para nao sujar a pasta
+    do usuario. Roda no fim de cada bateria. O runner ja evita gravar bytecode, mas rodadas diretas (python x.py)
+    gravam -- esta varredura pega esses restos."""
+    import shutil
+    for base, dirs, _ in os.walk(RAIZ_PROJETO):
+        if ("ambiente_virtual" in base) or ("NAO MEXER" in base) or ("pacotes_NAO_MEXER" in base) or (".git" in base):
+            dirs[:] = []
+            continue
+        if "__pycache__" in dirs:
+            shutil.rmtree(os.path.join(base, "__pycache__"), ignore_errors=True)
+            dirs.remove("__pycache__")
 
 
 if __name__ == "__main__":

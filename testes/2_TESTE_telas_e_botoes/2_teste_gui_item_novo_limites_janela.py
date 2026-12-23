@@ -27,6 +27,10 @@ app.cofre = c.Cofre.abrir(P, senha=SENHA); app.tela_principal(); root.update()
 app._app_sem_foco = lambda: False   # o foco do sistema não é medido aqui: sem isto o cofre bloqueia (20 s sem foco) e fecha o diálogo no meio
 c.tempo_suspeito = lambda: False   # idem para o anti-debug por tempo: senão o diálogo "some sozinho" no meio do teste
 c._tempo_suspeito_relogio_vs_cpu = lambda: False
+app._bloquear_por_inatividade = lambda: None   # inatividade (1 min) fecharia o dialogo na volta 2: o teste usa .invoke() (sem input real que zere o relogio)
+try:
+    if getattr(app, "_timer_bloqueio", None): app.root.after_cancel(app._timer_bloqueio); app._timer_bloqueio = None
+except Exception: pass
 erros_tk = []
 root.report_callback_exception = lambda exc, val, tb: erros_tk.append(repr(val))
 random.seed(20261218)

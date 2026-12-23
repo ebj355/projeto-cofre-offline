@@ -1020,7 +1020,7 @@ O instalador localiza esta pasta pela raiz do projeto e reaproveita seu conteudo
         Sep
         if ("$(Read-Host '   [ENTER = começar / N = cancelar]')".Trim() -match '^[nN]$') { Info "Cancelado pelo usuário. Nada foi instalado."; return }
     }
-    $exe = Join-Path $obra 'CofreSenhas.exe'
+    $exe = Join-Path $obra $nomeExe
     $final = Join-Path $destino $nomeExe
     Marca '1/5 Conferência dos arquivos-fonte'
 
@@ -1370,9 +1370,9 @@ print(b)
         '--include-module=fotos_cofre', '--include-module=fotos_validador', '--include-module=processo_isolado',
         '--include-module=planilha_segura',
         '--lto=no', '--python-flag=no_docstrings', '--python-flag=no_asserts', "--jobs=$jobs",
-        '--onefile-tempdir-spec={PROGRAM_BASE}\CofreSenhas_em_uso_{PID}_{TIME}',
+        ('--onefile-tempdir-spec={PROGRAM_BASE}\' + $(if ($disfarceChave) { $disfarceChave } else { 'CofreSenhas' }) + '_em_uso_{PID}_{TIME}'),
         '--noinclude-data-files=tcl/tzdata', '--noinclude-data-files=tcl/msgs', '--noinclude-data-files=tk/msgs',
-        ('--output-dir=' + (Q $obra)), '--output-filename=CofreSenhas.exe',
+        ('--output-dir=' + (Q $obra)), ('--output-filename="' + $nomeExe + '"'),
         ('--windows-icon-from-ico=' + (Q $ico)),
         ('--product-name="' + $(if ($disfarceChave) { $disfarceTitulo } else { 'Arca' }) + '"'), "--file-version=$verTxt", "--product-version=$verTxt",
         ('--file-description="' + $(if ($disfarceChave) { $disfarceTitulo } else { 'Arca — Cofre de Segurança' }) + '"'), ('--company-name="' + $(if ($disfarceChave) { $disfarceTitulo } else { 'Arca Sistemas' }) + '"'),
